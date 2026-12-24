@@ -287,6 +287,7 @@ public class Main extends JavaPlugin {
 		getPerms().put(p.getUniqueId(), attachment);
 		if (ph.getPlayers().contains(p.getName())) {
 			Group prefix = null;
+			boolean groupOp = false;
 			for (String gr : ph.getGroups(p.getName())) {
 				Group g = gh.getGroup(gr);
 				if (g != null) {
@@ -294,7 +295,7 @@ public class Main extends JavaPlugin {
 						prefix = g;
 					}
 					if (g.isOp()) {
-						p.setOp(true);
+						groupOp = true;
 					}
 					for (String perm : gh.getPermissions(gh.getGroup(gr))) {
 						attachment.setPermission(perm, true);
@@ -304,6 +305,8 @@ public class Main extends JavaPlugin {
 					}
 				}
 			}
+
+			updateOp(p, groupOp);
 
 			for (String perm : ph.getPermissions(p.getName())) {
 				attachment.setPermission(perm, true);
@@ -348,6 +351,25 @@ public class Main extends JavaPlugin {
 				p.setCustomNameVisible(true);
 			}
 			p.updateCommands();
+		}
+	}
+
+	/**
+	 * Gives a player OP if one of the groups is opped and takes it away again if none is.
+	 * Only OP that was given by a group is taken away, manually given OP stays.
+	 * 
+	 * @param p       The player
+	 * @param groupOp True if at least one group of the player is opped
+	 */
+	private void updateOp(Player p, boolean groupOp) {
+		if (groupOp) {
+			if (!p.isOp()) {
+				ph.setOpByGroup(p.getName(), true);
+				p.setOp(true);
+			}
+		} else if (ph.isOpByGroup(p.getName())) {
+			p.setOp(false);
+			ph.setOpByGroup(p.getName(), false);
 		}
 	}
 

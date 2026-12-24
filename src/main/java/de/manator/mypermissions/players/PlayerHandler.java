@@ -6,9 +6,8 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.io.FileHandler;
@@ -82,8 +81,7 @@ public class PlayerHandler {
 			if (!cfg.exists()) {
 				try {
 					cfg.createNewFile();
-					FileHandler.writeLine("ExcludeFromDefault: false", cfg);
-                    FileHandler.writeLine("NameColor: WHITE", cfg);
+					FileHandler.writeLines(List.of("ExcludeFromDefault: false", "NameColor: WHITE"), cfg);
 				} catch (IOException e) {
 					e.printStackTrace();
 				}
@@ -285,13 +283,7 @@ public class PlayerHandler {
 	 * @return True if it worked
 	 */
 	public boolean excludeFromDefault(String player, boolean excluded) {
-		File cfg = new File(playersFolder.getAbsolutePath() + "/" + player + "/config.yml");
-		if (excluded) {
-			FileHandler.writeLine("ExcludeFromDefault: true", cfg);
-		} else {
-			FileHandler.writeLine("ExcludeFromDefault: false", cfg);
-		}
-		return true;
+		return setConfigValue(player, "ExcludeFromDefault", Boolean.toString(excluded));
 	}
 
 	/**
@@ -300,13 +292,63 @@ public class PlayerHandler {
 	 * @return True if the player is excluded, false if not
 	 */
 	public boolean isExcluded(String player) {
+		return Boolean.parseBoolean(getConfigValue(player, "ExcludeFromDefault"));
+	}
+
+	/**
+	 * Saves if a player got OP through a group. OP without this tag was given manually.
+	 * @param player The name of the player
+	 * @param opByGroup True if a group gave OP to the player
+	 * @return True if it worked, false if not
+	 */
+	public boolean setOpByGroup(String player, boolean opByGroup) {
+		return setConfigValue(player, "OpByGroup", Boolean.toString(opByGroup));
+	}
+
+	/**
+	 * Checks if a player got OP through a group
+	 * @param player The name of the player
+	 * @return True if a group gave OP to the player, false if not
+	 */
+	public boolean isOpByGroup(String player) {
+		return Boolean.parseBoolean(getConfigValue(player, "OpByGroup"));
+	}
+
+	/**
+	 * Gets a value from the config file of a player
+	 * @param player The name of the player
+	 * @param key The name of the value
+	 * @return The value or null if it isn't set
+	 */
+	private String getConfigValue(String player, String key) {
 		File cfg = new File(playersFolder.getAbsolutePath() + "/" + player + "/config.yml");
-		
-		LinkedList<String> lines = FileHandler.getLines(cfg);
-		if(!lines.isEmpty()) {
-			return lines.getFirst().endsWith("true");
+		if (cfg.exists()) {
+			for (String line : FileHandler.getLines(cfg)) {
+				if (line.startsWith(key + ":")) {
+					return line.substring(key.length() + 1).trim();
+				}
+			}
 		}
-		return false;
+		return null;
+	}
+
+	/**
+	 * Sets a value in the config file of a player and keeps all other values
+	 * @param player The name of the player
+	 * @param key The name of the value
+	 * @param value The new value
+	 * @return True if it worked, false if the player doesn't exist
+	 */
+	private boolean setConfigValue(String player, String key, String value) {
+		if (!playerExists(player)) {
+			return false;
+		}
+		File cfg = new File(playersFolder.getAbsolutePath() + "/" + player + "/config.yml");
+		LinkedList<String> lines = cfg.exists() ? FileHandler.getLines(cfg) : new LinkedList<>();
+		lines.removeIf(line -> line.startsWith(key + ":"));
+		lines.add(key + ": " + value);
+		FileHandler.writeLines(lines, cfg);
+		return true;
 	}
 
 	/**
@@ -342,40 +384,11 @@ public class PlayerHandler {
 	}
 
     public boolean setPlayerNameColor(String name, ChatColor color) {
-        File player = new File(playersFolder.getAbsolutePath() + "/" + name);
-        File cfg = new File(player.getAbsolutePath() + "/config.yml");
-        LinkedList<String> lines = FileHandler.getLines(cfg);
-        for(int i = 0; i < lines.size(); i++) {
-            if(lines.get(i).startsWith("NameColor: ")) {
-                lines.set(i, "NameColor: " + color.name());
-                FileHandler.writeLines(lines, cfg);
-                return true;
-            }
-        }
-        AtomicBoolean contains = new AtomicBoolean(false);
-        lines.forEach(line -> {
-            if(line.startsWith("NameColor: ")) {
-                contains.set(true);
-            }
-        });
-        if(!contains.get()) {
-            lines.add("NameColor: " + color.name());
-            FileHandler.writeLines(lines, cfg);
-            return true;
-        }
-        return false;
+        return setConfigValue(name, "NameColor", color.name());
     }
 
     public ChatColor getPlayerNameColor(String name) {
-        File player = new File(playersFolder.getAbsolutePath() + "/" + name);
-        File cfg = new File(player.getAbsolutePath() + "/config.yml");
-        AtomicReference<ChatColor> c = new AtomicReference<>(ChatColor.WHITE);
-        FileHandler.getLines(cfg).forEach(line -> {;
-            if(line.startsWith("NameColor: ")) {
-                String color = line.substring("NameColor: ".length());
-                c.set(ChatColor.valueOf(color));
-            }
-        });
-        return c.get();
+        String color = getConfigValue(name, "NameColor");
+        return color == null ? ChatColor.WHITE : ChatColor.valueOf(color);
     }
 }
