@@ -2,13 +2,17 @@ package de.manator.mypermissions.players;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.FileReader;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.LinkedList;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.io.FileHandler;
+import org.bukkit.ChatColor;
 
 /**
  * A class used to handle all player files
@@ -19,7 +23,7 @@ public class PlayerHandler {
 	/**
 	 * A reference to the folder to store all player data
 	 */
-	private File playersFolder;
+	private final File playersFolder;
 
 	/**
 	 * The constructor of the PlayerHandler
@@ -79,6 +83,7 @@ public class PlayerHandler {
 				try {
 					cfg.createNewFile();
 					FileHandler.writeLine("ExcludeFromDefault: false", cfg);
+                    FileHandler.writeLine("NameColor: WHITE", cfg);
 				} catch (IOException e) {
 					e.printStackTrace();
 				}
@@ -158,10 +163,7 @@ public class PlayerHandler {
 	 * @return LinkedList with player names as Strings
 	 */
 	public LinkedList<String> getPlayers() {
-		LinkedList<String> players = new LinkedList<String>();
-		for (String s : playersFolder.list()) {
-			players.add(s);
-		}
+        LinkedList<String> players = new LinkedList<String>(Arrays.asList(Objects.requireNonNull(playersFolder.list())));
 
 		return players;
 	}
@@ -203,14 +205,8 @@ public class PlayerHandler {
 	 */
 	public LinkedList<String> getPermissions(String player) {
 		File perms = new File(playersFolder.getAbsolutePath() + "/" + player + "/permissions.yml");
-		LinkedList<String> list = FileHandler.getLines(perms);
-
-		if (list != null) {
-			return list;
-		}
-
-		return new LinkedList<>();
-	}
+		return FileHandler.getLines(perms);
+    }
 
 	/**
 	 * Removes a permission from the permissions file of a player
@@ -276,8 +272,6 @@ public class PlayerHandler {
 				list.add(br.readLine());
 			}
 			br.close();
-		} catch (FileNotFoundException e) {
-			e.printStackTrace();
 		} catch (IOException e) {
 			e.printStackTrace();
 		}
@@ -309,8 +303,8 @@ public class PlayerHandler {
 		File cfg = new File(playersFolder.getAbsolutePath() + "/" + player + "/config.yml");
 		
 		LinkedList<String> lines = FileHandler.getLines(cfg);
-		if(lines != null && !lines.isEmpty()) {
-			return lines.get(0).endsWith("true");
+		if(!lines.isEmpty()) {
+			return lines.getFirst().endsWith("true");
 		}
 		return false;
 	}
@@ -346,4 +340,42 @@ public class PlayerHandler {
 		}
 		return false;
 	}
+
+    public boolean setPlayerNameColor(String name, ChatColor color) {
+        File player = new File(playersFolder.getAbsolutePath() + "/" + name);
+        File cfg = new File(player.getAbsolutePath() + "/config.yml");
+        LinkedList<String> lines = FileHandler.getLines(cfg);
+        for(int i = 0; i < lines.size(); i++) {
+            if(lines.get(i).startsWith("NameColor: ")) {
+                lines.set(i, "NameColor: " + color.name());
+                FileHandler.writeLines(lines, cfg);
+                return true;
+            }
+        }
+        AtomicBoolean contains = new AtomicBoolean(false);
+        lines.forEach(line -> {
+            if(line.startsWith("NameColor: ")) {
+                contains.set(true);
+            }
+        });
+        if(!contains.get()) {
+            lines.add("NameColor: " + color.name());
+            FileHandler.writeLines(lines, cfg);
+            return true;
+        }
+        return false;
+    }
+
+    public ChatColor getPlayerNameColor(String name) {
+        File player = new File(playersFolder.getAbsolutePath() + "/" + name);
+        File cfg = new File(player.getAbsolutePath() + "/config.yml");
+        AtomicReference<ChatColor> c = new AtomicReference<>(ChatColor.WHITE);
+        FileHandler.getLines(cfg).forEach(line -> {;
+            if(line.startsWith("NameColor: ")) {
+                String color = line.substring("NameColor: ".length());
+                c.set(ChatColor.valueOf(color));
+            }
+        });
+        return c.get();
+    }
 }
