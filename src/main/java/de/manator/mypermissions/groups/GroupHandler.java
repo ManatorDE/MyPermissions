@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 import de.manator.mypermissions.io.FileHandler;
 
@@ -17,6 +18,11 @@ import de.manator.mypermissions.io.FileHandler;
  * @author ManatorDE
  */
 public class GroupHandler {
+
+	/**
+	 * The allowed names for new groups. The name is used as folder name and in the web interface.
+	 */
+	private static final Pattern VALID_NAME = Pattern.compile("[\\p{L}\\p{N}_-]+");
 
 	/**
 	 * The folder to store all group data
@@ -42,6 +48,16 @@ public class GroupHandler {
 	}
 
 	/**
+	 * Checks if a name can be used for a new group
+	 * 
+	 * @param name The name of the group
+	 * @return True if the name only contains letters, digits, _ and -
+	 */
+	public static boolean isValidName(String name) {
+		return name != null && VALID_NAME.matcher(name).matches();
+	}
+
+	/**
 	 * Adds the group files of a group
 	 * 
 	 * @param name The name of the group
@@ -49,7 +65,7 @@ public class GroupHandler {
 	 */
 	public boolean addGroup(String name) {
 		Group g = new Group(name, 0);
-		if (groupExists(g)) {
+		if (!isValidName(name) || groupExists(g)) {
 			return false;
 		} else {
 			groups.add(g);
@@ -66,7 +82,7 @@ public class GroupHandler {
 	 */
 	public boolean addGroup(String name, Group sg) {
 		Group g = new Group(name, 0);
-		if (groupExists(g) || !groupExists(sg)) {
+		if (!isValidName(name) || groupExists(g) || !groupExists(sg)) {
 			return false;
 		} else {
 			groups.add(g);
@@ -90,6 +106,10 @@ public class GroupHandler {
 	 */
 	public boolean deleteGroup(Group g) {
 		if (groupExists(g)) {
+			Group defaultGroup = getDefault();
+			if (defaultGroup != null && defaultGroup.getName().equalsIgnoreCase(g.getName())) {
+				removeDefault();
+			}
 			File folder = new File(groupFolder.getAbsolutePath() + "/" + g.getName());
 			deleteFiles(folder);
 			groups.remove(getGroup(g.getName()));
@@ -124,23 +144,18 @@ public class GroupHandler {
                     try {
                         BufferedReader br = new BufferedReader(new FileReader(new File(f.getAbsolutePath() + "/data.yml")));
                         for (int i = 0; i < 5; i++) {
-                            data[i] = br.readLine();
-                            if (data[i] != null && data[i].split("\\s+").length > 1) {
-                                data[i] = data[i].split("\\s+")[1];
-                            } else {
-                                data[i] = null;
-                            }
+                            data[i] = readValue(br.readLine());
                         }
                         br.close();
                         if (data[0] != null && data[1] != null && !data[0].isEmpty() && !data[1].isEmpty()) {
-                            Group g = new Group(data[0], Integer.parseInt(data[1]));
+                            Group g = new Group(data[0].trim(), Integer.parseInt(data[1].trim()));
                             if (data[2] != null && !data[2].equalsIgnoreCase("")) {
                                 g.setPrefix(data[2]);
                             }
                             if (data[3] != null && !data[3].equalsIgnoreCase("")) {
                                 g.setSuffix(data[3]);
                             }
-                            g.setOp(Boolean.parseBoolean(data[4]));
+                            g.setOp(data[4] != null && Boolean.parseBoolean(data[4].trim()));
                             groups.add(g);
                         } else {
                             return false;
@@ -153,6 +168,23 @@ public class GroupHandler {
             }
         }
         return true;
+	}
+
+	/**
+	 * Gets the value of a line like "Prefix: [Admin] ". Spaces inside and behind the value are kept.
+	 * 
+	 * @param line The line of the data file
+	 * @return The value or null if there is none
+	 */
+	private static String readValue(String line) {
+		if (line == null) {
+			return null;
+		}
+		String value = line.substring(line.indexOf(':') + 1);
+		if (value.isBlank()) {
+			return null;
+		}
+		return value.startsWith(" ") ? value.substring(1) : value;
 	}
 
 	/**
@@ -266,7 +298,7 @@ public class GroupHandler {
 	public boolean deleteSuffix(Group g) {
 		if (groupExists(g)) {
 			File groupDataFile = new File(groupFolder.getAbsolutePath() + "/" + g.getName() + "/data.yml");
-			getGroup(g.getName()).setPrefix(null);
+			getGroup(g.getName()).setSuffix(null);
 
 			LinkedList<String> lines = FileHandler.getLines(groupDataFile);
 

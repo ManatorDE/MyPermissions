@@ -2,6 +2,8 @@ package de.manator.mypermissions.config;
 
 import java.io.File;
 import java.io.IOException;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.LinkedList;
 import java.util.Objects;
 
@@ -20,6 +22,11 @@ public class ConfigFile {
 	private final File config;
 	
 	/**
+	 * True if the default password was replaced during this start
+	 */
+	private boolean passwordGenerated = false;
+	
+	/**
 	 * The constructor of ConfigFile
 	 * @param dataFolder The data folder of MyPermissions
 	 * @param name The name of the config file
@@ -31,7 +38,6 @@ public class ConfigFile {
 				config.createNewFile();
 				setEssentialsDisplayNameDisabled(true);
 				setField("Web-Username", "admin");
-				setField("Web-Password", "admin");
 				setField("Webserver-Port", "8080");
 				setField("Webserver-Enabled", "false");
 				setField("Prefix-Space", "false");
@@ -43,8 +49,10 @@ public class ConfigFile {
 		if(getStringField("Web-Username") == null) {
             setField("Web-Username", "admin");
         }
-        if(getStringField("Web-Password") == null) {
-            setField("Web-Password", "admin");
+        String password = getStringField("Web-Password");
+        if(password == null || password.isBlank() || password.equals("admin")) {
+            setField("Web-Password", generatePassword());
+            passwordGenerated = true;
         }
         if(getStringField("Webserver-Port") == null) {
             setField("Webserver-Port", "8080");
@@ -144,8 +152,8 @@ public class ConfigFile {
 	private String getStringField(String field) {
 		LinkedList<String> lines = getLines();
         for (String line : lines) {
-            if (line.startsWith(field)) {
-                return line.replace(field + ": ", "");
+            if (line.startsWith(field + ":")) {
+                return line.substring(field.length() + 1).trim();
             }
         }
 		return null;
@@ -167,6 +175,24 @@ public class ConfigFile {
 		FileHandler.writeLines(lines, config);
 	}
 
+	/**
+	 * Generates a random password for the web interface
+	 * @return The new password
+	 */
+	private static String generatePassword() {
+		byte[] bytes = new byte[18];
+		new SecureRandom().nextBytes(bytes);
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+	}
+	
+	/**
+	 * Checks if a new web password was generated during this start
+	 * @return True if there was no password or only the old default password
+	 */
+	public boolean isPasswordGenerated() {
+		return passwordGenerated;
+	}
+	
 	public String getPassword() {
 		return getStringField("Web-Password");
 	}
