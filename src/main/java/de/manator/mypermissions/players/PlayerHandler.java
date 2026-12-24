@@ -296,22 +296,22 @@ public class PlayerHandler {
 	}
 
 	/**
-	 * Saves if a player got OP through a group. OP without this tag was given manually.
+	 * Marks if a player got OP manually. OP without this mark belongs to the groups of the player.
 	 * @param player The name of the player
-	 * @param opByGroup True if a group gave OP to the player
+	 * @param manualOp True if the player was opped manually
 	 * @return True if it worked, false if not
 	 */
-	public boolean setOpByGroup(String player, boolean opByGroup) {
-		return setConfigValue(player, "OpByGroup", Boolean.toString(opByGroup));
+	public boolean setManualOp(String player, boolean manualOp) {
+		return setConfigValue(player, "ManualOp", Boolean.toString(manualOp));
 	}
 
 	/**
-	 * Checks if a player got OP through a group
+	 * Checks if a player got OP manually
 	 * @param player The name of the player
-	 * @return True if a group gave OP to the player, false if not
+	 * @return True if the player was opped manually, false if not
 	 */
-	public boolean isOpByGroup(String player) {
-		return Boolean.parseBoolean(getConfigValue(player, "OpByGroup"));
+	public boolean isManualOp(String player) {
+		return Boolean.parseBoolean(getConfigValue(player, "ManualOp"));
 	}
 
 	/**

@@ -38,6 +38,7 @@ public class PlayerUpdater implements Runnable {
         for (Player p : Bukkit.getOnlinePlayers()) {
             main.reloadPlayer(p);
         }
+        main.updateOfflineOps();
     }
 
 }

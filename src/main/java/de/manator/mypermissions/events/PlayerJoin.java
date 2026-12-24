@@ -35,6 +35,10 @@ public class PlayerJoin implements Listener {
 	@EventHandler
 	public void onPlayerJoin(PlayerJoinEvent e) {
 		if (main.getPlayerHandler().addPlayer(e.getPlayer().getName())) {
+			// A new player can only have OP if it was given manually
+			if (e.getPlayer().isOp()) {
+				main.getPlayerHandler().setManualOp(e.getPlayer().getName(), true);
+			}
 			main.getPlayerHandler().addGroup(main.getGroupHandler().getDefault(), e.getPlayer().getName());
 		}
 		if (!main.getPlayerHandler().isInGroup(e.getPlayer().getName(), main.getGroupHandler().getDefault())
@@ -54,6 +58,10 @@ public class PlayerJoin implements Listener {
 	@EventHandler
 	public void onPlayerLogin(PlayerLoginEvent e) {
 		if (main.getPlayerHandler().addPlayer(e.getPlayer().getName())) {
+			// A new player can only have OP if it was given manually
+			if (e.getPlayer().isOp()) {
+				main.getPlayerHandler().setManualOp(e.getPlayer().getName(), true);
+			}
 			main.getPlayerHandler().addGroup(main.getGroupHandler().getDefault(), e.getPlayer().getName());
 		}
 		if (!main.getPlayerHandler().isInGroup(e.getPlayer().getName(), main.getGroupHandler().getDefault())
