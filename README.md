@@ -1,6 +1,200 @@
-<h1>MyPermissions:</h1>
-<article>
-<h3>Ideas for additions:</h3>
-<li>Per world permissions</li>
-<li>Creating a PAPI extension</li>
-</article>
+# MyPermissions
+
+MyPermissions is a permissions plugin for Spigot and Paper servers. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
+
+This README describes version 1.3.7.
+
+## Features
+
+- **Groups** with their own permissions, prefix, suffix, rank and OP status
+- **Player permissions** that take priority over group permissions
+- **Negated permissions** to take single permissions away from a group or player
+- **Default group** that players join automatically
+- **Name colors** for individual players
+- **In-game menu** to edit a group without typing commands
+- **Web interface** to manage groups and players in the browser
+
+## Requirements
+
+- A Spigot or Paper server for Minecraft 1.21 or newer
+- Java 21 or newer
+- Optional: [EssentialsX](https://essentialsx.net/), see [EssentialsX](#essentialsx)
+
+## Installation
+
+1. Download the plugin from [Modrinth](https://modrinth.com/plugin/mypermissions), [Hangar](https://hangar.papermc.io/ManatorDE/MyPermissions) or [BukkitDev](https://dev.bukkit.org/projects/mypermissions).
+2. Put the JAR file into the `plugins` folder of your server.
+3. Restart the server. MyPermissions creates its files in `plugins/MyPermissions`.
+
+To update, stop the server, replace the JAR file and start the server again. Your groups and players are kept.
+
+## Quick start
+
+Run these commands in game as an operator, or in the console without the `/`. They create a default group for everyone and an admin group:
+
+```
+/group create Player
+/group setdefault Player
+/group add Player essentials.home
+
+/group create Admin
+/group setprefix Admin &c[Admin]
+/group setrank Admin 10
+/group add Admin mypermissions.admin
+/group addplayer Steve Admin
+```
+
+Players join the default group the next time they join the server. A player has to have been on the server once before you can add them to a group or give them permissions.
+
+## Commands
+
+All commands need the permission `mypermissions.admin`. Operators have it automatically.
+
+### Groups
+
+| Command | Description |
+| --- | --- |
+| `/group create <group> [group to copy]` | Creates a group. With a second group, its permissions and rank are copied once. |
+| `/group delete <group>` | Deletes a group |
+| `/group config <group>` | Opens the in-game menu for a group (players only) |
+| `/group add <group> <permission>` | Adds a permission |
+| `/group remove <group> <permission>` | Removes a permission |
+| `/group negate <group> <permission>` | Negates a permission |
+| `/group removenegation <group> <permission>` | Removes a negation |
+| `/group addplayer <player> <group>` | Adds a player to a group |
+| `/group removeplayer <player> <group>` | Removes a player from a group |
+| `/group getplayers <group>` | Lists the players of a group |
+| `/group getgroups <player>` | Lists the groups of a player |
+| `/group setdefault <group>` | Sets the default group |
+| `/group getdefault` | Shows the default group (players only) |
+| `/group setprefix <group> <prefix>` | Sets the prefix |
+| `/group getprefix <group>` | Shows the prefix |
+| `/group deleteprefix <group>` | Deletes the prefix |
+| `/group setsuffix <group> <suffix>` | Sets the suffix |
+| `/group getsuffix <group>` | Shows the suffix |
+| `/group deletesuffix <group>` | Deletes the suffix |
+| `/group setrank <group> <number>` | Sets the rank |
+| `/group setop <group> <true\|false>` | Gives OP to all players of the group or takes it away |
+
+Names of new groups may only contain letters, digits, `_` and `-`.
+
+### Players
+
+| Command | Description |
+| --- | --- |
+| `/permissions add <player> <permission>` | Gives a permission to a player |
+| `/permissions remove <player> <permission>` | Removes a permission from a player |
+| `/permissions negate <player> <permission>` | Negates a permission for a player |
+| `/permissions removenegation <player> <permission>` | Removes a negation |
+| `/excludefromdefault <player> <true\|false>` | With `true`, the player is no longer added to the default group. Players who are already in it stay in it. |
+
+### Plugin
+
+| Command | Description |
+| --- | --- |
+| `/mp help` | Lists the commands |
+| `/mp rl` | Reloads groups and players |
+| `/mp setnamecolor <player> <color>` | Sets the name color of a player, for example `&b` (players only) |
+| `/mp setprefixspace <true\|false>` | Adds a space between prefix and name |
+| `/mp setsuffixspace <true\|false>` | Adds a space between name and suffix |
+| `/mp enableEssentialsFix` | Turns the display name of EssentialsX off |
+| `/mp disableEssentialsFix` | Turns the display name of EssentialsX on again |
+
+## How it works
+
+### Permissions
+
+- A player gets the permissions of all their groups.
+- Permissions and negations set for the player directly override those of the groups.
+- If the same permission is both added and negated in one place, the negation wins.
+- If two groups disagree about a permission, the group listed last in the player's `groups.yml` wins.
+- Wildcards such as `essentials.*` only work if the other plugin supports them. MyPermissions does not expand them.
+
+### Prefix, suffix and rank
+
+If a player is in several groups, the group with the highest rank provides the prefix and suffix. The commands and the in-game menu accept color codes with `&`, for example `&c` for red.
+
+A prefix set by command can't contain spaces. Use the in-game menu for that, or turn on `Prefix-Space` if you only need a space before the name.
+
+### OP through groups
+
+If a group has OP, all its players get OP. As soon as none of a player's groups has OP, the player loses it again. If the player is offline, this happens the next time they join.
+
+OP that was given manually is marked in the player's `config.yml` and is kept.
+
+### EssentialsX
+
+EssentialsX sets its own display names, which would hide the prefixes of MyPermissions. MyPermissions therefore sets `change-displayname: false` in the EssentialsX configuration. Use `/mp disableEssentialsFix` if you don't want that.
+
+## Web interface
+
+The web interface is turned off by default. To use it:
+
+1. Set `Webserver-Enabled: true` in `plugins/MyPermissions/config.yml`.
+2. Restart the server.
+3. Open `http://<server address>:8080` and log in with the values of `Web-Username` and `Web-Password` from the `config.yml`.
+
+MyPermissions generates a random password on the first start. It also replaces the password if it is empty or still `admin`. You can set your own in the `config.yml`.
+
+> [!WARNING]
+> The web interface uses HTTP without encryption, and anyone who logs in can give OP to groups. Don't open the port to the internet. If you need access from outside, use a VPN or a reverse proxy with HTTPS.
+
+## Configuration
+
+`plugins/MyPermissions/config.yml`:
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `Webserver-Enabled` | `false` | Turns the web interface on (after a restart) |
+| `Webserver-Port` | `8080` | Port of the web interface (after a restart) |
+| `Web-Username` | `admin` | User name for the web interface |
+| `Web-Password` | random | Password for the web interface |
+| `Prefix-Space` | `false` | Space between prefix and name |
+| `Suffix-Space` | `false` | Space between name and suffix |
+| `essentials-displayname-disabled` | `true` | Turns the display name of EssentialsX off |
+
+Groups and players are stored as text files:
+
+```
+plugins/MyPermissions/
+├── config.yml
+├── groups/
+│   ├── default.yml                  name of the default group
+│   └── <group>/
+│       ├── data.yml                 name, rank, prefix, suffix, OP
+│       ├── permissions.yml          one permission per line
+│       └── negated_permissions.yml
+└── players/
+    └── <player>/
+        ├── config.yml               name color, default group exclusion, OP mark
+        ├── groups.yml               one group per line
+        ├── permissions.yml
+        └── negated_permissions.yml
+```
+
+After editing these files by hand, run `/mp rl`.
+
+MyPermissions sends anonymous usage statistics to [bStats](https://bstats.org/plugin/bukkit/My-Permissions/16698). You can turn this off for all plugins in `plugins/bStats/config.yml`.
+
+## Building from source
+
+You need JDK 21 or newer and Maven.
+
+```
+git clone https://github.com/ManatorDE/MyPermissions.git
+cd MyPermissions
+mvn package
+```
+
+The finished plugin is `target/MyPermissions-<version>.jar`.
+
+## Ideas for additions
+
+- Permissions per world
+- PlaceholderAPI extension
+
+## Help and license
+
+Please report bugs and suggestions in the [issues](https://github.com/ManatorDE/MyPermissions/issues). More information is on the [project page](https://dev.manator.org/plugins/minecraft-plugins?plugin=mypermissions).
+
+MyPermissions is licensed under the [Apache License 2.0](LICENSE).
