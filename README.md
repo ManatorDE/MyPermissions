@@ -118,9 +118,12 @@ A prefix set by command can't contain spaces. Use the in-game menu for that, or 
 
 ### OP through groups
 
-If a group has OP, all its players get OP. As soon as none of a player's groups has OP, the player loses it again. If the player is offline, this happens the next time they join.
+If a group has OP, all its players get OP. As soon as none of a player's groups has OP, the player loses it again, even while offline.
 
-OP that was given manually is marked in the player's `config.yml` and is kept.
+OP that you give with `/op` is kept. MyPermissions marks it with `ManualOp: true` in the player's `config.yml`, and `/deop` removes the mark.
+
+- **Updating from a version before 1.3.7:** On start, operators who are not in a group with OP are marked automatically. Operators who are in such a group are not marked. If they should stay OP without the group, run `/op <player>` once more.
+- **Other plugins:** OP that another plugin or `/execute` gives is not marked. The player loses it at the next reload unless one of their groups has OP.
 
 ### EssentialsX
 
@@ -166,7 +169,7 @@ plugins/MyPermissions/
 │       └── negated_permissions.yml
 └── players/
     └── <player>/
-        ├── config.yml               name color, default group exclusion, OP mark
+        ├── config.yml               name color, default group exclusion, manual OP
         ├── groups.yml               one group per line
         ├── permissions.yml
         └── negated_permissions.yml
