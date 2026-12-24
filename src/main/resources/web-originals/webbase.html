@@ -39,22 +39,6 @@
                         darkmodeToggle.innerHTML = 'Theme: &#9790;';
                     }
                 });
-                const main = document.querySelector('main');
-                const getCookie = (cookieName) => {
-                    const cookies = document.cookie.split('; ');
-                    for (let cookie of cookies) {
-                        const [name, value] = cookie.split('=');
-                        if (name === cookieName) {
-                            return value;
-                        }
-                    }
-                };
-                const loggedinCookie = getCookie('loggedin');
-                if (loggedinCookie !== 'true' && path !== '/login') {
-                    window.location.href = '/login';
-                } else if (sessionStorage.getItem('authenticated') === 'true' && path === '/login') {
-                    window.location.href = '/';
-                }
             };
         </script>
         <style>

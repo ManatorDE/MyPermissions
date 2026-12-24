@@ -95,6 +95,9 @@ public class Main extends JavaPlugin {
 		}
 		configFile = new ConfigFile(getDataFolder(), "config.yml");
 		getLogger().info("Files loaded!");
+		if (configFile.isPasswordGenerated()) {
+			getLogger().warning("The web interface has a new random password. You can find and change it in the config.yml (Web-Password).");
+		}
 
 		getLogger().info("Loading groups...");
 		gh = new GroupHandler(getDataFolder());
@@ -151,7 +154,7 @@ public class Main extends JavaPlugin {
 			}
 		}
 		getLogger().info("Scoreboard reset!");
-		if(configFile.isWebServerEnabled()) {
+		if(server != null) {
 		    server.stop();
 		}
 	}
@@ -271,14 +274,17 @@ public class Main extends JavaPlugin {
 	 * @param p The player that should be reloaded
 	 */
 	public void reloadPlayer(Player p) {
-		PermissionAttachment attachment = getPerms().get(p.getUniqueId());
-		if (attachment == null) {
-			attachment = p.addAttachment(this);
-			getPerms().put(p.getUniqueId(), attachment);
-		} else {
-			attachment = p.addAttachment(this);
-			getPerms().replace(p.getUniqueId(), attachment);
+		// Every reload starts with an empty attachment, otherwise removed permissions would stay active
+		PermissionAttachment old = getPerms().remove(p.getUniqueId());
+		if (old != null) {
+			try {
+				old.remove();
+			} catch (IllegalArgumentException e) {
+				// The attachment belongs to an earlier connection of the player and is already gone
+			}
 		}
+		PermissionAttachment attachment = p.addAttachment(this);
+		getPerms().put(p.getUniqueId(), attachment);
 		if (ph.getPlayers().contains(p.getName())) {
 			Group prefix = null;
 			for (String gr : ph.getGroups(p.getName())) {
@@ -315,17 +321,17 @@ public class Main extends JavaPlugin {
 				} else {
 					t = s.getTeam(prefix.getName());
 				}
+				t.setPrefix(prefix.getPrefix() != null ? prefix.getPrefix() : "");
+				t.setSuffix(prefix.getSuffix() != null ? prefix.getSuffix() : "");
 				if (prefix.getPrefix() != null) {
-                    t.setPrefix(prefix.getPrefix());
                     if(configFile.isPrefixSpaceEnabled()) {
                         name += prefix.getPrefix() + " ";
                     } else {
                         name += prefix.getPrefix();
                     }
                 }
-                name += ChatColor.WHITE + p.getName();
+                name += ph.getPlayerNameColor(p.getName()) + p.getName() + ChatColor.WHITE;
                 if (prefix.getSuffix() != null) {
-                    t.setPrefix(prefix.getSuffix());
                     if(configFile.isSuffixSpaceEnabled()) {
                         name += " " + prefix.getSuffix();
                     } else {
@@ -343,6 +349,21 @@ public class Main extends JavaPlugin {
 			}
 			p.updateCommands();
 		}
+	}
+
+	/**
+	 * Removes the scoreboard team and the config menu of a deleted group. Has to be
+	 * called on the main thread.
+	 * 
+	 * @param g The deleted group
+	 */
+	public void groupDeleted(Group g) {
+		Team t = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(g.getName());
+		if (t != null) {
+			t.unregister();
+		}
+		configs.updateGroups();
+		reloadPlayers();
 	}
 
 	/**
