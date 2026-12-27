@@ -191,16 +191,36 @@ mvn package
 
 The finished plugin is `target/MyPermissions-<version>.jar`.
 
+### Tests
+
+`mvn verify` runs everything that needs no real server:
+
+- unit tests and tests on the simulated server of [MockBukkit](https://mockbukkit.org/) in `src/test`
+- [SpotBugs](https://spotbugs.github.io/) with rules for security problems. Accepted findings are in `spotbugs-exclude.xml`.
+- a check that the test coverage doesn't drop below the limit in the `pom.xml`. The report is `target/site/jacoco/index.html`.
+
+The end-to-end tests in `e2e` install the finished plugin on a real Paper server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
+
+```
+cd e2e
+npm ci
+npx playwright install chromium
+SERVER_JAR=paper.jar PLUGIN_JAR=../target/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm test
+```
+
+GitHub Actions runs all of this for every pull request, the end-to-end tests on several Minecraft versions.
+
 ### Publishing a version
 
-GitHub Actions publishes a new version on CurseForge when it is merged into `main` and the build succeeds:
+GitHub Actions publishes a new version on CurseForge and Modrinth when it is merged into `main` and all tests succeed:
 
 1. Raise the version in `pom.xml` and `src/main/resources/plugin.yml`.
 2. Add a section `## <version>` to `CHANGELOG.md`.
-3. For new Minecraft versions, extend `GAME_VERSIONS` in `.github/workflows/build.yml`.
-4. Merge into `main`.
+3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`.
+4. If features or commands changed, update `website/mypermissions.json`. It is the entry on dev.manator.org.
+5. Merge into `main`.
 
-A published version gets the Git tag `v<version>`. Merges without a new version publish nothing.
+A version published on CurseForge gets the Git tag `v<version>`. Versions that a site already has are not published there again. After publishing, the version is announced on Discord if the repository secret `DISCORD_WEBHOOK_URL` is set.
 
 ## Ideas for additions
 

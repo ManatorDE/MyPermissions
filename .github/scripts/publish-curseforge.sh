@@ -3,26 +3,15 @@
 # Usage: publish-curseforge.sh <version> <jar>
 # Environment: CURSEFORGE_TOKEN, CURSEFORGE_PROJECT_ID, GAME_VERSIONS (separated by spaces)
 set -euo pipefail
+source "$(dirname "$0")/release.sh"
 
 version=$1
 jar=$2
 # Bukkit plugins use the API of dev.bukkit.org. minecraft.curseforge.com only accepts mods.
 api=${CURSEFORGE_API:-https://dev.bukkit.org/api}
 
-fail() {
-  echo "::error::$1"
-  exit 1
-}
-
 [ -n "${CURSEFORGE_TOKEN:-}" ] || fail "The repository secret CURSEFORGE_TOKEN is missing. Add it, then re-run this job."
-[ -f "$jar" ] || fail "$jar does not exist"
-
-case ${version,,} in
-  *snapshot*) fail "$version is a snapshot and can't be published" ;;
-  *alpha*) release_type=alpha ;;
-  *beta* | *pre* | *rc*) release_type=beta ;;
-  *) release_type=release ;;
-esac
+check_release "$version" "$jar"
 
 get() {
   curl -sS --fail-with-body --retry 3 --max-time 60 -H "X-Api-Token: $CURSEFORGE_TOKEN" "$api/$1"
@@ -43,14 +32,8 @@ for name in $GAME_VERSIONS; do
   ids=$(jq -c --argjson id "$id" '. + [$id]' <<< "$ids")
 done
 
-# The section "## <version>" of CHANGELOG.md
-changelog=$(awk -v heading="## $version" '
-  { sub(/\r$/, "") }
-  /^## / { found = ($0 == heading); next }
-  found' CHANGELOG.md)
-[ -n "${changelog//[[:space:]]/}" ] || fail "CHANGELOG.md has no section '## $version'"
-
-metadata=$(jq -nc --arg version "$version" --arg changelog "$changelog" --arg type "$release_type" --argjson ids "$ids" '{
+metadata=$(jq -nc --arg version "$version" --arg changelog "$(changelog "$version")" \
+  --arg type "$(release_type "$version")" --argjson ids "$ids" '{
   displayName: "MyPermissions V\($version)",
   changelog: $changelog,
   changelogType: "markdown",

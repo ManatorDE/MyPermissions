@@ -1,0 +1,39 @@
+# Opens pull requests for new versions of dependencies. GitHub reads this file from main.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      maven:
+        patterns: ["*"]
+    ignore:
+      # These decide which Minecraft version the plugin is built for and are changed by hand
+      - dependency-name: org.spigotmc:spigot-api
+      - dependency-name: io.papermc.paper:paper-api
+
+  - package-ecosystem: npm
+    directory: /e2e
+    target-branch: development
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      e2e:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Findings that SpotBugs ignores. Everything else fails the build. -->
+<FindBugsFilter>
+	<!-- Copied from bStats -->
+	<Match>
+		<Class name="~de\.manator\.mypermissions\.Metrics.*"/>
+	</Match>
+
+	<!-- Bukkit plugins share their objects, and nobody attacks a plugin with finalizers -->
+	<Match>
+		<Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2,CT_CONSTRUCTOR_THROW"/>
+	</Match>
+
+	<!-- Bukkit marks many values as nullable that always exist while the plugin runs -->
+	<Match>
+		<Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
+	</Match>
+
+	<!-- Reported for every file name that isn't a constant. GroupHandler.isValidName and the web
+	     interface check the names, the tests cover both. -->
+	<Match>
+		<Bug pattern="PATH_TRAVERSAL_IN"/>
+	</Match>
+
+	<!-- Results of mkdirs, createNewFile and delete -->
+	<Match>
+		<Bug pattern="RV_RETURN_VALUE_IGNORED_BAD_PRACTICE"/>
+	</Match>
+
+	<!-- The password is only generated once -->
+	<Match>
+		<Class name="de.manator.mypermissions.config.ConfigFile"/>
+		<Bug pattern="DMI_RANDOM_USED_ONLY_ONCE"/>
+	</Match>
+
+	<!-- Existing findings without effect. Remove an entry when the code gets changed. -->
+	<Match>
+		<Class name="de.manator.mypermissions.Main"/>
+		<Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT"/>
+	</Match>
+	<Match>
+		<Class name="de.manator.mypermissions.players.PlayerHandler"/>
+		<Method name="getGroups"/>
+		<Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/>
+	</Match>
+	<Match>
+		<!-- This method isn't used -->
+		<Class name="de.manator.mypermissions.io.FileHandler"/>
+		<Method name="unzipFile"/>
+		<Bug pattern="OBL_UNSATISFIED_OBLIGATION_EXCEPTION_EDGE,OS_OPEN_STREAM,URLCONNECTION_SSRF_FD"/>
+	</Match>
+</FindBugsFilter>
