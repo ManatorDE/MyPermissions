@@ -1,0 +1,37 @@
+import './name-tag.js'
+
+const root = document.documentElement
+
+/** Switches between light and dark. Without a choice, the page follows the system. */
+function setUpTheme (button) {
+  const isDark = () => root.dataset.theme
+    ? root.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches
+  const update = () => { button.textContent = isDark() ? 'Light theme' : 'Dark theme' }
+
+  button.addEventListener('click', () => {
+    root.dataset.theme = isDark() ? 'light' : 'dark'
+    localStorage.setItem('theme', root.dataset.theme)
+    update()
+  })
+  update()
+  button.hidden = false
+}
+
+/** Hides all rows of the page that don't contain the text */
+function setUpFilter (input) {
+  const rows = document.querySelectorAll('[data-search]')
+  input.addEventListener('input', () => {
+    const text = input.value.trim().toLowerCase()
+    for (const row of rows) row.hidden = !row.dataset.search.toLowerCase().includes(text)
+  })
+  input.hidden = rows.length === 0
+}
+
+setUpTheme(document.getElementById('theme-toggle'))
+document.querySelectorAll('[data-filter]').forEach(setUpFilter)
+
+document.addEventListener('submit', event => {
+  const question = event.target.dataset.confirm
+  if (question && !confirm(question)) event.preventDefault()
+})

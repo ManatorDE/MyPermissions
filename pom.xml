@@ -80,23 +80,33 @@
 	<properties>
 		<maven.compiler.source>21</maven.compiler.source>
 		<maven.compiler.target>21</maven.compiler.target>
+		<!-- For the preview of the web interface -->
+		<port>8080</port>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 	</properties>
 
 	<build>
-	<resources>
-		<resource>
-			<directory>src/main/resources</directory>
-				<excludes>
-					<exclude>web-originals/*</exclude>
-				</excludes>
-			</resource>
-		</resources>
 		<plugins>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
 				<version>3.7.0</version>
+			</plugin>
+			<!-- Shows the web interface with example data: mvn test-compile exec:exec -->
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>exec-maven-plugin</artifactId>
+				<version>3.6.2</version>
+				<configuration>
+					<executable>java</executable>
+					<classpathScope>test</classpathScope>
+					<arguments>
+						<argument>-Dport=${port}</argument>
+						<argument>-classpath</argument>
+						<classpath/>
+						<argument>de.manator.mypermissions.web.WebPreview</argument>
+					</arguments>
+				</configuration>
 			</plugin>
 			<!-- Measures the test coverage. The report is target/site/jacoco/index.html -->
 			<plugin>
@@ -172,6 +182,10 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
                 <version>3.5.0</version>
+                <configuration>
+                    <!-- Only needed for libraries -->
+                    <createDependencyReducedPom>false</createDependencyReducedPom>
+                </configuration>
                 <executions>
                     <execution>
                         <phase>package</phase>

@@ -42,12 +42,6 @@ async function submit (page, action) {
   await Promise.all([page.waitForEvent('load'), page.click(`form[action="${action}"] button`)])
 }
 
-/** Opens a section of the page of a group */
-async function openSection (page, group, section) {
-  await page.goto(`${server.webUrl}/groups/${group}`)
-  await page.locator('summary').getByText(section, { exact: true }).click()
-}
-
 before(async () => {
   await mkdir(results, { recursive: true })
   server = await PaperServer.create(resolve(SERVER_JAR), resolve(PLUGIN_JAR))
@@ -194,12 +188,11 @@ describe('web interface', () => {
     await page.fill('#new-group-name', 'Web')
     await submit(page, '/create-group')
 
-    await openSection(page, 'Web', 'Settings')
+    await page.goto(`${server.webUrl}/groups/Web`)
     await page.fill('#group-prefix', '[Web] ')
     await page.fill('#group-rank', '9')
     await submit(page, '/groups/Web/settings')
 
-    await openSection(page, 'Web', 'Permissions')
     await page.fill('#group-permissions', 'a.b\nc.d')
     await submit(page, '/groups/Web/permissions')
 
@@ -212,7 +205,7 @@ describe('web interface', () => {
 
   test('adds an online player to a group', withPlayer, async () => {
     const steve = players.at(-1)
-    await openSection(page, 'Web', 'Add Player')
+    await page.goto(`${server.webUrl}/groups/Web`)
     await page.selectOption('#player-name', 'Steve')
     await submit(page, '/groups/Web/add-player')
 

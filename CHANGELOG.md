@@ -26,6 +26,14 @@ The section of a version is published as its changelog on CurseForge.
 - `/group getdefault` works in the console and in command blocks, and no longer causes an error if there is no default group
 - Tab completion of `/group` suggests the right values for the third argument
 
+**Web interface**
+
+- New design for all pages, with a light and a dark theme that follow your system. It also works well on phones.
+- Name tags show the prefix and suffix of a group with the colors of the game
+- Groups are sorted by rank, and marked if they are the default group or have OP
+- Unknown groups and players show a page that says so
+- The browser only loads scripts of the plugin itself, which protects against injected code
+
 ## 1.3.7
 
 **Security**
