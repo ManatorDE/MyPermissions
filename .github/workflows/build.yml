@@ -254,7 +254,7 @@ jobs:
 
       - name: Update dev.manator.org
         env:
-          WEBSITE_API_TOKEN: ${{ secrets.WEBSITE_API_TOKEN }}
+          MINECRAFT_RELEASE_TOKEN: ${{ secrets.MINECRAFT_RELEASE_TOKEN }}
           WEBSITE_API_URL: https://dev.manator.org/api/public/minecraft-plugins/mypermissions
           VERSION: ${{ needs.build.outputs.version }}
         run: .github/scripts/update-website.sh "$VERSION"
