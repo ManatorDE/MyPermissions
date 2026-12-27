@@ -154,6 +154,7 @@ public class WebServerHTTPD extends NanoHTTPD {
                 return page(pages.settings());
             }
             case "/settings/reload" -> {
+                main.getPlayerHandler().reload();
                 main.getGroupHandler().loadGroups();
                 main.reloadPlayers();
                 return page(pages.settings());

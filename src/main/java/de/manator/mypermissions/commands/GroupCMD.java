@@ -1,7 +1,5 @@
 package de.manator.mypermissions.commands;
 
-import java.util.LinkedList;
-
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -111,14 +109,14 @@ public class GroupCMD implements CommandExecutor {
                     Group g = gh.getGroup(args[1]);
                     if (g != null) {
                         CMD.sendMessage(sender, ChatColor.GREEN + "The group contains these players:");
-                        for (String s : getPlayers(g)) {
+                        for (String s : ph.getPlayers(g)) {
                             CMD.sendMessage(sender, "-" + s);
                         }
                     } else {
                         CMD.sendMessage(sender, ChatColor.RED + "Failed to list the players of the group!");
                     }
                 } else if (args[0].equalsIgnoreCase("getgroups")) {
-                    if (ph.getPlayers().contains(args[1])) {
+                    if (ph.isKnown(args[1])) {
                         CMD.sendMessage(sender, ChatColor.GREEN + "The player " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " is in these groups:");
                         for (String s : ph.getGroups(args[1])) {
                             CMD.sendMessage(sender, "-" + s);
@@ -248,20 +246,4 @@ public class GroupCMD implements CommandExecutor {
 		}
 		return "The group already exists!";
 	}
-
-	/**
-	 * Gets all players of a group
-	 * @param g The group
-	 * @return A list of all players of the group as Strings
-	 */
-	private LinkedList<String> getPlayers(Group g) {
-		LinkedList<String> players = new LinkedList<>();
-		for (String s : ph.getPlayers()) {
-			if (ph.isInGroup(s, g)) {
-				players.add(s);
-			}
-		}
-		return players;
-	}
-
 }
