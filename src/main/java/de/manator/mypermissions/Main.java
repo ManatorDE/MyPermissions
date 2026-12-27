@@ -103,11 +103,11 @@ public class Main extends JavaPlugin {
 
 		getLogger().info("Loading groups...");
 		gh = new GroupHandler(getDataFolder());
-		boolean groupsLoaded = gh.loadGroups();
-		if (groupsLoaded) {
+		if (gh.loadGroups()) {
 			getLogger().info("Loaded groups!");
 		} else {
-			getLogger().info("Loading groups failed!");
+			getLogger().severe("Some groups have mistakes in their files and are missing until you fix them and run /mp rl:");
+			gh.getLoadErrors().forEach(getLogger()::severe);
 		}
 
 		getLogger().info("Resetting scoreboard...");
@@ -121,9 +121,7 @@ public class Main extends JavaPlugin {
 
 		getLogger().info("Loading players...");
 		ph = new PlayerHandler(getDataFolder());
-		if (groupsLoaded) {
-			markManualOps();
-		}
+		markManualOps();
 		getLogger().info("Players loaded!");
 
 		getLogger().info("Loading commands...");
@@ -370,7 +368,7 @@ public class Main extends JavaPlugin {
 		boolean groupOp = isOpByGroup(p.getName());
 		boolean manualOp = ph.isManualOp(p.getName());
 		if (p.isOp()) {
-			if (!groupOp && !manualOp) {
+			if (!groupOp && !manualOp && !isInBrokenGroup(p.getName())) {
 				p.setOp(false);
 			}
 		} else {
@@ -392,7 +390,8 @@ public class Main extends JavaPlugin {
 		LinkedList<String> players = ph.getPlayers();
 		for (OfflinePlayer p : Bukkit.getOperators()) {
 			String name = p.getName();
-			if (!p.isOnline() && name != null && players.contains(name) && !isOpByGroup(name) && !ph.isManualOp(name)) {
+			if (!p.isOnline() && name != null && players.contains(name) && !isOpByGroup(name) && !ph.isManualOp(name)
+					&& !isInBrokenGroup(name)) {
 				p.setOp(false);
 			}
 		}
@@ -406,7 +405,8 @@ public class Main extends JavaPlugin {
 		LinkedList<String> players = ph.getPlayers();
 		for (OfflinePlayer p : Bukkit.getOperators()) {
 			String name = p.getName();
-			if (name != null && players.contains(name) && !isOpByGroup(name) && !ph.isManualOp(name)) {
+			if (name != null && players.contains(name) && !isOpByGroup(name) && !ph.isManualOp(name)
+					&& !isInBrokenGroup(name)) {
 				ph.setManualOp(name, true);
 				getLogger().info(name + " is OP without an opped group and was marked as manually opped.");
 			}
@@ -427,6 +427,16 @@ public class Main extends JavaPlugin {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Checks if a group of a player can't be read. Nobody knows if it has OP, so the player keeps it.
+	 * 
+	 * @param player The name of the player
+	 * @return True if the files of a group have a mistake
+	 */
+	private boolean isInBrokenGroup(String player) {
+		return ph.getGroups(player).stream().anyMatch(gh::isBroken);
 	}
 
 	/**
