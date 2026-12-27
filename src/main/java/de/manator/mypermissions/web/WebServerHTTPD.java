@@ -119,6 +119,7 @@ public class WebServerHTTPD extends NanoHTTPD {
                 return page(PageBuilder.getManagePlguinPage(main));
             }
             case "/settings/reload" -> {
+                main.getPlayerHandler().reload();
                 main.getGroupHandler().loadGroups();
                 main.reloadPlayers();
                 return page(PageBuilder.getManagePlguinPage(main));

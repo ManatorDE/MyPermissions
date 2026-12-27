@@ -1,5 +1,7 @@
 package de.manator.mypermissions.groups;
 
+import java.util.List;
+
 /**
  * A class used to represent a group
  * @author ManatorDE
@@ -8,27 +10,37 @@ public class Group {
 	/**
 	 * The rank of the group
 	 */
-	private int rank;
+	private volatile int rank;
 	
 	/**
 	 * The prefix of the group
 	 */
-	private String prefix;
+	private volatile String prefix;
 	
 	/**
 	 * The suffix of the group
 	 */
-	private String suffix;
+	private volatile String suffix;
 	
 	/**
 	 * The name of the group
 	 */
-	private String name;
+	private volatile String name;
 	
 	/**
 	 * The op state of the group
 	 */
-	private boolean op;
+	private volatile boolean op;
+
+	/**
+	 * The permissions of the group. The list itself never changes, so every thread can read it.
+	 */
+	private volatile List<String> permissions = List.of();
+
+	/**
+	 * The negated permissions of the group
+	 */
+	private volatile List<String> negatedPermissions = List.of();
 	
 	/**
 	 * The constructor of Group
@@ -121,5 +133,31 @@ public class Group {
 	 */
 	public void setOp(boolean op) {
 		this.op = op;
+	}
+
+	/**
+	 * Gets the permissions of the group
+	 * 
+	 * @return A list that can't be changed
+	 */
+	public List<String> getPermissions() {
+		return permissions;
+	}
+
+	void setPermissions(List<String> permissions) {
+		this.permissions = List.copyOf(permissions);
+	}
+
+	/**
+	 * Gets the negated permissions of the group
+	 * 
+	 * @return A list that can't be changed
+	 */
+	public List<String> getNegatedPermissions() {
+		return negatedPermissions;
+	}
+
+	void setNegatedPermissions(List<String> negatedPermissions) {
+		this.negatedPermissions = List.copyOf(negatedPermissions);
 	}
 }

@@ -52,6 +52,7 @@ public class MP implements CommandExecutor {
 		if (command.getName().equalsIgnoreCase("mp")) {
             if (args.length == 1) {
                 if (args[0].equalsIgnoreCase("rl") || args[0].equalsIgnoreCase("reload")) {
+                    main.getPlayerHandler().reload();
                     if (main.getGroupHandler().loadGroups()) {
                         CMD.sendMessage(sender, ChatColor.GREEN + "Plugin was reloaded!");
                     } else {

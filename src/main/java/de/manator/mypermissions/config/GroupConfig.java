@@ -48,8 +48,7 @@ public class GroupConfig extends ConfigMenu {
 		}
 		GroupHandler gh = main.getGroupHandler();
 		boolean isDefault = g.equals(gh.getDefault());
-		long players = main.getPlayerHandler().getPlayers().stream()
-				.filter(name -> main.getPlayerHandler().isInGroup(name, g)).count();
+		int players = main.getPlayerHandler().getPlayers(g).size();
 		int granted = gh.getPermissions(g).size();
 		int negated = gh.getNegatedPermissions(g).size();
 
