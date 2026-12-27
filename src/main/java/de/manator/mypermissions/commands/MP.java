@@ -52,9 +52,14 @@ public class MP implements CommandExecutor {
 		if (command.getName().equalsIgnoreCase("mp")) {
             if (args.length == 1) {
                 if (args[0].equalsIgnoreCase("rl") || args[0].equalsIgnoreCase("reload")) {
-                    main.getGroupHandler().loadGroups();
-                    main.reloadPlayers();
-                    CMD.sendMessage(sender, ChatColor.GREEN + "Plugin was reloaded!");
+                    if (main.getGroupHandler().loadGroups()) {
+                        CMD.sendMessage(sender, ChatColor.GREEN + "Plugin was reloaded!");
+                    } else {
+                        CMD.sendMessage(sender, ChatColor.RED + "The groups were not reloaded, because these files have mistakes:");
+                        for (String error : main.getGroupHandler().getLoadErrors()) {
+                            CMD.sendMessage(sender, ChatColor.RED + "- " + error);
+                        }
+                    }
                 } else if (args[0].equalsIgnoreCase("help")) {
                     this.commands = main.getCommands();
 

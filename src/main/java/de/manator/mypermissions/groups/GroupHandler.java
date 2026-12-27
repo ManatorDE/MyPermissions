@@ -1,13 +1,24 @@
 package de.manator.mypermissions.groups;
 
-import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
-import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
 import de.manator.mypermissions.io.FileHandler;
@@ -32,7 +43,22 @@ public class GroupHandler {
 	/**
 	 * A list of all groups
 	 */
-	private LinkedList<Group> groups;
+	private volatile List<Group> groups;
+
+	/**
+	 * What went wrong when the groups were loaded the last time
+	 */
+	private volatile List<String> loadErrors = List.of();
+
+	/**
+	 * The lower case names of all groups whose files can't be read
+	 */
+	private volatile Set<String> brokenGroups = Set.of();
+
+	/**
+	 * True as soon as the groups were loaded once
+	 */
+	private boolean loaded = false;
 
 	/**
 	 * The constructor of GroupHandler
@@ -44,7 +70,7 @@ public class GroupHandler {
 		if (!this.groupFolder.exists()) {
 			this.groupFolder.mkdirs();
 		}
-		this.groups = new LinkedList<Group>();
+		this.groups = new CopyOnWriteArrayList<>();
 	}
 
 	/**
@@ -68,8 +94,11 @@ public class GroupHandler {
 		if (!isValidName(name) || groupExists(g)) {
 			return false;
 		} else {
+			if (!createGroupFile(g)) {
+				return false;
+			}
 			groups.add(g);
-			return createGroupFile(g);
+			return true;
 		}
 	}
 
@@ -85,16 +114,14 @@ public class GroupHandler {
 		if (!isValidName(name) || groupExists(g) || !groupExists(sg)) {
 			return false;
 		} else {
-			groups.add(g);
 			LinkedList<String> permissions = getPermissions(sg);
 			g.setRank(sg.getRank());
-			boolean created = createGroupFile(g);
-			if (created) {
-				for (String s : permissions) {
-					addPermission(g, s);
-				}
+			if (!createGroupFile(g)) {
+				return false;
 			}
-			return created;
+			groups.add(g);
+			setPermissions(permissions, g);
+			return true;
 		}
 	}
 
@@ -130,44 +157,99 @@ public class GroupHandler {
 	}
 
 	/**
-	 * Loads all group files
-	 * 
-	 * @return True if it worked, false if not
+	 * Loads all groups from their files. If a file has a mistake, the groups stay as they were. Only
+	 * when the server starts there is nothing to keep, then all other groups are loaded.
+	 * @return True if all files were read, false if not. {@link #getLoadErrors()} tells the reasons.
 	 */
-	public boolean loadGroups() {
-		File[] groupFiles = groupFolder.listFiles();
-		groups = new LinkedList<>();
-        if (groupFiles != null) {
-            for (File f : groupFiles) {
-                if (!f.getName().equalsIgnoreCase("default.yml")) {
-                    String[] data = new String[5];
-                    try {
-                        BufferedReader br = new BufferedReader(new FileReader(new File(f.getAbsolutePath() + "/data.yml")));
-                        for (int i = 0; i < 5; i++) {
-                            data[i] = readValue(br.readLine());
-                        }
-                        br.close();
-                        if (data[0] != null && data[1] != null && !data[0].isEmpty() && !data[1].isEmpty()) {
-                            Group g = new Group(data[0].trim(), Integer.parseInt(data[1].trim()));
-                            if (data[2] != null && !data[2].equalsIgnoreCase("")) {
-                                g.setPrefix(data[2]);
-                            }
-                            if (data[3] != null && !data[3].equalsIgnoreCase("")) {
-                                g.setSuffix(data[3]);
-                            }
-                            g.setOp(data[4] != null && Boolean.parseBoolean(data[4].trim()));
-                            groups.add(g);
-                        } else {
-                            return false;
-                        }
-                    } catch (IOException e) {
-                        e.printStackTrace();
-                        return false;
-                    }
-                }
-            }
-        }
-        return true;
+	public synchronized boolean loadGroups() {
+		List<Group> read = new ArrayList<>();
+		List<String> errors = new ArrayList<>();
+		Set<String> broken = new HashSet<>();
+		File[] folders = groupFolder.listFiles(File::isDirectory);
+		if (folders == null) {
+			errors.add("The folder " + groupFolder + " can't be read.");
+		} else {
+			Arrays.sort(folders);
+			for (File folder : folders) {
+				try {
+					read.add(readGroup(folder));
+				} catch (IOException e) {
+					errors.add("groups/" + folder.getName() + "/data.yml: " + e.getMessage());
+					broken.add(folder.getName().toLowerCase(Locale.ROOT));
+				}
+			}
+		}
+
+		loadErrors = List.copyOf(errors);
+		brokenGroups = Set.copyOf(broken);
+		if (errors.isEmpty() || !loaded) {
+			groups = new CopyOnWriteArrayList<>(read);
+			loaded = true;
+		}
+		return errors.isEmpty();
+	}
+
+	/**
+	 * Reads the data.yml of a group
+	 * @param folder The folder of the group
+	 * @return The group
+	 * @throws IOException If the file is missing or has a mistake, with a message for the admin
+	 */
+	private static Group readGroup(File folder) throws IOException {
+		Map<String, String> data = new HashMap<>();
+		try (InputStream in = new FileInputStream(new File(folder, "data.yml"))) {
+			String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(in.readAllBytes())).toString();
+			for (String line : text.lines().toList()) {
+				int colon = line.indexOf(':');
+				if (colon > 0) {
+					data.put(line.substring(0, colon).trim(), readValue(line));
+				}
+			}
+		} catch (FileNotFoundException e) {
+			throw new IOException("The file is missing or can't be opened.", e);
+		} catch (CharacterCodingException e) {
+			throw new IOException("The file isn't saved as UTF-8.", e);
+		}
+
+		String name = data.get("Name");
+		if (name == null) {
+			throw new IOException("The name is missing.");
+		}
+		if (!new File(folder.getParentFile(), name.trim() + "/data.yml").exists()) {
+			throw new IOException("The name " + name.trim() + " differs from the name of the folder.");
+		}
+		String rank = data.get("Rank");
+		if (rank == null) {
+			throw new IOException("The rank is missing.");
+		}
+		Group g;
+		try {
+			g = new Group(name.trim(), Integer.parseInt(rank.trim()));
+		} catch (NumberFormatException e) {
+			throw new IOException("The rank has to be a whole number, but is \"" + rank.trim() + "\".", e);
+		}
+		g.setPrefix(data.get("Prefix"));
+		g.setSuffix(data.get("Suffix"));
+		String op = data.get("OP");
+		g.setOp(op != null && Boolean.parseBoolean(op.trim()));
+		return g;
+	}
+
+	/**
+	 * Tells what went wrong when the groups were loaded the last time
+	 * @return One message for each file with a mistake, empty if there was none
+	 */
+	public List<String> getLoadErrors() {
+		return loadErrors;
+	}
+
+	/**
+	 * Checks if the files of a group exist but can't be read
+	 * @param name The name of the group
+	 * @return True if the group is broken, false if it is fine or doesn't exist
+	 */
+	public boolean isBroken(String name) {
+		return brokenGroups.contains(name.toLowerCase(Locale.ROOT));
 	}
 
 	/**
@@ -681,9 +763,7 @@ public class GroupHandler {
 	 * 
 	 * @return A LinkedList of all group objects
 	 */
-	public LinkedList<Group> getGroups() {
-		if(groups.isEmpty())
-			loadGroups();
+	public List<Group> getGroups() {
 		return groups;
 	}
 	
