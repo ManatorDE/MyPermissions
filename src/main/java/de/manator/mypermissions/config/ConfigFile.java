@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.Objects;
 
 import de.manator.mypermissions.io.FileHandler;
@@ -20,6 +21,11 @@ public class ConfigFile {
 	 * The config file
 	 */
 	private final File config;
+	
+	/**
+	 * The lines of the config file. The settings are needed for every update of a player, so the file isn't read each time.
+	 */
+	private volatile List<String> lines = List.of();
 	
 	/**
 	 * True if the default password was replaced during this start
@@ -45,6 +51,8 @@ public class ConfigFile {
 			} catch (IOException e) {
 				e.printStackTrace();
 			}
+		} else {
+			reload();
 		}
 		if(getStringField("Web-Username") == null) {
             setField("Web-Username", "admin");
@@ -164,7 +172,14 @@ public class ConfigFile {
 	 * @return A LinkedList wit all lines of this config file as Strings 
 	 */
 	private LinkedList<String> getLines() {
-		return FileHandler.getLines(config);
+		return new LinkedList<>(lines);
+	}
+
+	/**
+	 * Reads the file again
+	 */
+	public final void reload() {
+		lines = List.copyOf(FileHandler.getLines(config));
 	}
 	
 	/**
@@ -173,6 +188,7 @@ public class ConfigFile {
 	 */
 	private void writeLines(LinkedList<String> lines) {
 		FileHandler.writeLines(lines, config);
+		this.lines = List.copyOf(lines);
 	}
 
 	/**

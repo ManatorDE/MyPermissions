@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.bukkit.event.server.ServerCommandEvent;
@@ -172,6 +173,16 @@ class PlayerUpdaterTest extends PluginTest {
 		assertTrue(answer("mp rl").contains("Plugin was reloaded!"));
 
 		assertTrue(steve.hasPermission("by.hand"));
+	}
+
+	@Test
+	void theConfigIsReadAgainAfterAReload() throws IOException {
+		Path config = plugin.getDataFolder().toPath().resolve("config.yml");
+		Files.writeString(config, Files.readString(config).replace("Prefix-Space: false", "Prefix-Space: true"));
+
+		console("mp rl");
+
+		assertTrue(steve.getDisplayName().startsWith("[A] "), steve.getDisplayName());
 	}
 
 	@Test

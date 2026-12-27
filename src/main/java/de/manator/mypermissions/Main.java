@@ -300,6 +300,7 @@ public class Main extends JavaPlugin {
 		}
 		Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
 			try {
+				configFile.reload();
 				ph.reload();
 			} catch (RuntimeException e) {
 				reloading.set(false);
