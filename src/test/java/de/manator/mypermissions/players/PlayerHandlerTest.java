@@ -194,4 +194,25 @@ class PlayerHandlerTest {
 		assertEquals(200, handler.getPermissions("Steve").size());
 		assertEquals(200, new PlayerHandler(folder.toFile()).getPermissions("Steve").size());
 	}
+
+	@Test
+	void changesDuringAReloadDoNotGetLost() throws InterruptedException {
+		Group admin = new Group("Admin", 0);
+		for (int i = 0; i < 300; i++) {
+			handler.addPlayer("p" + i);
+		}
+		Thread reload = new Thread(() -> {
+			for (int i = 0; i < 20; i++) {
+				handler.reload();
+			}
+		});
+
+		reload.start();
+		for (int i = 0; i < 300; i++) {
+			assertTrue(handler.addGroup(admin, "p" + i));
+		}
+		reload.join();
+
+		assertEquals(300, handler.getPlayers(admin).size());
+	}
 }

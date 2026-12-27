@@ -19,6 +19,10 @@ The section of a version is published as its changelog on CurseForge.
 - Groups and players are kept in memory instead of being read from the disk again for every check. Joining, commands and the menu stay fast with tens of thousands of known players.
 - If you edit files in `players` or `groups` by hand, run `/mp rl` afterwards. Until now, changes to some files worked without it.
 
+- Only players whose permissions, prefix or suffix really changed are updated. Large updates are spread over several ticks, and `/mp rl` no longer blocks the server while it reads the players.
+- Joining players no longer cause the commands of everyone else to be sent again
+- All permissions of a player are applied in one step, even if there are hundreds
+
 **Reliability**
 
 - A mistake in the file of a group no longer makes groups disappear or takes OP away. The groups stay as they were, and `/mp rl` and the console tell which file to fix.
@@ -26,6 +30,7 @@ The section of a version is published as its changelog on CurseForge.
 
 **Fixed**
 
+- Players who leave their last group lose its prefix and suffix immediately instead of at the next restart
 - All commands except `/group config` now also work over RCON
 - `/mp setnamecolor` works in the console and in command blocks, and reports unknown players
 - `/group getdefault` works in the console and in command blocks, and no longer causes an error if there is no default group

@@ -17,6 +17,7 @@ import org.bukkit.plugin.Plugin;
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.players.PermissionResolver;
 import net.md_5.bungee.api.ChatColor;
 
 /**
@@ -53,7 +54,9 @@ public class PermissionMenu extends ListMenu {
 	protected List<String> getEntries() {
 		Set<String> permissions = new TreeSet<>();
 		for (Permission permission : Bukkit.getPluginManager().getPermissions()) {
-			permissions.add(permission.getName());
+			if (!permission.getName().startsWith(PermissionResolver.PLAYER_PERMISSION)) {
+				permissions.add(permission.getName());
+			}
 		}
 		for (Plugin plugin : Bukkit.getPluginManager().getPlugins()) {
 			for (Permission permission : plugin.getDescription().getPermissions()) {

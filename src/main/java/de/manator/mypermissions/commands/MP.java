@@ -45,6 +45,25 @@ public class MP implements CommandExecutor {
 	}
 
 	/**
+	 * Reads all files again without blocking the server
+	 */
+	private void reload(CommandSender sender) {
+		boolean started = main.reload(loaded -> {
+			if (loaded) {
+				CMD.sendMessage(sender, ChatColor.GREEN + "Plugin was reloaded!");
+				return;
+			}
+			CMD.sendMessage(sender, ChatColor.RED + "The groups were not reloaded, because these files have mistakes:");
+			for (String error : main.getGroupHandler().getLoadErrors()) {
+				CMD.sendMessage(sender, ChatColor.RED + "- " + error);
+			}
+		});
+		if (!started) {
+			CMD.sendMessage(sender, ChatColor.RED + "The last reload is still running!");
+		}
+	}
+
+	/**
 	 * A method that gets called when a command was send
 	 */
 	@Override
@@ -52,15 +71,7 @@ public class MP implements CommandExecutor {
 		if (command.getName().equalsIgnoreCase("mp")) {
             if (args.length == 1) {
                 if (args[0].equalsIgnoreCase("rl") || args[0].equalsIgnoreCase("reload")) {
-                    main.getPlayerHandler().reload();
-                    if (main.getGroupHandler().loadGroups()) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "Plugin was reloaded!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "The groups were not reloaded, because these files have mistakes:");
-                        for (String error : main.getGroupHandler().getLoadErrors()) {
-                            CMD.sendMessage(sender, ChatColor.RED + "- " + error);
-                        }
-                    }
+                    reload(sender);
                 } else if (args[0].equalsIgnoreCase("help")) {
                     this.commands = main.getCommands();
 
