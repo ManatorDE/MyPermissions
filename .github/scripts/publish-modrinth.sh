@@ -51,3 +51,4 @@ id=$(jq -r '.id // empty' <<< "$response" 2> /dev/null) || true
 [ -n "$id" ] || fail "Modrinth answered without a version ID: $response"
 
 echo "::notice::Published MyPermissions $version on Modrinth: https://modrinth.com/plugin/$MODRINTH_PROJECT/version/$id"
+echo "published=true" >> "${GITHUB_OUTPUT:-/dev/null}"
