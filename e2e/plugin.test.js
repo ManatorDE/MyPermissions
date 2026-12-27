@@ -80,6 +80,14 @@ describe('console', () => {
   })
 })
 
+describe('RCON', () => {
+  test('runs the commands and gets their answers', async () => {
+    assert.match(await server.rcon('group getdefault'), /The default group is: Player/)
+    assert.match(await server.rcon('group create Rcon'), /The group Rcon was created!/)
+    await server.command('group delete Rcon', 'The group Rcon was deleted!')
+  })
+})
+
 describe('player', withPlayer, () => {
   let steve
 

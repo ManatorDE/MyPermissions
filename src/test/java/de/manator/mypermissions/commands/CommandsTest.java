@@ -5,10 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.bukkit.ChatColor;
+import org.bukkit.command.BlockCommandSender;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.RemoteConsoleCommandSender;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import de.manator.mypermissions.PluginTest;
@@ -104,6 +111,88 @@ class CommandsTest extends PluginTest {
 		assertEquals(List.of("setprefixspace"), complete("mp setp"));
 		assertEquals(List.of("true"), complete("mp setprefixspace t"));
 		assertEquals(List.of("Steve"), complete("excludefromdefault S"));
+	}
+
+	@Test
+	void completesTheThirdArgumentOfGroup() {
+		server.addPlayer("Steve");
+		console("group create Admin");
+		console("group create Player");
+		console("group add Admin essentials.fly");
+		console("group add Admin minecraft.kick");
+		console("group negate Admin essentials.ban");
+
+		assertEquals(List.of("Admin", "Player"), sorted(complete("group addplayer Steve ")));
+		assertEquals(List.of("Admin"), complete("group addplayer Steve A"));
+		assertEquals(List.of("essentials.fly"), complete("group remove Admin ess"));
+		assertEquals(List.of("essentials.ban"), complete("group removenegation Admin e"));
+		assertEquals(List.of("true"), complete("group setop Admin t"));
+		assertEquals(List.of("Admin"), complete("group setsuffix A"));
+		assertEquals(List.of("<suffix>"), complete("group setsuffix Admin "));
+	}
+
+	@Test
+	void theConsoleSetsNameColors() {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("group create Admin");
+		console("group addplayer Steve Admin");
+
+		assertTrue(answer("mp setnamecolor Steve &b").contains("Name color was set to &b!"));
+		assertEquals(ChatColor.AQUA, plugin.getPlayerHandler().getPlayerNameColor("Steve"));
+		assertTrue(steve.getDisplayName().contains(ChatColor.AQUA + "Steve"));
+
+		assertTrue(answer("mp setnamecolor Steve &x").contains("must be a valid minecraft color code"));
+		assertTrue(answer("mp setnamecolor Nobody &b").contains("doesn't exist"));
+		assertEquals(ChatColor.AQUA, plugin.getPlayerHandler().getPlayerNameColor("Steve"));
+	}
+
+	@Test
+	void getDefaultWorksWithAndWithoutADefaultGroup() {
+		assertTrue(answer("group getdefault").contains("There is no default group!"));
+
+		console("group create Player");
+		console("group setdefault Player");
+
+		assertTrue(answer("group getdefault").contains("The default group is: Player"));
+	}
+
+	@Test
+	void theMenuIsOnlyForPlayers() {
+		console("group create Admin");
+
+		assertTrue(answer("group config Admin").contains("Only players can open the menu!"));
+	}
+
+	/** RCON and command blocks have their own types of senders */
+	@ParameterizedTest
+	@ValueSource(classes = { RemoteConsoleCommandSender.class, BlockCommandSender.class })
+	void allCommandsWorkForOtherSenders(Class<? extends CommandSender> type) {
+		server.addPlayer("Steve");
+		List<String> answers = new ArrayList<>();
+		CommandSender sender = (CommandSender) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, (proxy, method, args) -> {
+			if (method.getName().equals("sendMessage") && args[0] instanceof String message) {
+				answers.add(ChatColor.stripColor(message));
+				return null;
+			}
+			return method.invoke(server.getConsoleSender(), args);
+		});
+
+		for (String command : List.of("group create Admin", "group addplayer Steve Admin", "permissions add Steve a.b",
+				"mp setnamecolor Steve &b", "excludefromdefault Steve true")) {
+			server.dispatchCommand(sender, command);
+			settle();
+		}
+
+		assertEquals(5, answers.size(), answers.toString());
+		assertEquals("The group Admin was created!", answers.getFirst());
+		assertEquals(List.of("Admin"), plugin.getPlayerHandler().getGroups("Steve"));
+		assertEquals(List.of("a.b"), plugin.getPlayerHandler().getPermissions("Steve"));
+		assertEquals(ChatColor.AQUA, plugin.getPlayerHandler().getPlayerNameColor("Steve"));
+		assertTrue(plugin.getPlayerHandler().isExcluded("Steve"));
+	}
+
+	private static List<String> sorted(List<String> list) {
+		return list.stream().sorted().toList();
 	}
 
 	private List<String> complete(String command) {
