@@ -152,6 +152,9 @@ public class Main extends JavaPlugin {
 	 */
 	@Override
 	public void onDisable() {
+		if (configs != null) {
+			configs.closeAll();
+		}
 		getLogger().info("Resetting scoreboard...");
 		Scoreboard sb = Bukkit.getScoreboardManager().getMainScoreboard();
 		for (Group g : gh.getGroups()) {

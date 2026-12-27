@@ -1,580 +1,217 @@
 package de.manator.mypermissions.config;
 
-import java.util.Arrays;
-import java.util.LinkedList;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.inventory.Inventory;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.inventory.meta.SkullMeta;
 
+import de.manator.mypermissions.Main;
+import de.manator.mypermissions.commands.CMD;
 import de.manator.mypermissions.groups.Group;
+import de.manator.mypermissions.groups.GroupHandler;
+import net.md_5.bungee.api.ChatColor;
 
 /**
- * A class used to configure a group
+ * The start page of /group config. It shows all settings of a group and changes the simple ones.
  * @author ManatorDE
  */
-public class GroupConfig {
+public class GroupConfig extends ConfigMenu {
 
-	/**
-	 * A reference to the config inventory
-	 */
-	private final Inventory inv;
-	
-	/**
-	 * A reference to the menu inventory
-	 */
-	private Inventory menu;
-	
-	/**
-	 * A reference to the group that gets edited 
-	 */
-	private final Group g;
-	
-	/**
-	 * The title of the config inventory 
-	 */
-	private final String title;
-
-	/**
-	 * int used to store the last edited menu type
-	 */
-	private int menuType;
-	
-	
-	/**
-	 * ItemStack used to get to the prefix menu
-	 */
-	private ItemStack prefix;
-	
-	/**
-	 * ItemStack used to get to the suffix menu
-	 */
-	private ItemStack suffix;
-	
-	/**
-	 * ItemStack used to get to the add permissions menu
-	 */
-	private ItemStack addPerm;
-	
-	/**
-	 * ItemStack used to get to the remove permissions menu
-	 */
-	private ItemStack remPerm;
-	
-	/**
-	 * ItemStack used to get to the negate permissions menu
-	 */
-	private ItemStack negate;
-	
-	/**
-	 * ItemStack used to get to the remove negation menu
-	 */
-	private ItemStack remNeg;
-
-	/**
-	 * ItemStack used to get to the add player menu
-	 */
-	private ItemStack addPlayer;
-	
-	/**
-	 * ItemStack used to get to the remove player menu
-	 */
-	private ItemStack remPlayer;
-	
-	/**
-	 * ItemStack used to get to the rank menu
-	 */
-	private ItemStack rank;
-	
-	/**
-	 * ItemStack used to get to the op menu
-	 */
-	private ItemStack op;
-	
-	/**
-	 * ItemStack used to get to the default group menu
-	 */
-	private ItemStack def;
-	
-	/**
-	 * ItemStack used to get to the next menu page
-	 */
-	private ItemStack next;
-	
-	/**
-	 * ItemStack used to get to the previous menu page
-	 */
-	private ItemStack last;
-	
-	/**
-	 * Menu type PREFIX
-	 */
-	public static final int PREFIX = 0;
-	
-	/**
-	 * Menu type SUFFIX
-	 */
-	public static final int SUFFIX = 1;
-	
-	/**
-	 * Menu type ADD_PERMISSIONS
-	 */
-	public static final int ADD_PERMISSION = 2;
-	
-	/**
-	 * Menu type REMOVE_PERMISSIONS
-	 */
-	public static final int REMOVE_PERMISSION = 3;
-	
-	/**
-	 * Menu type NEGATE
-	 */
-	public static final int NEGATE = 4;
-	
-	/**
-	 * Menu type REMOVE_NEGATION
-	 */
-	public static final int REMOVE_NEGATION = 5;
-	
-	/**
-	 * Menu type ADD_PLAYER
-	 */
-	public static final int ADD_PLAYER = 6;
-	
-	/**
-	 * Menu type REMOVE_PLAYER
-	 */
-	public static final int REMOVE_PLAYER = 7;
-	
-	/**
-	 * Menu type RANK
-	 */
-	public static final int RANK = 8;
-	
-	/**
-	 * Menu type OP
-	 */
-	public static final int OP = 9;
-	
-	/**
-	 * Menu type DEFAULT
-	 */
-	public static final int DEFAULT = 10;
-	
-	/**
-	 * Menu type NEXT
-	 */
-	public static final int NEXT = 100;
-	
-	/**
-	 * Menu type LAST
-	 */
-	public static final int LAST = 101;
+	private static final int INFO = 4;
+	private static final int PREFIX = 11;
+	private static final int RANK = 13;
+	private static final int SUFFIX = 15;
+	private static final int PLAYERS = 28;
+	private static final int PERMISSIONS = 30;
+	private static final int OP = 32;
+	private static final int DEFAULT = 34;
+	private static final int CLOSE = 49;
 
 	/**
 	 * The constructor of GroupConfig
+	 * @param main A reference to the Main object of MyPermissions
 	 * @param group The group to be configured
 	 */
-	public GroupConfig(Group group) {
-		g = group;
-		this.title = g.getName();
-		inv = Bukkit.createInventory(null, 18, title);
-		init();
-	}
-	
-	/**
-	 * Gets the group of this config
-	 * @return The group of this config
-	 */
-	public Group getGroup() {
-		return g;
+	public GroupConfig(Main main, Group group) {
+		super(main, group, 54, "Settings");
+		render();
 	}
 
-	/**
-	 * Gets the title of this config
-	 * @return The title of this config
-	 */
-	public String getTitle() {
-		return title;
-	}
-
-	/**
-	 * Gets the config inventory
-	 * @return The config inventory
-	 */
-	public Inventory getInv() {
-		return inv;
-	}
-
-	/**
-	 * Gets the current config ItemStack
-	 * @param cfg The wanted config
-	 * @return The config ItemStack
-	 */
-	public ItemStack getConfig(int cfg) {
-        return switch (cfg) {
-            case PREFIX -> prefix;
-            case SUFFIX -> suffix;
-            case ADD_PERMISSION -> addPerm;
-            case REMOVE_PERMISSION -> remPerm;
-            case NEGATE -> negate;
-            case REMOVE_NEGATION -> remNeg;
-            case ADD_PLAYER -> addPlayer;
-            case REMOVE_PLAYER -> remPlayer;
-            case RANK -> rank;
-            case OP -> op;
-            case DEFAULT -> def;
-            case NEXT -> next;
-            case LAST -> last;
-            default -> null;
-        };
-	}
-
-	/**
-	 * A method used to initialize this config
-	 */
-	private void init() {
-		prefix = new ItemStack(Material.NAME_TAG);
-		ItemMeta pmeta = prefix.getItemMeta();
-        if (pmeta != null) {
-            pmeta.setDisplayName("Set Prefix");
-            pmeta.setLore(List.of("Set Prefix"));
-            prefix.setItemMeta(pmeta);
-        }
-
-		inv.setItem(0, prefix);
-
-		suffix = new ItemStack(Material.NAME_TAG);
-		ItemMeta smeta = suffix.getItemMeta();
-        if(smeta != null) {
-            smeta.setDisplayName("Set Suffix");
-            smeta.setLore(List.of("Set Suffix"));
-            suffix.setItemMeta(smeta);
-        }
-
-		inv.setItem(1, suffix);
-
-		addPerm = new ItemStack(Material.GREEN_BANNER);
-		ItemMeta aMeta = addPerm.getItemMeta();
-        if(aMeta != null) {
-            aMeta.setDisplayName("Add Permission");
-            aMeta.setLore(List.of("Add Permission"));
-            addPerm.setItemMeta(aMeta);
-        }
-		inv.setItem(2, addPerm);
-
-		remPerm = new ItemStack(Material.RED_BANNER);
-		ItemMeta rMeta = remPerm.getItemMeta();
-        if (rMeta != null) {
-            rMeta.setDisplayName("Remove Permission");
-            rMeta.setLore(List.of("Remove Permission"));
-            remPerm.setItemMeta(rMeta);
-        }
-
-		inv.setItem(3, remPerm);
-
-		negate = new ItemStack(Material.BARRIER);
-		ItemMeta negMeta = negate.getItemMeta();
-        if (negMeta != null) {
-            negMeta.setDisplayName("Negate Permission");
-            negMeta.setLore(List.of("Negate Permission"));
-            negate.setItemMeta(negMeta);
-        }
-
-		inv.setItem(4, negate);
-
-		remNeg = new ItemStack(Material.BARRIER);
-		ItemMeta rnMeta = remNeg.getItemMeta();
-        if( rnMeta != null) {
-            rnMeta.setDisplayName("Remove Negation");
-            rnMeta.setLore(List.of("Remove Negation"));
-            remNeg.setItemMeta(rnMeta);
-        }
-
-		inv.setItem(5, remNeg);
-
-		addPlayer = new ItemStack(Material.PLAYER_HEAD);
-		ItemMeta apMeta = addPlayer.getItemMeta();
-        if (apMeta != null) {
-            apMeta.setDisplayName("Add Player");
-            apMeta.setLore(List.of("Add Player"));
-            addPlayer.setItemMeta(apMeta);
-        }
-
-		inv.setItem(6, addPlayer);
-
-		remPlayer = new ItemStack(Material.PLAYER_HEAD);
-		ItemMeta rpMeta = remPlayer.getItemMeta();
-        if (rpMeta != null) {
-            rpMeta.setDisplayName("Remove Player");
-            rpMeta.setLore(List.of("Remove Player"));
-            remPlayer.setItemMeta(rpMeta);
-        }
-
-		inv.setItem(7, remPlayer);
-
-		rank = new ItemStack(Material.BELL);
-		ItemMeta rankMeta = rank.getItemMeta();
-        if(rankMeta != null) {
-            rankMeta.setDisplayName("Set Rank");
-            rankMeta.setLore(List.of("Set Rank"));
-            rank.setItemMeta(rankMeta);
-        }
-
-		inv.setItem(8, rank);
-
-		if (g.isOp()) {
-			op = new ItemStack(Material.GREEN_WOOL);
-			ItemMeta opMeta = op.getItemMeta();
-            if (opMeta != null) {
-                opMeta.setDisplayName("Toggle OP");
-                opMeta.setLore(List.of("OP - TRUE"));
-                op.setItemMeta(opMeta);
-            }
-		} else {
-			op = new ItemStack(Material.RED_WOOL);
-			ItemMeta opMeta = op.getItemMeta();
-            if (opMeta != null) {
-                opMeta.setDisplayName("Toggle OP");
-                opMeta.setLore(List.of("OP - FALSE"));
-                op.setItemMeta(opMeta);
-            }
+	@Override
+	public void render() {
+		Group g = getGroup();
+		if (g == null) {
+			return;
 		}
+		GroupHandler gh = main.getGroupHandler();
+		boolean isDefault = g.equals(gh.getDefault());
+		long players = main.getPlayerHandler().getPlayers().stream()
+				.filter(name -> main.getPlayerHandler().isInGroup(name, g)).count();
+		int granted = gh.getPermissions(g).size();
+		int negated = gh.getNegatedPermissions(g).size();
 
-		inv.setItem(9, op);
+		fill(0, inv.getSize());
+		inv.setItem(INFO, item(Material.BOOK, ChatColor.AQUA + g.getName(),
+				ChatColor.GRAY + "Players of this group look like this:",
+				text(g.getPrefix()) + ChatColor.WHITE + "Player" + text(g.getSuffix()),
+				"",
+				value("Rank", g.getRank()),
+				value("Players", players),
+				value("Granted permissions", granted),
+				value("Negated permissions", negated)));
 
-		def = new ItemStack(Material.WHITE_WOOL);
-		ItemMeta defMeta = def.getItemMeta();
-        if (defMeta != null) {
-            defMeta.setDisplayName("Set Default Group");
-            defMeta.setLore(List.of("Set Default Group"));
-            def.setItemMeta(defMeta);
-        }
+		inv.setItem(PREFIX, textItem(Material.NAME_TAG, "Prefix", g.getPrefix()));
+		inv.setItem(SUFFIX, textItem(Material.OAK_SIGN, "Suffix", g.getSuffix()));
+		inv.setItem(RANK, item(Material.EXPERIENCE_BOTTLE, ChatColor.AQUA + "Rank",
+				value("Current", g.getRank()),
+				"",
+				ChatColor.GRAY + "If a player has several groups, the",
+				ChatColor.GRAY + "highest rank sets the prefix and suffix.",
+				"",
+				hint("Left click", "increase"),
+				hint("Right click", "decrease"),
+				hint("Hold shift", "change it by 10")));
 
-		inv.setItem(10, def);
+		inv.setItem(OP, item(g.isOp() ? Material.LIME_DYE : Material.GRAY_DYE, ChatColor.AQUA + "Operator", g.isOp(),
+				List.of(state(g.isOp()),
+						"",
+						ChatColor.GRAY + "All players of this group get OP.",
+						"",
+						hint("Click", g.isOp() ? "turn off" : "turn on"))));
+		inv.setItem(DEFAULT, item(isDefault ? Material.LIME_DYE : Material.GRAY_DYE, ChatColor.AQUA + "Default group", isDefault,
+				List.of(state(isDefault),
+						"",
+						ChatColor.GRAY + "Players get the default group when they join.",
+						ChatColor.GRAY + "Only one group can be the default group.",
+						"",
+						hint("Click", isDefault ? "turn off" : "turn on"))));
 
-		next = new ItemStack(Material.WARPED_STEM);
-		ItemMeta nextMeta = next.getItemMeta();
-        if (nextMeta != null) {
-            nextMeta.setDisplayName("Next Page");
-            nextMeta.setLore(List.of("Next Page"));
-            next.setItemMeta(nextMeta);
-        }
-
-		last = new ItemStack(Material.CRIMSON_STEM);
-		ItemMeta lastMeta = last.getItemMeta();
-        if( lastMeta != null) {
-            lastMeta.setDisplayName("Last Page");
-            lastMeta.setLore(List.of("Last Page"));
-            last.setItemMeta(lastMeta);
-        }
+		inv.setItem(PLAYERS, item(Material.PLAYER_HEAD, ChatColor.AQUA + "Players",
+				value("In this group", players),
+				"",
+				hint("Click", "add or remove players")));
+		inv.setItem(PERMISSIONS, item(Material.WRITABLE_BOOK, ChatColor.AQUA + "Permissions",
+				value("Granted", granted),
+				value("Negated", negated),
+				"",
+				hint("Click", "change permissions")));
+		inv.setItem(CLOSE, item(Material.BARRIER, ChatColor.RED + "Close"));
 	}
 
-	/**
-	 * A method used to set the current menu
-	 * @param settings The settings of this menu
-	 * @param menuType The type of the menu
-	 */
-	public void setMenu(LinkedList<String> settings, int menuType) {
-		int size = settings.size() / 9;
-		size++;
-		if (size > 6) {
-			size = 6;
-		}
-		Material mat = null;
-		if (menuType == ADD_PLAYER) {
-			menu = Bukkit.createInventory(null, size * 9, "Add Player");
-			mat = Material.PLAYER_HEAD;
-		} else if (menuType == REMOVE_PLAYER) {
-			menu = Bukkit.createInventory(null, size * 9, "Remove Player");
-			mat = Material.PLAYER_HEAD;
-		} else if (menuType == ADD_PERMISSION) {
-			menu = Bukkit.createInventory(null, size * 9, "Add Permission");
-			mat = Material.GREEN_BANNER;
-		} else if (menuType == REMOVE_PERMISSION) {
-			menu = Bukkit.createInventory(null, size * 9, "Remove Permission");
-			mat = Material.RED_BANNER;
-		} else if (menuType == NEGATE) {
-			menu = Bukkit.createInventory(null, size * 9, "Negate");
-			mat = Material.BARRIER;
-		} else if (menuType == REMOVE_NEGATION) {
-			menu = Bukkit.createInventory(null, size * 9, "Remove Negation");
-			mat = Material.BARRIER;
-		} else if (menuType == RANK) {
-			menu = Bukkit.createInventory(null, size * 9, "Remove Negation");
-			mat = Material.BELL;
-		}
-		this.menuType = menuType;
-
-		for (int i = 0; i < settings.size(); i++) {
-			if (i == 53 && settings.size() > 54) {
-				menu.addItem(next);
-				break;
-			} else {
-                if (mat == null) continue;
-                ItemStack item = new ItemStack(mat);
-                if (mat == Material.PLAYER_HEAD) {
-                    SkullMeta meta = (SkullMeta) item.getItemMeta();
-                    if (meta == null) continue;
-					meta.setDisplayName(settings.get(i));
-					meta.setOwnerProfile(Bukkit.getServer().createPlayerProfile(settings.get(i)));
-					item.setItemMeta(meta);
-                } else {
-                    ItemMeta meta = item.getItemMeta();
-                    if (meta == null) continue;
-					meta.setDisplayName(settings.get(i));
-					item.setItemMeta(meta);
-                }
-                menu.addItem(item);
-            }
-		}
-	}
-
-	/**
-	 * Gets the menu inventory
-	 * @return The menu inventory
-	 */
-	public Inventory getMenu() {
-		return menu;
-	}
-
-	/**
-	 * Gets the menu type
-	 * @return The menu type
-	 */
-	public int getMenuType() {
-		return menuType;
-	}
-
-	/**
-	 * Sets the op ItemStack
-	 * @param op The new op ItemStack
-	 */
-	public void setOP(ItemStack op) {
-		this.op = op;
-	}
-	
-	/**
-	 * Gets the next page of the current menu
-	 * @param linkedList The settings of the current menu
-	 */
-	public void nextPage(LinkedList<String> linkedList) {
-		if (linkedList.size() > 54) {
-			Material mat = null;
-			ItemStack lastItem = null;
-			if (Objects.equals(menu.getItem(53), next)) {
-				lastItem = menu.getItem(51);
-			} else {
-				lastItem = menu.getItem(52);
-			}
-			int it = 0;
-			while (it < linkedList.size() && linkedList.get(it) != null
-					&& !Objects.requireNonNull(Objects.requireNonNull(lastItem).getItemMeta()).getDisplayName().equals(linkedList.get(it))) {
-				it++;
-			}
-			if (Objects.requireNonNull(Objects.requireNonNull(lastItem).getItemMeta()).getDisplayName().equals(linkedList.get(it))) {
-				it++;
-			}
-			if (linkedList.get(it) != null) {
-				if (menuType == ADD_PLAYER) {
-					mat = Material.PLAYER_HEAD;
-				} else if (menuType == REMOVE_PLAYER) {
-					mat = Material.PLAYER_HEAD;
-				} else if (menuType == ADD_PERMISSION) {
-					mat = Material.GREEN_BANNER;
-				} else if (menuType == REMOVE_PERMISSION) {
-					mat = Material.RED_BANNER;
-				} else if (menuType == NEGATE) {
-					mat = Material.BARRIER;
-				} else if (menuType == REMOVE_NEGATION) {
-					mat = Material.BARRIER;
-				} else if (menuType == RANK) {
-					mat = Material.BELL;
-				}
-				menu.clear();
-				for (int i = it; i < linkedList.size(); i++) {
-                    if (mat == null) continue;
-                    ItemStack item = new ItemStack(mat);
-                    if (mat == Material.PLAYER_HEAD) {
-                        SkullMeta meta = (SkullMeta) item.getItemMeta();
-                        if (meta == null) continue;
-						meta.setDisplayName(linkedList.get(i));
-						meta.setOwnerProfile(Bukkit.getServer().createPlayerProfile(linkedList.get(i)));
-						item.setItemMeta(meta);
-                    } else {
-                        ItemMeta meta = item.getItemMeta();
-                        if (meta == null) continue;
-						meta.setDisplayName(linkedList.get(i));
-						item.setItemMeta(meta);
-                    }
-                    menu.addItem(item);
-                }
-				menu.setItem(53, next);
-				menu.setItem(52, last);
-			}
-		}
-
-	}
-	
-	/**
-	 * Gets the previous page of the current menu
-	 * @param linkedList The settings of the current menu
-	 */
-	public void previousPage(LinkedList<String> linkedList) {
-		if (linkedList.size() > 54) {
-			Material mat = null;
-
-			ItemStack lastItem = null;
-			int it = 0;
-			int amount = 0;
-			for (int i = 0; i < 54; i++) {
-				if (menu.getItem(i) == null) {
-					lastItem = menu.getItem(i - 1);
-					amount = i - 1;
-					break;
+	@Override
+	public void clicked(Player p, int slot, ClickType click) {
+		Group g = getGroup();
+		GroupHandler gh = main.getGroupHandler();
+		switch (slot) {
+			case PREFIX -> {
+				if (!click.isRightClick()) {
+					askFor(p, "prefix", g.getPrefix());
+				} else if (g.getPrefix() != null) {
+					gh.deletePrefix(g);
+					changed();
 				}
 			}
-
-			while (it < linkedList.size() && !Objects.requireNonNull(Objects.requireNonNull(lastItem).getItemMeta()).getDisplayName().equals(linkedList.get(it))) {
-				it++;
+			case SUFFIX -> {
+				if (!click.isRightClick()) {
+					askFor(p, "suffix", g.getSuffix());
+				} else if (g.getSuffix() != null) {
+					gh.deleteSuffix(g);
+					changed();
+				}
 			}
-
-			if (Objects.requireNonNull(Objects.requireNonNull(lastItem).getItemMeta()).getDisplayName().equals(linkedList.get(it))) {
-				it++;
+			case RANK -> {
+				int step = click.isShiftClick() ? 10 : 1;
+				// The command allows negative ranks. They are kept, but the menu stops at 0
+				int rank = click.isRightClick() ? Math.max(Math.min(g.getRank(), 0), g.getRank() - step) : g.getRank() + step;
+				if (rank != g.getRank()) {
+					gh.setRank(g, rank);
+					changed();
+				}
 			}
-
-			if (menuType == ADD_PLAYER) {
-				mat = Material.PLAYER_HEAD;
-			} else if (menuType == REMOVE_PLAYER) {
-				mat = Material.PLAYER_HEAD;
-			} else if (menuType == ADD_PERMISSION) {
-				mat = Material.GREEN_BANNER;
-			} else if (menuType == REMOVE_PERMISSION) {
-				mat = Material.RED_BANNER;
-			} else if (menuType == NEGATE) {
-				mat = Material.BARRIER;
-			} else if (menuType == REMOVE_NEGATION) {
-				mat = Material.BARRIER;
-			} else if (menuType == RANK) {
-				mat = Material.BELL;
-			} else return;
-			menu.clear();
-			for (int i = it - 51 - amount; i < linkedList.size(); i++) {
-				ItemStack item = new ItemStack(mat);
-				ItemMeta meta = item.getItemMeta();
-                if (meta == null) continue;
-				meta.setDisplayName(linkedList.get(i));
-				item.setItemMeta(meta);
-				menu.addItem(item);
+			case OP -> {
+				gh.setOp(g, !g.isOp());
+				changed();
 			}
-			menu.setItem(52, last);
-			menu.setItem(53, next);
+			case DEFAULT -> {
+				if (g.equals(gh.getDefault())) {
+					gh.removeDefault();
+				} else {
+					gh.setDefault(g);
+				}
+				changed();
+			}
+			case PLAYERS -> new PlayerMenu(main, g).open(p);
+			case PERMISSIONS -> new PermissionMenu(main, g).open(p);
+			case CLOSE -> main.getConfigs().close(p);
+			default -> {
+				// The other slots have no function
+			}
 		}
+	}
 
+	/**
+	 * Lets a player type a new prefix or suffix
+	 * @param p The player
+	 * @param setting prefix or suffix
+	 * @param current The current value
+	 */
+	private void askFor(Player p, String setting, String current) {
+		CMD.sendMessage(p, ChatColor.GREEN + "Type the new " + setting + " of the group " + ChatColor.GOLD + groupName
+				+ ChatColor.GREEN + " into the chat. Colors work with " + ChatColor.GOLD + "&" + ChatColor.GREEN
+				+ ". To keep spaces at the start or end, put it in quotes: " + ChatColor.GOLD + "\"&c[Admin] \"");
+		if (current != null) {
+			CMD.sendMessage(p, ChatColor.GREEN + "Current " + setting + ": " + ChatColor.GOLD + "\""
+					+ current.replace(ChatColor.COLOR_CHAR, '&') + "\"");
+		}
+		main.getConfigs().askForText(p, this, input -> {
+			Group g = getGroup();
+			String text = ChatColor.translateAlternateColorCodes('&', unquote(input));
+			if (text.isBlank()) {
+				CMD.sendMessage(p, ChatColor.RED + "The " + setting + " can't be empty!");
+				return;
+			}
+			if (setting.equals("prefix")) {
+				main.getGroupHandler().setPrefix(g, text);
+			} else {
+				main.getGroupHandler().setSuffix(g, text);
+			}
+			CMD.sendMessage(p, ChatColor.GREEN + "The " + setting + " of the group " + ChatColor.GOLD + groupName
+					+ ChatColor.GREEN + " was set to " + ChatColor.RESET + text);
+			main.reloadPlayers();
+		});
+	}
+
+	/**
+	 * Removes the quotes around a text. The game cuts off spaces at the start and end of chat messages.
+	 * @param text The text
+	 * @return The text without surrounding quotes
+	 */
+	private static String unquote(String text) {
+		if (text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"")) {
+			return text.substring(1, text.length() - 1);
+		}
+		return text;
+	}
+
+	private static ItemStack textItem(Material material, String name, String current) {
+		List<String> lore = new ArrayList<>();
+		lore.add(ChatColor.GRAY + "Current: " + (current == null ? ChatColor.DARK_GRAY + "none" : ChatColor.WHITE + current));
+		lore.add("");
+		lore.add(hint("Left click", "change"));
+		if (current != null) {
+			lore.add(hint("Right click", "remove"));
+		}
+		return item(material, ChatColor.AQUA + name, false, lore);
+	}
+
+	private static String state(boolean on) {
+		return on ? ChatColor.GREEN + "On" : ChatColor.RED + "Off";
+	}
+
+	private static String text(String value) {
+		return value == null ? "" : value;
 	}
 }
