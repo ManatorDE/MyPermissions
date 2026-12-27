@@ -116,7 +116,9 @@ export class PaperServer {
   }
 
   async operators () {
-    return JSON.parse(await this.file('ops.json')).map(operator => operator.name)
+    // The file is empty for a moment while the server writes it
+    const content = await eventually('ops.json', () => this.file('ops.json'))
+    return JSON.parse(content).map(operator => operator.name)
   }
 
   /** All lines that point to an error in the plugin */

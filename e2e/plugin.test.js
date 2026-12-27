@@ -37,6 +37,17 @@ async function leave (bot) {
   await eventually(`${bot.username} to leave`, () => server.lines.some(line => line.includes(`${bot.username} left the game`)))
 }
 
+/** Sends the form with the given action and waits for the next page */
+async function submit (page, action) {
+  await Promise.all([page.waitForEvent('load'), page.click(`form[action="${action}"] button`)])
+}
+
+/** Opens a section of the page of a group */
+async function openSection (page, group, section) {
+  await page.goto(`${server.webUrl}/groups/${group}`)
+  await page.locator('summary').getByText(section, { exact: true }).click()
+}
+
 before(async () => {
   await mkdir(results, { recursive: true })
   server = await PaperServer.create(resolve(SERVER_JAR), resolve(PLUGIN_JAR))
@@ -136,39 +147,41 @@ describe('web interface', () => {
 
     await page.fill('#username', WEB_USER)
     await page.fill('#password', 'wrong')
-    await page.click('.login button')
+    await submit(page, '/login')
     assert.equal(new URL(page.url()).pathname, '/login')
 
     await page.fill('#username', WEB_USER)
     await page.fill('#password', WEB_PASSWORD)
-    await page.click('.login button')
-    await page.waitForURL(`${server.webUrl}/`)
+    await submit(page, '/login')
+    assert.equal(new URL(page.url()).pathname, '/')
   })
 
   test('creates and changes a group', async () => {
     await page.goto(`${server.webUrl}/create-group`)
     await page.fill('#new-group-name', 'Web')
-    await page.click('.group-create button')
+    await submit(page, '/create-group')
 
-    await page.goto(`${server.webUrl}/groups/Web`)
+    await openSection(page, 'Web', 'Settings')
     await page.fill('#group-prefix', '[Web] ')
     await page.fill('#group-rank', '9')
-    await page.click('form[action="/groups/Web/settings"] button')
+    await submit(page, '/groups/Web/settings')
+
+    await openSection(page, 'Web', 'Permissions')
     await page.fill('#group-permissions', 'a.b\nc.d')
-    await page.click('form[action="/groups/Web/permissions"] button')
+    await submit(page, '/groups/Web/permissions')
 
     await page.goto(`${server.webUrl}/groups/Web`)
     assert.equal(await page.inputValue('#group-prefix'), '[Web] ')
     assert.equal(await page.inputValue('#group-rank'), '9')
-    await server.command('group getprefix Web', 'is: [Web] ')
+    await server.command('group getprefix Web', 'is: [Web]')
     assert.deepEqual((await server.file('plugins/MyPermissions/groups/Web/permissions.yml')).trim().split(/\r?\n/), ['a.b', 'c.d'])
   })
 
   test('adds an online player to a group', withPlayer, async () => {
     const steve = players.at(-1)
-    await page.goto(`${server.webUrl}/groups/Web`)
+    await openSection(page, 'Web', 'Add Player')
     await page.selectOption('#player-name', 'Steve')
-    await page.click('form[action="/groups/Web/add-player"] button')
+    await submit(page, '/groups/Web/add-player')
 
     await eventually('the new prefix in the game', () => steve.teamMap.Steve?.prefix?.toString() === '[Web] ')
   })
@@ -180,7 +193,7 @@ describe('restart', () => {
     await server.start()
 
     await server.command('group getprefix Admin', 'is: [Admin]')
-    await server.command('group getprefix Web', 'is: [Web] ')
+    await server.command('group getprefix Web', 'is: [Web]')
     if (PLAYER_VERSION) await server.command('group getgroups Steve', '-Web')
     assert.equal((await fetch(`${server.webUrl}/groups`, { redirect: 'manual' })).status, 303)
   })
