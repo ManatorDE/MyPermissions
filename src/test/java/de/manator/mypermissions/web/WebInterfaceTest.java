@@ -1,0 +1,259 @@
+package de.manator.mypermissions.web;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+
+import org.bukkit.ChatColor;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
+
+import de.manator.mypermissions.PluginTest;
+import de.manator.mypermissions.groups.Group;
+
+/**
+ * Sends real HTTP requests to the web interface
+ */
+class WebInterfaceTest extends PluginTest {
+
+	private HttpClient client;
+	private String url;
+	private String cookie;
+
+	@BeforeEach
+	void startWebInterface() throws IOException {
+		int port;
+		try (ServerSocket socket = new ServerSocket(0)) {
+			port = socket.getLocalPort();
+		}
+		restartWithConfig("""
+				Web-Username: marc
+				Web-Password: secret
+				Webserver-Port: %d
+				Webserver-Enabled: true
+				""".formatted(port));
+		url = "http://127.0.0.1:" + port;
+		client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+	}
+
+	@AfterEach
+	void closeClient() {
+		client.close();
+	}
+
+	private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
+		if (cookie != null) {
+			request.header("Cookie", cookie);
+		}
+		return client.send(request.timeout(Duration.ofSeconds(10)).build(), BodyHandlers.ofString());
+	}
+
+	private HttpResponse<String> get(String path) throws Exception {
+		return send(HttpRequest.newBuilder(URI.create(url + path)));
+	}
+
+	/** Sends a form. The fields are given as name, value, name, value... */
+	private HttpResponse<String> post(String path, String... fields) throws Exception {
+		StringBuilder body = new StringBuilder();
+		for (int i = 0; i < fields.length; i += 2) {
+			body.append(i == 0 ? "" : "&").append(fields[i]).append('=')
+					.append(URLEncoder.encode(fields[i + 1], StandardCharsets.UTF_8));
+		}
+		return send(HttpRequest.newBuilder(URI.create(url + path))
+				.header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+				.POST(BodyPublishers.ofString(body.toString())));
+	}
+
+	/** Sends a form that changes something and waits until the players are updated */
+	private HttpResponse<String> change(String path, String... fields) throws Exception {
+		HttpResponse<String> response = post(path, fields);
+		settle();
+		return response;
+	}
+
+	private void login() throws Exception {
+		HttpResponse<String> response = post("/login", "username", "marc", "password", "secret");
+		assertEquals(303, response.statusCode());
+		assertEquals("/", response.headers().firstValue("Location").orElseThrow());
+		cookie = response.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/", "/groups", "/groups/Admin", "/players", "/manage", "/create-group", "/unknown" })
+	void pagesNeedALogin(String path) throws Exception {
+		assertLoginRequired(get(path));
+
+		cookie = "loggedin=true"; // was enough up to 1.3.6
+		assertLoginRequired(get(path));
+
+		cookie = "mypermissions_session=true";
+		assertLoginRequired(get(path));
+	}
+
+	@Test
+	void changesNeedALogin() throws Exception {
+		console("group create Admin");
+
+		assertLoginRequired(post("/create-group", "new-group-name", "Hacker"));
+		assertLoginRequired(post("/groups/Admin/settings", "group-op", "on"));
+		assertLoginRequired(post("/groups/Admin/delete"));
+
+		assertNull(plugin.getGroupHandler().getGroup("Hacker"));
+		assertFalse(plugin.getGroupHandler().getGroup("Admin").isOp());
+	}
+
+	private void assertLoginRequired(HttpResponse<String> response) {
+		assertEquals(303, response.statusCode());
+		assertEquals("/login", response.headers().firstValue("Location").orElseThrow());
+	}
+
+	@Test
+	void wrongCredentialsAreRefused() throws Exception {
+		for (String[] login : List.of(new String[] { "marc", "wrong" }, new String[] { "wrong", "secret" }, new String[] { "", "" })) {
+			HttpResponse<String> response = post("/login", "username", login[0], "password", login[1]);
+
+			assertEquals(200, response.statusCode());
+			assertTrue(response.headers().firstValue("Set-Cookie").isEmpty());
+			assertTrue(response.body().contains("action=\"/login\""));
+		}
+	}
+
+	@Test
+	void theSessionCookieIsProtected() throws Exception {
+		String header = post("/login", "username", "marc", "password", "secret").headers().firstValue("Set-Cookie").orElseThrow();
+
+		assertTrue(header.contains("HttpOnly"));
+		assertTrue(header.contains("SameSite=Strict"));
+		assertTrue(header.contains("Max-Age=1800"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/", "/groups", "/groups/Admin", "/groups/Missing", "/players", "/players/Steve", "/players/Missing", "/manage",
+			"/create-group", "/groups/" })
+	void allPagesAreCompleteAfterLogin(String path) throws Exception {
+		server.addPlayer("Steve");
+		console("group create Admin");
+		login();
+
+		HttpResponse<String> response = get(path);
+
+		assertEquals(200, response.statusCode());
+		assertTrue(response.body().contains("</html>"));
+		assertFalse(response.body().contains("<!main-slot>"));
+		assertFalse(response.body().matches("(?s).*<!(group|player|name|prefix|suffix|total|active|super)[a-z-]*>.*"), "a placeholder was not replaced");
+	}
+
+	@Test
+	void unknownPagesAreNotFound() throws Exception {
+		login();
+
+		assertEquals(404, get("/unknown").statusCode());
+		assertEquals(404, post("/groups/Missing/settings").statusCode());
+		assertEquals(404, post("/players/Missing/permissions").statusCode());
+	}
+
+	@Test
+	void theLogoIsPublic() throws Exception {
+		HttpResponse<String> response = get("/logo.png");
+
+		assertEquals(200, response.statusCode());
+		assertEquals("image/png", response.headers().firstValue("Content-Type").orElseThrow());
+	}
+
+	@Test
+	void groupChangesAreSavedAndApplied() throws Exception {
+		PlayerMock steve = server.addPlayer("Steve");
+		login();
+
+		change("/create-group", "new-group-name", "Admin", "new-group-super", "");
+		change("/groups/Admin/settings", "group-op", "on", "group-default", "on", "group-prefix", "[A] ", "group-suffix", "", "group-rank", "4");
+		change("/groups/Admin/permissions", "group-permissions", "a.b\r\n\r\n c.d \r\n");
+		change("/groups/Admin/negated-permissions", "group-negated-permissions", "e.f");
+		change("/groups/Admin/add-player", "player-name", "Steve");
+
+		assertTrue(steve.isOp());
+		assertTrue(steve.hasPermission("a.b"));
+		assertFalse(steve.hasPermission("e.f"));
+		assertTrue(plugin.getGroupHandler().loadGroups()); // from the files
+		Group admin = plugin.getGroupHandler().getGroup("Admin");
+		assertEquals("[A] ", admin.getPrefix());
+		assertNull(admin.getSuffix());
+		assertEquals(4, admin.getRank());
+		assertTrue(admin.isOp());
+		assertEquals("Admin", plugin.getGroupHandler().getDefault().getName());
+		assertEquals(List.of("a.b", "c.d"), plugin.getGroupHandler().getPermissions(admin));
+
+		change("/groups/Admin/remove-player", "remove-player-name", "Steve");
+		assertFalse(steve.isOp());
+		assertFalse(steve.hasPermission("a.b"));
+
+		assertEquals(303, change("/groups/Admin/delete").statusCode());
+		assertNull(plugin.getGroupHandler().getGroup("Admin"));
+	}
+
+	@Test
+	void playerChangesAreSavedAndApplied() throws Exception {
+		PlayerMock steve = server.addPlayer("Steve");
+		login();
+
+		change("/players/Steve/permissions", "player-permissions", "a.b\nc.d");
+		change("/players/Steve/negated-permissions", "player-negated-permissions", "c.d");
+		change("/players/Steve/name-color", "name-color", "c");
+
+		assertTrue(steve.hasPermission("a.b"));
+		assertFalse(steve.hasPermission("c.d"));
+		assertEquals(ChatColor.RED, plugin.getPlayerHandler().getPlayerNameColor("Steve"));
+	}
+
+	@Test
+	void pluginSettingsAreSaved() throws Exception {
+		login();
+
+		change("/settings", "prefix-space", "on");
+
+		assertTrue(plugin.getConfigFile().isPrefixSpaceEnabled());
+		assertFalse(plugin.getConfigFile().isSuffixSpaceEnabled());
+		assertEquals(200, change("/settings/reload").statusCode());
+	}
+
+	@Test
+	void unsafeGroupNamesAreRefused() throws Exception {
+		login();
+
+		post("/create-group", "new-group-name", "../evil");
+		post("/create-group", "new-group-name", "Good");
+
+		assertNotNull(plugin.getGroupHandler().getGroup("Good"));
+		assertEquals(1, plugin.getGroupHandler().getGroups().size());
+	}
+
+	@Test
+	void markupInValuesIsEscaped() throws Exception {
+		console("group create Admin");
+		login();
+
+		HttpResponse<String> response = change("/groups/Admin/settings", "group-prefix", "\"><script>alert(1)</script>", "group-rank", "0");
+
+		assertFalse(response.body().contains("<script>alert(1)"));
+		assertTrue(response.body().contains("&lt;script&gt;alert(1)"));
+	}
+}

@@ -1,0 +1,206 @@
+// Tests the finished plugin on a real Paper server, with a real player and a real browser.
+// Environment:
+//   SERVER_JAR   the Paper server
+//   PLUGIN_JAR   the built plugin
+//   PLAYER_VERSION   the Minecraft version for the player. Without it, all tests with a player are skipped.
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { after, before, describe, test } from 'node:test'
+
+import mineflayer from 'mineflayer'
+import { chromium } from 'playwright'
+
+import { eventually, PaperServer, WEB_PASSWORD, WEB_USER } from './server.js'
+
+const { SERVER_JAR, PLUGIN_JAR, PLAYER_VERSION } = process.env
+assert.ok(SERVER_JAR && PLUGIN_JAR, 'SERVER_JAR and PLUGIN_JAR have to be set')
+
+const results = resolve('results')
+const withPlayer = { skip: PLAYER_VERSION ? false : 'the player does not support this Minecraft version yet' }
+
+let server
+let browser
+const players = []
+
+async function join (username) {
+  const bot = mineflayer.createBot({ host: '127.0.0.1', port: server.port, username, auth: 'offline', version: PLAYER_VERSION })
+  players.push(bot)
+  bot.on('error', error => server.lines.push(`[player ${username}] ${error}`))
+  bot.on('kicked', reason => server.lines.push(`[player ${username}] kicked: ${JSON.stringify(reason)}`))
+  await eventually(`${username} to join`, () => bot.entity, 60_000)
+  return bot
+}
+
+async function leave (bot) {
+  bot.quit()
+  await eventually(`${bot.username} to leave`, () => server.lines.some(line => line.includes(`${bot.username} left the game`)))
+}
+
+/** Sends the form with the given action and waits for the next page */
+async function submit (page, action) {
+  await Promise.all([page.waitForEvent('load'), page.click(`form[action="${action}"] button`)])
+}
+
+/** Opens a section of the page of a group */
+async function openSection (page, group, section) {
+  await page.goto(`${server.webUrl}/groups/${group}`)
+  await page.locator('summary').getByText(section, { exact: true }).click()
+}
+
+before(async () => {
+  await mkdir(results, { recursive: true })
+  server = await PaperServer.create(resolve(SERVER_JAR), resolve(PLUGIN_JAR))
+  await server.start()
+  browser = await chromium.launch()
+})
+
+after(async () => {
+  for (const bot of players) bot.end()
+  await browser?.close()
+  await server?.stop().catch(error => server.lines.push(String(error)))
+  await server?.saveLog(resolve(results, 'server.log'))
+})
+
+describe('console', () => {
+  test('the plugin is enabled', async () => {
+    await server.command('mp help', '/excludefromdefault - ')
+  })
+
+  test('groups are created and saved', async () => {
+    await server.command('group create Player', 'The group Player was created!')
+    await server.command('group setdefault Player', 'was set as default group!')
+    await server.command('group create Admin', 'The group Admin was created!')
+    await server.command('group setprefix Admin &c[Admin]', 'was set to [Admin]')
+    await server.command('group setrank Admin 10', 'to 10!')
+    await server.command('group add Admin mypermissions.admin', 'was added to the group Admin!')
+
+    assert.match(await server.file('plugins/MyPermissions/groups/Admin/data.yml'), /Prefix: \u00a7c\[Admin\]/)
+    assert.equal((await server.file('plugins/MyPermissions/groups/Admin/permissions.yml')).trim(), 'mypermissions.admin')
+  })
+})
+
+describe('player', withPlayer, () => {
+  let steve
+
+  before(async () => {
+    if (PLAYER_VERSION) steve = await join('Steve')
+  })
+
+  test('joins the default group', async () => {
+    await server.command('group getplayers Player', '-Steve')
+  })
+
+  test('can only use commands with the permission', async () => {
+    steve.chat('/group create Forbidden')
+    // The next command is handled later, so its result shows that the first one had its chance
+    await server.command('group addplayer Steve Admin', 'Added Steve to the group Admin!')
+    await eventually('Steve to use the command', async () => {
+      steve.chat('/group create Allowed')
+      return server.file('plugins/MyPermissions/groups/Allowed/data.yml').catch(() => false)
+    })
+
+    await assert.rejects(server.file('plugins/MyPermissions/groups/Forbidden/data.yml'))
+  })
+
+  test('sees the prefix of the group', async () => {
+    await eventually('the team with the prefix', () => steve.teamMap.Steve?.prefix?.toString() === '[Admin]')
+  })
+
+  test('gets OP through the group and loses it with the group', async () => {
+    await server.command('group setop Admin true', 'was opped!')
+    await eventually('Steve to be an operator', async () => (await server.operators()).includes('Steve'))
+
+    await server.command('group removeplayer Steve Admin', 'Removed Steve from the group Admin!')
+    await eventually('Steve to lose OP', async () => !(await server.operators()).includes('Steve'))
+  })
+
+  test('keeps OP that was given with /op', async () => {
+    await server.command('op Steve', 'Steve a server operator')
+    await server.command('group addplayer Steve Admin', 'Added Steve')
+    await server.command('group removeplayer Steve Admin', 'Removed Steve')
+    await leave(steve)
+
+    steve = await join('Steve')
+
+    assert.ok((await server.operators()).includes('Steve'))
+    await server.command('deop Steve', 'no longer a server operator')
+  })
+})
+
+describe('web interface', () => {
+  let page
+
+  before(async () => {
+    page = await browser.newPage()
+    page.setDefaultTimeout(15_000)
+  })
+
+  after(async () => {
+    await page.screenshot({ path: resolve(results, 'web-interface.png'), fullPage: true })
+    await page.close()
+  })
+
+  test('needs a login', async () => {
+    await page.goto(`${server.webUrl}/groups`)
+    assert.equal(new URL(page.url()).pathname, '/login')
+
+    await page.fill('#username', WEB_USER)
+    await page.fill('#password', 'wrong')
+    await submit(page, '/login')
+    assert.equal(new URL(page.url()).pathname, '/login')
+
+    await page.fill('#username', WEB_USER)
+    await page.fill('#password', WEB_PASSWORD)
+    await submit(page, '/login')
+    assert.equal(new URL(page.url()).pathname, '/')
+  })
+
+  test('creates and changes a group', async () => {
+    await page.goto(`${server.webUrl}/create-group`)
+    await page.fill('#new-group-name', 'Web')
+    await submit(page, '/create-group')
+
+    await openSection(page, 'Web', 'Settings')
+    await page.fill('#group-prefix', '[Web] ')
+    await page.fill('#group-rank', '9')
+    await submit(page, '/groups/Web/settings')
+
+    await openSection(page, 'Web', 'Permissions')
+    await page.fill('#group-permissions', 'a.b\nc.d')
+    await submit(page, '/groups/Web/permissions')
+
+    await page.goto(`${server.webUrl}/groups/Web`)
+    assert.equal(await page.inputValue('#group-prefix'), '[Web] ')
+    assert.equal(await page.inputValue('#group-rank'), '9')
+    await server.command('group getprefix Web', 'is: [Web]')
+    assert.deepEqual((await server.file('plugins/MyPermissions/groups/Web/permissions.yml')).trim().split(/\r?\n/), ['a.b', 'c.d'])
+  })
+
+  test('adds an online player to a group', withPlayer, async () => {
+    const steve = players.at(-1)
+    await openSection(page, 'Web', 'Add Player')
+    await page.selectOption('#player-name', 'Steve')
+    await submit(page, '/groups/Web/add-player')
+
+    await eventually('the new prefix in the game', () => steve.teamMap.Steve?.prefix?.toString() === '[Web] ')
+  })
+})
+
+describe('restart', () => {
+  test('keeps groups and players', async () => {
+    await server.stop()
+    await server.start()
+
+    await server.command('group getprefix Admin', 'is: [Admin]')
+    await server.command('group getprefix Web', 'is: [Web]')
+    if (PLAYER_VERSION) await server.command('group getgroups Steve', '-Web')
+    assert.equal((await fetch(`${server.webUrl}/groups`, { redirect: 'manual' })).status, 303)
+  })
+
+  test('the plugin caused no errors', async () => {
+    await server.stop()
+
+    assert.deepEqual(server.problems(), [])
+  })
+})
