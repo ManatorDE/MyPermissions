@@ -99,10 +99,8 @@ class Actions {
         Notice notice;
         switch (action) {
             case "settings" -> notice = saveGroupSettings(g, form);
-            case "permissions" -> notice = saved(form.has("group-permissions")
-                    && gh.setPermissions(form.lines("group-permissions"), g));
-            case "negated-permissions" -> notice = saved(form.has("group-negated-permissions")
-                    && gh.setNegatedPermissions(form.lines("group-negated-permissions"), g));
+            case "permissions" -> notice = saved(form.has("allowed") && form.has("denied")
+                    && gh.setPermissions(form.lines("allowed"), g) && gh.setNegatedPermissions(form.lines("denied"), g));
             case "add-player" -> {
                 String player = form.text("player-name");
                 notice = ph.isKnown(player) && ph.addGroup(g, player)
@@ -149,13 +147,13 @@ class Actions {
             gh.removeDefault();
         }
 
-        String prefix = form.text("group-prefix");
+        String prefix = colored(form.text("group-prefix"));
         if (prefix.isBlank()) {
             gh.deletePrefix(g);
         } else {
             gh.setPrefix(g, prefix);
         }
-        String suffix = form.text("group-suffix");
+        String suffix = colored(form.text("group-suffix"));
         if (suffix.isBlank()) {
             gh.deleteSuffix(g);
         } else {
@@ -168,10 +166,8 @@ class Actions {
         PlayerHandler ph = main.getPlayerHandler();
         Notice notice;
         switch (action) {
-            case "permissions" -> notice = saved(form.has("player-permissions")
-                    && ph.setPermissions(form.lines("player-permissions"), player));
-            case "negated-permissions" -> notice = saved(form.has("player-negated-permissions")
-                    && ph.setNegatedPermissions(form.lines("player-negated-permissions"), player));
+            case "permissions" -> notice = saved(form.has("allowed") && form.has("denied")
+                    && ph.setPermissions(form.lines("allowed"), player) && ph.setNegatedPermissions(form.lines("denied"), player));
             case "name-color" -> {
                 ChatColor color = form.text("name-color").length() == 1 ? ChatColor.getByChar(form.text("name-color")) : null;
                 notice = color != null && ph.setPlayerNameColor(player, color)
@@ -187,5 +183,12 @@ class Actions {
 
     private static Notice saved(boolean saved) {
         return saved ? Notice.success("Permissions saved.") : Notice.error("The permissions could not be saved.");
+    }
+
+    /**
+     * Turns the & of colors into the character that the game needs, like the commands do
+     */
+    private static String colored(String text) {
+        return ChatColor.translateAlternateColorCodes('&', text);
     }
 }

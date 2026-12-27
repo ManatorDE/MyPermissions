@@ -115,7 +115,7 @@ test('groups are sorted by rank and can be searched', async () => {
 
 test('name tags have the colors of the game', async () => {
   await page.goto('/groups/Admin')
-  const parts = await page.locator('h1 + name-tag span').evaluateAll(spans =>
+  const parts = await page.locator('.preview name-tag span').evaluateAll(spans =>
     spans.map(span => [span.textContent, getComputedStyle(span).color, span.className]))
 
   assert.deepEqual(parts, [
@@ -150,4 +150,76 @@ test('a wrong password shows why the login failed', async () => {
 
   assert.match(await page.textContent('[role=alert]'), /password is wrong/)
   await checkAccessibility('/login')
+})
+
+describe('the permission editor', () => {
+  const button = (state, name) => page.getByRole('button', { name: `${state} ${name}`, exact: true })
+  const pressed = locator => locator.getAttribute('aria-pressed')
+  const save = () => page.click('text=Save permissions')
+
+  test('allows, denies and removes permissions', async () => {
+    await page.goto('/groups/Builder')
+    assert.equal(await pressed(button('Allow', 'worldedit.wand')), 'true')
+    assert.equal(await pressed(button('Deny', 'worldedit.region.delete')), 'true')
+
+    assert.equal(await page.textContent('permission-editor [role=status]'), '')
+
+    await button('Deny', 'worldedit.wand').click()
+    await button('Allow', 'worldedit.region.set').click()
+    assert.equal(await page.textContent('permission-editor [role=status]'), '2 unsaved changes')
+    await save()
+
+    assert.equal(await page.textContent('.notice.success'), 'Permissions saved.')
+    assert.equal(await pressed(button('Deny', 'worldedit.wand')), 'true')
+    assert.equal(await pressed(button('Allow', 'worldedit.wand')), 'false')
+    assert.equal(await button('Allow', 'worldedit.region.set').count(), 0)
+  })
+
+  test('suggests permissions of the server and accepts any other', async () => {
+    await page.goto('/groups/Player')
+    await page.fill('#permission-search', 'mypermissions.adm')
+    await button('Allow', 'mypermissions.admin').click()
+    await page.fill('#permission-search', 'some.other')
+    await page.press('#permission-search', 'Enter')
+    await checkAccessibility('the permission editor')
+    await save()
+
+    assert.equal(await pressed(button('Allow', 'mypermissions.admin')), 'true')
+    assert.equal(await pressed(button('Allow', 'some.other')), 'true')
+  })
+
+  test('can be used as text', async () => {
+    await page.goto('/players/Steve')
+    await page.click('text=Edit as text')
+    await page.fill('#allowed', 'a.b\nc.d')
+    await page.fill('#denied', 'c.d')
+    await page.click('text=Edit as list')
+    assert.equal(await pressed(button('Deny', 'c.d')), 'true')
+    await save()
+
+    assert.equal(await pressed(button('Allow', 'a.b')), 'true')
+  })
+
+  test('works without JavaScript', async () => {
+    await context.close()
+    await openContext({ javaScriptEnabled: false })
+    await page.goto('/groups/Moderator')
+    await page.fill('#allowed', 'x.y')
+    await save()
+
+    assert.equal((await page.inputValue('#allowed')).trim(), 'x.y')
+  })
+})
+
+test('the prefix is previewed while typing', async () => {
+  await page.goto('/groups/Moderator')
+  await page.fill('#group-prefix', 'VIP ')
+  await page.press('#group-prefix', 'Home')
+  await page.locator('summary').first().click()
+  await page.getByRole('button', { name: 'Gold, Prefix' }).click()
+
+  assert.equal(await page.inputValue('#group-prefix'), '&6VIP ')
+  const prefix = page.locator('.preview name-tag span').first()
+  assert.equal(await prefix.textContent(), 'VIP ')
+  assert.equal(await prefix.evaluate(span => getComputedStyle(span).color), 'rgb(255, 170, 0)')
 })
