@@ -1,10 +1,7 @@
 package de.manator.mypermissions.commands;
 
 import java.util.LinkedList;
-import java.util.Objects;
 
-import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.command.BlockCommandSender;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -70,10 +67,10 @@ public class GroupCMD implements CommandExecutor {
                                 CMD.sendMessage(p, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was created!");
                                 main.getConfigs().updateGroups();
                             } else {
-                                CMD.sendMessage(p, ChatColor.RED + "The group already exists!");
+                                CMD.sendMessage(p, ChatColor.RED + createError(args[1]));
                             }
                         } else if (args[0].equalsIgnoreCase("delete")) {
-                            if (gh.deleteGroup(gh.getGroup(args[0]))) {
+                            if (deleteGroup(args[1])) {
                                 CMD.sendMessage(p, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was deleted!");
                             } else {
                                 CMD.sendMessage(p, ChatColor.RED + "The group doesn't exists!");
@@ -159,24 +156,6 @@ public class GroupCMD implements CommandExecutor {
                             }
                         } else if (args[0].equalsIgnoreCase("removeplayer")) {
                             if (ph.removeGroup(gh.getGroup(args[2]), args[1])) {
-                                if (gh.getGroup(args[2]).isOp()) {
-                                    boolean deopped = false;
-                                    for (Player pl : Bukkit.getOnlinePlayers()) {
-                                        if (pl.getName().equalsIgnoreCase(args[1])) {
-                                            pl.setOp(false);
-                                            deopped = true;
-                                            break;
-                                        }
-                                    }
-                                    if (!deopped) {
-                                        for (OfflinePlayer pl : Bukkit.getOfflinePlayers()) {
-                                            if (Objects.requireNonNull(pl.getName()).equalsIgnoreCase(args[1])) {
-                                                pl.setOp(false);
-                                                break;
-                                            }
-                                        }
-                                    }
-                                }
                                 CMD.sendMessage(p, ChatColor.GREEN + "Removed " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " from the group " + ChatColor.GOLD + args[2] + ChatColor.GREEN + "!");
                             } else {
                                 CMD.sendMessage(p, ChatColor.RED + "Removing the player failed!");
@@ -211,7 +190,7 @@ public class GroupCMD implements CommandExecutor {
                                 CMD.sendMessage(p, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was created!");
                                 main.getConfigs().updateGroups();
                             } else {
-                                CMD.sendMessage(p, ChatColor.RED + "The group already exists!");
+                                CMD.sendMessage(p, ChatColor.RED + createError(args[1]));
                             }
                         } else if (args[0].equalsIgnoreCase("negate")) {
                             if (gh.negatePermission(gh.getGroup(args[1]), args[2])) {
@@ -246,10 +225,10 @@ public class GroupCMD implements CommandExecutor {
                                 CMD.sendMessage(p, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was created!");
                                 main.getConfigs().updateGroups();
                             } else {
-                                CMD.sendMessage(p, ChatColor.RED + "The group already exists!");
+                                CMD.sendMessage(p, ChatColor.RED + createError(args[1]));
                             }
                         } else if (args[0].equalsIgnoreCase("delete")) {
-                            if (gh.deleteGroup(gh.getGroup(args[0]))) {
+                            if (deleteGroup(args[1])) {
                                 CMD.sendMessage(p, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was deleted!");
                             } else {
                                 CMD.sendMessage(p, ChatColor.RED + "The group doesn't exists!");
@@ -329,24 +308,6 @@ public class GroupCMD implements CommandExecutor {
                             }
                         } else if (args[0].equalsIgnoreCase("removeplayer")) {
                             if (ph.removeGroup(gh.getGroup(args[2]), args[1])) {
-                                if (gh.getGroup(args[2]).isOp()) {
-                                    boolean deopped = false;
-                                    for (Player pl : Bukkit.getOnlinePlayers()) {
-                                        if (pl.getName().equalsIgnoreCase(args[1])) {
-                                            pl.setOp(false);
-                                            deopped = true;
-                                            break;
-                                        }
-                                    }
-                                    if (!deopped) {
-                                        for (OfflinePlayer pl : Bukkit.getOfflinePlayers()) {
-                                            if (Objects.requireNonNull(pl.getName()).equalsIgnoreCase(args[1])) {
-                                                pl.setOp(false);
-                                                break;
-                                            }
-                                        }
-                                    }
-                                }
                                 CMD.sendMessage(p, ChatColor.GREEN + "Removed " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " from the group " + ChatColor.GOLD + args[2] + ChatColor.GREEN + "!");
                             } else {
                                 CMD.sendMessage(p, ChatColor.RED + "Removing the player failed!");
@@ -381,7 +342,7 @@ public class GroupCMD implements CommandExecutor {
                                 CMD.sendMessage(p, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was created!");
                                 main.getConfigs().updateGroups();
                             } else {
-                                CMD.sendMessage(p, ChatColor.RED + "The group already exists!");
+                                CMD.sendMessage(p, ChatColor.RED + createError(args[1]));
                             }
                         } else if (args[0].equalsIgnoreCase("negate")) {
                             if (gh.negatePermission(gh.getGroup(args[1]), args[2])) {
@@ -416,10 +377,10 @@ public class GroupCMD implements CommandExecutor {
                                 CMD.sendMessage(p, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was created!");
                                 main.getConfigs().updateGroups();
                             } else {
-                                CMD.sendMessage(p, ChatColor.RED + "The group already exists!");
+                                CMD.sendMessage(p, ChatColor.RED + createError(args[1]));
                             }
                         } else if (args[0].equalsIgnoreCase("delete")) {
-                            if (gh.deleteGroup(gh.getGroup(args[0]))) {
+                            if (deleteGroup(args[1])) {
                                 CMD.sendMessage(p, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was deleted!");
                             } else {
                                 CMD.sendMessage(p, ChatColor.RED + "The group doesn't exists!");
@@ -499,24 +460,6 @@ public class GroupCMD implements CommandExecutor {
                             }
                         } else if (args[0].equalsIgnoreCase("removeplayer")) {
                             if (ph.removeGroup(gh.getGroup(args[2]), args[1])) {
-                                if (gh.getGroup(args[2]).isOp()) {
-                                    boolean deopped = false;
-                                    for (Player pl : Bukkit.getOnlinePlayers()) {
-                                        if (pl.getName().equalsIgnoreCase(args[1])) {
-                                            pl.setOp(false);
-                                            deopped = true;
-                                            break;
-                                        }
-                                    }
-                                    if (!deopped) {
-                                        for (OfflinePlayer pl : Bukkit.getOfflinePlayers()) {
-                                            if (Objects.requireNonNull(pl.getName()).equalsIgnoreCase(args[1])) {
-                                                pl.setOp(false);
-                                                break;
-                                            }
-                                        }
-                                    }
-                                }
                                 CMD.sendMessage(p, ChatColor.GREEN + "Removed " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " from the group " + ChatColor.GOLD + args[2] + ChatColor.GREEN + "!");
                             } else {
                                 CMD.sendMessage(p, ChatColor.RED + "Removing the player failed!");
@@ -551,7 +494,7 @@ public class GroupCMD implements CommandExecutor {
                                 CMD.sendMessage(p, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was created!");
                                 main.getConfigs().updateGroups();
                             } else {
-                                CMD.sendMessage(p, ChatColor.RED + "The group already exists!");
+                                CMD.sendMessage(p, ChatColor.RED + createError(args[1]));
                             }
                         } else if (args[0].equalsIgnoreCase("negate")) {
                             if (gh.negatePermission(gh.getGroup(args[1]), args[2])) {
@@ -585,6 +528,32 @@ public class GroupCMD implements CommandExecutor {
 		main.reloadPlayers();
 		
 		return false;
+	}
+
+	/**
+	 * Deletes a group and removes everything that is still shown of it
+	 * @param name The name of the group
+	 * @return True if the group was deleted, false if it doesn't exist
+	 */
+	private boolean deleteGroup(String name) {
+		Group g = gh.getGroup(name);
+		if (!gh.deleteGroup(g)) {
+			return false;
+		}
+		main.groupDeleted(g);
+		return true;
+	}
+
+	/**
+	 * Gets the reason why a group couldn't be created
+	 * @param name The name of the group
+	 * @return The message for the sender
+	 */
+	private String createError(String name) {
+		if (!GroupHandler.isValidName(name)) {
+			return "The group name may only contain letters, digits, _ and -!";
+		}
+		return "The group already exists!";
 	}
 
 	/**

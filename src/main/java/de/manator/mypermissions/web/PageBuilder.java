@@ -20,7 +20,7 @@ public class PageBuilder {
         // Assamble group cards
         StringBuilder groupCards = new StringBuilder();
         main.getGroupHandler().getGroups().forEach(g -> {
-            String card = groupCard.replace("<!group-name>", g.getName());
+            String card = groupCard.replace("<!group-name>", escape(g.getName()));
             groupCards.append(card);
         });
 
@@ -39,7 +39,7 @@ public class PageBuilder {
         // Assamble player cards
         StringBuilder playerCards = new StringBuilder();
         main.getPlayerHandler().getPlayers().forEach(p -> {
-            String card = playerCard.replace("<!player-name>", p);
+            String card = playerCard.replace("<!player-name>", escape(p));
             playerCards.append(card);
         });
 
@@ -57,7 +57,7 @@ public class PageBuilder {
 
         StringBuilder playerCards = new StringBuilder();
         Bukkit.getOnlinePlayers().forEach(p -> {
-            String card = playerCard.replace("<!player-name>", p.getName());
+            String card = playerCard.replace("<!player-name>", escape(p.getName()));
             playerCards.append(card);
         });
 
@@ -69,7 +69,7 @@ public class PageBuilder {
 
 
         index = index.replace("<!total-groups>", main.getGroupHandler().getGroups().size() + "");
-        index = index.replace("<!default-group>", main.getGroupHandler().getDefault() != null ? main.getGroupHandler().getDefault().getName() : "none");
+        index = index.replace("<!default-group>", main.getGroupHandler().getDefault() != null ? escape(main.getGroupHandler().getDefault().getName()) : "none");
 
         webbase = webbase.replace("<!main-slot>", index);
         webbase = webbase.replace("<!head-slot>", "<title>MyPermissions Web Interface</title>");
@@ -85,11 +85,11 @@ public class PageBuilder {
             return webbase.replace("<!main-slot>", "Player not found").replace("<!head-slot>", "<title>Player not found - MyPermissions</title>");
         }
         // Assamble player settings
-        playerPage = playerPage.replace("<!player-name>", playerName);
+        playerPage = playerPage.replace("<!player-name>", escape(playerName));
         StringBuilder permissions = new StringBuilder();
-        main.getPlayerHandler().getPermissions(playerName).forEach(perm -> permissions.append(perm).append("\n"));
+        main.getPlayerHandler().getPermissions(playerName).forEach(perm -> permissions.append(escape(perm)).append("\n"));
         StringBuilder negatedPermissions = new StringBuilder();
-        main.getPlayerHandler().getNegatedPermissions(playerName).forEach(perm -> negatedPermissions.append(perm).append("\n"));
+        main.getPlayerHandler().getNegatedPermissions(playerName).forEach(perm -> negatedPermissions.append(escape(perm)).append("\n"));
         playerPage = playerPage.replace("<!player-permissions>", permissions);
         playerPage = playerPage.replace("<!player-negated-permissions>", negatedPermissions);
 
@@ -107,7 +107,7 @@ public class PageBuilder {
 
         playerPage = playerPage.replace("<!name-colors>", nameColors.toString());
 
-        webbase = webbase.replace("<!head-slot>", "<title>Player " + playerName + " - MyPermissions</title>");
+        webbase = webbase.replace("<!head-slot>", "<title>Player " + escape(playerName) + " - MyPermissions</title>");
         webbase = webbase.replace("<!main-slot>", playerPage);
         return webbase;
     }
@@ -123,11 +123,11 @@ public class PageBuilder {
         }
 
         // Assamble group setting
-        groupPage = groupPage.replace("<!group-name>", groupName);
+        groupPage = groupPage.replace("<!group-name>", escape(groupName));
         StringBuilder permissions = new StringBuilder();
-        gh.getPermissions(g).forEach(perm -> permissions.append(perm).append("\n"));
+        gh.getPermissions(g).forEach(perm -> permissions.append(escape(perm)).append("\n"));
         StringBuilder negatedPermissions = new StringBuilder();
-        gh.getNegatedPermissions(g).forEach(perm -> negatedPermissions.append(perm).append("\n"));
+        gh.getNegatedPermissions(g).forEach(perm -> negatedPermissions.append(escape(perm)).append("\n"));
         groupPage = groupPage.replace("<!group-permissions>", permissions);
         groupPage = groupPage.replace("<!group-negated-permissions>", negatedPermissions);
 
@@ -135,8 +135,8 @@ public class PageBuilder {
         groupPage = groupPage.replace("<!group-op>", g.isOp() ? "checked" : "");
         Group dg = gh.getDefault();
         groupPage = groupPage.replace("<!group-default>", dg != null && dg.getName().equals(g.getName()) ? "checked" : "");
-        groupPage = groupPage.replace("<!group-prefix>", g.getPrefix() == null ? "" : g.getPrefix());
-        groupPage = groupPage.replace("<!group-suffix>", g.getSuffix() == null ? "" : g.getSuffix());
+        groupPage = groupPage.replace("<!group-prefix>", g.getPrefix() == null ? "" : escape(g.getPrefix()));
+        groupPage = groupPage.replace("<!group-suffix>", g.getSuffix() == null ? "" : escape(g.getSuffix()));
         LinkedList<String> playersInGroup = new LinkedList<>();
         LinkedList<String> playersNotInGroup = new LinkedList<>();
         main.getPlayerHandler().getPlayers().forEach(p -> {
@@ -147,13 +147,13 @@ public class PageBuilder {
             }
         });
         StringBuilder playersInGroupSB = new StringBuilder();
-        playersInGroup.forEach(p -> playersInGroupSB.append("<option value=\"").append(p).append("\">").append(p).append("</option>\n"));
+        playersInGroup.forEach(p -> playersInGroupSB.append("<option value=\"").append(escape(p)).append("\">").append(escape(p)).append("</option>\n"));
         StringBuilder playersNotInGroupSB = new StringBuilder();
-        playersNotInGroup.forEach(p -> playersNotInGroupSB.append("<option value=\"").append(p).append("\">").append(p).append("</option>\n"));
+        playersNotInGroup.forEach(p -> playersNotInGroupSB.append("<option value=\"").append(escape(p)).append("\">").append(escape(p)).append("</option>\n"));
         groupPage = groupPage.replaceFirst("<!player-names>", playersNotInGroupSB.toString());
         groupPage = groupPage.replaceFirst("<!player-names>", playersInGroupSB.toString());
 
-        webbase = webbase.replace("<!head-slot>", "<title>Group " + groupName + " - MyPermissions</title>");
+        webbase = webbase.replace("<!head-slot>", "<title>Group " + escape(groupName) + " - MyPermissions</title>");
         webbase = webbase.replace("<!main-slot>", groupPage);
         return webbase;
     }
@@ -168,7 +168,7 @@ public class PageBuilder {
 
         StringBuilder superGroupOptions = new StringBuilder();
         main.getGroupHandler().getGroups().forEach(g -> {
-            superGroupOptions.append("<option value=\"").append(g.getName()).append("\">").append(g.getName()).append("</option>\n");
+            superGroupOptions.append("<option value=\"").append(escape(g.getName())).append("\">").append(escape(g.getName())).append("</option>\n");
         });
 
         createGroupPage = createGroupPage.replace("<!super-group-options>", superGroupOptions.toString());
@@ -205,6 +205,14 @@ public class PageBuilder {
         webbase = webbase.replace("<!head-slot>", "<title>Manage Plugin - MyPermissions</title>");
         webbase = webbase.replace("<!main-slot>", managePluginPage);
         return webbase;
+    }
+
+    /**
+     * Escapes text for the use in HTML, so names, prefixes and permissions can't add own markup
+     */
+    private static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
     }
 
     private static String readResource(String resourcePath) {

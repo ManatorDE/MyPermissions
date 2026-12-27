@@ -9,6 +9,7 @@ import java.util.UUID;
 import de.manator.mypermissions.web.WebServerHTTPD;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -27,6 +28,7 @@ import de.manator.mypermissions.commands.Permissions;
 import de.manator.mypermissions.commands.PermissionsTab;
 import de.manator.mypermissions.config.ConfigFile;
 import de.manator.mypermissions.events.ConfigEvents;
+import de.manator.mypermissions.events.OpCommands;
 import de.manator.mypermissions.events.PlayerJoin;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
@@ -95,10 +97,14 @@ public class Main extends JavaPlugin {
 		}
 		configFile = new ConfigFile(getDataFolder(), "config.yml");
 		getLogger().info("Files loaded!");
+		if (configFile.isPasswordGenerated()) {
+			getLogger().warning("The web interface has a new random password. You can find and change it in the config.yml (Web-Password).");
+		}
 
 		getLogger().info("Loading groups...");
 		gh = new GroupHandler(getDataFolder());
-		if (gh.loadGroups()) {
+		boolean groupsLoaded = gh.loadGroups();
+		if (groupsLoaded) {
 			getLogger().info("Loaded groups!");
 		} else {
 			getLogger().info("Loading groups failed!");
@@ -115,6 +121,9 @@ public class Main extends JavaPlugin {
 
 		getLogger().info("Loading players...");
 		ph = new PlayerHandler(getDataFolder());
+		if (groupsLoaded) {
+			markManualOps();
+		}
 		getLogger().info("Players loaded!");
 
 		getLogger().info("Loading commands...");
@@ -151,7 +160,7 @@ public class Main extends JavaPlugin {
 			}
 		}
 		getLogger().info("Scoreboard reset!");
-		if(configFile.isWebServerEnabled()) {
+		if(server != null) {
 		    server.stop();
 		}
 	}
@@ -161,6 +170,7 @@ public class Main extends JavaPlugin {
 	 */
 	private void registerListeners() {
 		Bukkit.getPluginManager().registerEvents(new PlayerJoin(this), this);
+		Bukkit.getPluginManager().registerEvents(new OpCommands(this), this);
 
 		configs = new ConfigEvents(this);
 		Bukkit.getPluginManager().registerEvents(configs, this);
@@ -271,14 +281,17 @@ public class Main extends JavaPlugin {
 	 * @param p The player that should be reloaded
 	 */
 	public void reloadPlayer(Player p) {
-		PermissionAttachment attachment = getPerms().get(p.getUniqueId());
-		if (attachment == null) {
-			attachment = p.addAttachment(this);
-			getPerms().put(p.getUniqueId(), attachment);
-		} else {
-			attachment = p.addAttachment(this);
-			getPerms().replace(p.getUniqueId(), attachment);
+		// Every reload starts with an empty attachment, otherwise removed permissions would stay active
+		PermissionAttachment old = getPerms().remove(p.getUniqueId());
+		if (old != null) {
+			try {
+				old.remove();
+			} catch (IllegalArgumentException e) {
+				// The attachment belongs to an earlier connection of the player and is already gone
+			}
 		}
+		PermissionAttachment attachment = p.addAttachment(this);
+		getPerms().put(p.getUniqueId(), attachment);
 		if (ph.getPlayers().contains(p.getName())) {
 			Group prefix = null;
 			for (String gr : ph.getGroups(p.getName())) {
@@ -286,9 +299,6 @@ public class Main extends JavaPlugin {
 				if (g != null) {
 					if (prefix == null || prefix.getRank() < g.getRank()) {
 						prefix = g;
-					}
-					if (g.isOp()) {
-						p.setOp(true);
 					}
 					for (String perm : gh.getPermissions(gh.getGroup(gr))) {
 						attachment.setPermission(perm, true);
@@ -298,6 +308,8 @@ public class Main extends JavaPlugin {
 					}
 				}
 			}
+
+			updateOp(p);
 
 			for (String perm : ph.getPermissions(p.getName())) {
 				attachment.setPermission(perm, true);
@@ -315,17 +327,17 @@ public class Main extends JavaPlugin {
 				} else {
 					t = s.getTeam(prefix.getName());
 				}
+				t.setPrefix(prefix.getPrefix() != null ? prefix.getPrefix() : "");
+				t.setSuffix(prefix.getSuffix() != null ? prefix.getSuffix() : "");
 				if (prefix.getPrefix() != null) {
-                    t.setPrefix(prefix.getPrefix());
                     if(configFile.isPrefixSpaceEnabled()) {
                         name += prefix.getPrefix() + " ";
                     } else {
                         name += prefix.getPrefix();
                     }
                 }
-                name += ChatColor.WHITE + p.getName();
+                name += ph.getPlayerNameColor(p.getName()) + p.getName() + ChatColor.WHITE;
                 if (prefix.getSuffix() != null) {
-                    t.setPrefix(prefix.getSuffix());
                     if(configFile.isSuffixSpaceEnabled()) {
                         name += " " + prefix.getSuffix();
                     } else {
@@ -343,6 +355,90 @@ public class Main extends JavaPlugin {
 			}
 			p.updateCommands();
 		}
+	}
+
+	/**
+	 * Gives a player OP if one of the groups is opped and takes it away again if none is.
+	 * Manually given OP is marked in the config file of the player and stays.
+	 * 
+	 * @param p The player
+	 */
+	private void updateOp(Player p) {
+		boolean groupOp = isOpByGroup(p.getName());
+		boolean manualOp = ph.isManualOp(p.getName());
+		if (p.isOp()) {
+			if (!groupOp && !manualOp) {
+				p.setOp(false);
+			}
+		} else {
+			if (manualOp) {
+				// The manual OP was taken away without /deop, for example while the server was stopped
+				ph.setManualOp(p.getName(), false);
+			}
+			if (groupOp) {
+				p.setOp(true);
+			}
+		}
+	}
+
+	/**
+	 * Takes OP away from all offline players that only had it through a group. This has to
+	 * happen before the server stops, see {@link #markManualOps()}.
+	 */
+	public void updateOfflineOps() {
+		LinkedList<String> players = ph.getPlayers();
+		for (OfflinePlayer p : Bukkit.getOperators()) {
+			String name = p.getName();
+			if (!p.isOnline() && name != null && players.contains(name) && !isOpByGroup(name) && !ph.isManualOp(name)) {
+				p.setOp(false);
+			}
+		}
+	}
+
+	/**
+	 * Marks all operators without an opped group as manually opped. While the server is running
+	 * such players lose their OP, so they were opped while it was stopped or before version 1.3.7.
+	 */
+	private void markManualOps() {
+		LinkedList<String> players = ph.getPlayers();
+		for (OfflinePlayer p : Bukkit.getOperators()) {
+			String name = p.getName();
+			if (name != null && players.contains(name) && !isOpByGroup(name) && !ph.isManualOp(name)) {
+				ph.setManualOp(name, true);
+				getLogger().info(name + " is OP without an opped group and was marked as manually opped.");
+			}
+		}
+	}
+
+	/**
+	 * Checks if at least one group of a player is opped
+	 * 
+	 * @param player The name of the player
+	 * @return True if a group gives OP to the player
+	 */
+	private boolean isOpByGroup(String player) {
+		for (String name : ph.getGroups(player)) {
+			Group g = gh.getGroup(name);
+			if (g != null && g.isOp()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Removes the scoreboard team and the config menu of a deleted group. Has to be
+	 * called on the main thread.
+	 * 
+	 * @param g The deleted group
+	 */
+	public void groupDeleted(Group g) {
+		Team t = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(g.getName());
+		if (t != null) {
+			t.unregister();
+		}
+		configs.updateGroups();
+		reloadPlayers();
 	}
 
 	/**
