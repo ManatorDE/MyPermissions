@@ -1,28 +1,58 @@
 package de.manator.mypermissions.players;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
-import java.io.IOException;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
+
+import org.bukkit.ChatColor;
 
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.io.FileHandler;
-import org.bukkit.ChatColor;
 
 /**
- * A class used to handle all player files
+ * A class used to handle all player files. The groups of all players stay in memory, everything
+ * else is kept for the players that were used last. Only changes are written to the files.
  * @author ManatorDE
  */
 public class PlayerHandler {
+
+	private static final String GROUPS = "groups.yml";
+	private static final String PERMISSIONS = "permissions.yml";
+	private static final String NEGATED_PERMISSIONS = "negated_permissions.yml";
+	private static final String CONFIG = "config.yml";
+
+	/**
+	 * How many players are kept in memory with all their data
+	 */
+	private static final int CACHE_SIZE = 5000;
 
 	/**
 	 * A reference to the folder to store all player data
 	 */
 	private final File playersFolder;
+
+	/**
+	 * The names of all known players with their groups
+	 */
+	private volatile Map<String, List<String>> index;
+
+	/**
+	 * The players that were used last. Only used while holding the lock of this object.
+	 */
+	private final Map<String, PlayerData> cache = new LinkedHashMap<>(16, 0.75f, true) {
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, PlayerData> eldest) {
+			return size() > CACHE_SIZE;
+		}
+	};
 
 	/**
 	 * The constructor of the PlayerHandler
@@ -33,6 +63,26 @@ public class PlayerHandler {
 		if (!this.playersFolder.exists()) {
 			this.playersFolder.mkdirs();
 		}
+		reload();
+	}
+
+	/**
+	 * Reads all files again. This can take a while on servers with many players, so it shouldn't
+	 * run on the main thread while players are online.
+	 */
+	public final synchronized void reload() {
+		Map<String, List<String>> players = new ConcurrentHashMap<>();
+		File[] folders = playersFolder.listFiles(File::isDirectory);
+		if (folders != null) {
+			// Most players have the same groups, so they share the same list
+			Map<List<String>, List<String>> shared = new ConcurrentHashMap<>();
+			for (File folder : folders) {
+				List<String> groups = List.copyOf(readList(new File(folder, GROUPS)));
+				players.put(folder.getName(), shared.computeIfAbsent(groups, list -> list));
+			}
+		}
+		cache.clear();
+		index = players;
 	}
 
 	/**
@@ -40,54 +90,111 @@ public class PlayerHandler {
 	 * @param name The name of the player
 	 * @return True if files were added, false if not
 	 */
-	public boolean addPlayer(String name) {
-		if (playerExists(name)) {
+	public synchronized boolean addPlayer(String name) {
+		File folder = new File(playersFolder, name);
+		if (isKnown(name)) {
 			return false;
-		} else {
-			File player = new File(playersFolder.getAbsolutePath() + "/" + name);
-			File perms = new File(player.getAbsolutePath() + "/permissions.yml");
-			File nperms = new File(player.getAbsolutePath() + "/negated_permissions.yml");
-			File groups = new File(player.getAbsolutePath() + "/groups.yml");
-			File cfg = new File(player.getAbsolutePath() + "/config.yml");
-			if (!player.exists()) {
-				player.mkdirs();
-			} else {
-				return false;
-			}
-			if (!perms.exists()) {
-				try {
-					perms.createNewFile();
-				} catch (IOException e) {
-					e.printStackTrace();
-					return false;
-				}
-			}
-			if (!nperms.exists()) {
-				try {
-					nperms.createNewFile();
-				} catch (IOException e) {
-					e.printStackTrace();
-					return false;
-				}
-			}
-			if (!groups.exists()) {
-				try {
-					groups.createNewFile();
-				} catch (IOException e) {
-					e.printStackTrace();
-					return false;
-				}
-			}
-			if (!cfg.exists()) {
-				try {
-					cfg.createNewFile();
-					FileHandler.writeLines(List.of("ExcludeFromDefault: false", "NameColor: WHITE"), cfg);
-				} catch (IOException e) {
-					e.printStackTrace();
-				}
-			}
-			return true;
 		}
+		if (folder.isDirectory()) { // Somebody copied it there since the last reload
+			index.put(name, read(name).groups());
+			return false;
+		}
+		if (!folder.mkdirs()) {
+			return false;
+		}
+		Map<String, String> settings = new LinkedHashMap<>();
+		settings.put("ExcludeFromDefault", "false");
+		settings.put("NameColor", ChatColor.WHITE.name());
+		PlayerData data = new PlayerData(List.of(), List.of(), List.of(), settings);
+		boolean saved = FileHandler.writeLines(data.groups(), new File(folder, GROUPS))
+				&& FileHandler.writeLines(data.permissions(), new File(folder, PERMISSIONS))
+				&& FileHandler.writeLines(data.negatedPermissions(), new File(folder, NEGATED_PERMISSIONS))
+				&& FileHandler.writeLines(toLines(settings), new File(folder, CONFIG));
+		cache.put(name, data);
+		index.put(name, data.groups());
+		return saved;
+	}
+
+	/**
+	 * Checks if a player is known to MyPermissions
+	 * @param name The name of the player
+	 * @return True if the player was on the server before
+	 */
+	public boolean isKnown(String name) {
+		return index.containsKey(name);
+	}
+
+	/**
+	 * Gets all data of a player
+	 * @param name The name of the player
+	 * @return The data, empty if the player is unknown
+	 */
+	public synchronized PlayerData getData(String name) {
+		if (!isKnown(name)) {
+			return PlayerData.EMPTY;
+		}
+		return cache.computeIfAbsent(name, this::read);
+	}
+
+	private PlayerData read(String name) {
+		File folder = new File(playersFolder, name);
+		Map<String, String> settings = new LinkedHashMap<>();
+		for (String line : readList(new File(folder, CONFIG))) {
+			int colon = line.indexOf(':');
+			if (colon > 0) {
+				settings.put(line.substring(0, colon).trim(), line.substring(colon + 1).trim());
+			}
+		}
+		return new PlayerData(readList(new File(folder, GROUPS)), readList(new File(folder, PERMISSIONS)),
+				readList(new File(folder, NEGATED_PERMISSIONS)), settings);
+	}
+
+	/**
+	 * Reads a file with one value per line
+	 */
+	private static List<String> readList(File f) {
+		if (!f.exists()) {
+			return List.of();
+		}
+		return FileHandler.getLines(f).stream().map(String::trim).filter(line -> !line.isEmpty()).toList();
+	}
+
+	/**
+	 * Changes the data of a player and saves it
+	 * @param name The name of the player
+	 * @param change Creates the new data from the old data
+	 * @return True if something changed, false if not or if the player is unknown
+	 */
+	private synchronized boolean change(String name, UnaryOperator<PlayerData> change) {
+		if (!isKnown(name)) {
+			return false;
+		}
+		PlayerData old = getData(name);
+		PlayerData data = change.apply(old);
+		if (data.equals(old) || !save(name, old, data)) {
+			return false;
+		}
+		cache.put(name, data);
+		index.put(name, data.groups());
+		return true;
+	}
+
+	private boolean save(String name, PlayerData old, PlayerData data) {
+		File folder = new File(playersFolder, name);
+		return (data.groups().equals(old.groups())
+						|| FileHandler.writeLines(data.groups(), new File(folder, GROUPS)))
+				&& (data.permissions().equals(old.permissions())
+						|| FileHandler.writeLines(data.permissions(), new File(folder, PERMISSIONS)))
+				&& (data.negatedPermissions().equals(old.negatedPermissions())
+						|| FileHandler.writeLines(data.negatedPermissions(), new File(folder, NEGATED_PERMISSIONS)))
+				&& (data.settings().equals(old.settings())
+						|| FileHandler.writeLines(toLines(data.settings()), new File(folder, CONFIG)));
+	}
+
+	private static List<String> toLines(Map<String, String> settings) {
+		List<String> lines = new ArrayList<>();
+		settings.forEach((key, value) -> lines.add(key + ": " + value));
+		return lines;
 	}
 
 	/**
@@ -97,18 +204,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean addGroup(Group g, String player) {
-		if (playerExists(player) && g != null) {
-			File groups = new File(playersFolder.getAbsolutePath() + "/" + player + "/groups.yml");
-			LinkedList<String> lines = FileHandler.getLines(groups);
-			if (!lines.contains(g.getName())) {
-				lines.add(g.getName());
-				FileHandler.writeLines(lines, groups);
-				return true;
-			}
-			return false;
-		} else {
-			return false;
-		}
+		return g != null && change(player, data -> data.withGroups(PlayerData.with(data.groups(), g.getName())));
 	}
 
 	/**
@@ -118,17 +214,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean removeGroup(Group g, String player) {
-		if (playerExists(player) && g != null) {
-			File groups = new File(playersFolder.getAbsolutePath() + "/" + player + "/groups.yml");
-			LinkedList<String> lines = FileHandler.getLines(groups);
-			if (lines.remove(g.getName())) {
-				FileHandler.writeLines(lines, groups);
-				return true;
-			}
-			return false;
-		} else {
-			return false;
-		}
+		return g != null && change(player, data -> data.withGroups(PlayerData.without(data.groups(), g.getName())));
 	}
 
 	/**
@@ -137,33 +223,34 @@ public class PlayerHandler {
 	 * @return LinkedList with all group names as Strings
 	 */
 	public LinkedList<String> getGroups(String player) {
-		File groups = new File(playersFolder.getAbsolutePath() + "/" + player + "/groups.yml");
-		LinkedList<String> list = FileHandler.getLines(groups);
-		if (list != null) {
-			return list;
-		}
-		return new LinkedList<>();
+		return new LinkedList<>(index.getOrDefault(player, List.of()));
 	}
 
-	/**
-	 * Checks if the files for that player already exist
-	 * @param name The name of the player
-	 * @return True if the player exists, false if not
-	 */
-	private boolean playerExists(String name) {
-		File player = new File(playersFolder.getAbsolutePath() + "/" + name);
-		return player.exists();
-	}
-	
-	
 	/**
 	 * Gets a list of all players known to MyPermissions
 	 * @return LinkedList with player names as Strings
 	 */
 	public LinkedList<String> getPlayers() {
-        LinkedList<String> players = new LinkedList<String>(Arrays.asList(Objects.requireNonNull(playersFolder.list())));
+		return new LinkedList<>(index.keySet());
+	}
 
-		return players;
+	/**
+	 * Gets all players of a group without reading any files
+	 * @param g The group
+	 * @return The names of the players in alphabetical order
+	 */
+	public List<String> getPlayers(Group g) {
+		if (g == null) {
+			return List.of();
+		}
+		List<String> players = new ArrayList<>();
+		index.forEach((name, groups) -> {
+			if (groups.contains(g.getName())) {
+				players.add(name);
+			}
+		});
+		players.sort(String.CASE_INSENSITIVE_ORDER);
+		return Collections.unmodifiableList(players);
 	}
 
 	/**
@@ -173,10 +260,7 @@ public class PlayerHandler {
 	 * @return True if the player is in the group, false if not
 	 */
 	public boolean isInGroup(String player, Group g) {
-		if (g != null && getGroups(player).contains(g.getName())) {
-			return true;
-		}
-		return false;
+		return g != null && index.getOrDefault(player, List.of()).contains(g.getName());
 	}
 	
 	/**
@@ -186,14 +270,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean addPermission(String player, String perm) {
-		File perms = new File(playersFolder.getAbsolutePath() + "/" + player + "/permissions.yml");
-		LinkedList<String> lines = FileHandler.getLines(perms);
-		if (!lines.contains(perm)) {
-			lines.add(perm);
-			FileHandler.writeLines(lines, perms);
-			return true;
-		}
-		return false;
+		return change(player, data -> data.withPermissions(PlayerData.with(data.permissions(), perm)));
 	}
 
 	/**
@@ -202,8 +279,7 @@ public class PlayerHandler {
 	 * @return LinkedList with the permissions of the player as Strings
 	 */
 	public LinkedList<String> getPermissions(String player) {
-		File perms = new File(playersFolder.getAbsolutePath() + "/" + player + "/permissions.yml");
-		return FileHandler.getLines(perms);
+		return new LinkedList<>(getData(player).permissions());
     }
 
 	/**
@@ -213,14 +289,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean removePermission(String player, String perm) {
-		File perms = new File(playersFolder.getAbsolutePath() + "/" + player + "/permissions.yml");
-		LinkedList<String> list = FileHandler.getLines(perms);
-
-		if (list.remove(perm)) {
-			FileHandler.writeLines(list, perms);
-			return true;
-		}
-		return false;
+		return change(player, data -> data.withPermissions(PlayerData.without(data.permissions(), perm)));
 	}
 	
 	/**
@@ -230,14 +299,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean negatePermission(String player, String nperm) {
-		File nperms = new File(playersFolder.getAbsolutePath() + "/" + player + "/negated_permissions.yml");
-		LinkedList<String> lines = FileHandler.getLines(nperms);
-		if (!lines.contains(nperm)) {
-			lines.add(nperm);
-			FileHandler.writeLines(lines, nperms);
-			return true;
-		}
-		return false;
+		return change(player, data -> data.withNegatedPermissions(PlayerData.with(data.negatedPermissions(), nperm)));
 	}
 
 	/**
@@ -247,13 +309,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean removeNegatedPermission(String player, String nperm) {
-		File nperms = new File(playersFolder.getAbsolutePath() + "/" + player + "/negated_permissions.yml");
-		LinkedList<String> list = FileHandler.getLines(nperms);
-		if (list.remove(nperm)) {
-			FileHandler.writeLines(list, nperms);
-			return true;
-		}
-		return false;
+		return change(player, data -> data.withNegatedPermissions(PlayerData.without(data.negatedPermissions(), nperm)));
 	}
 	
 	/**
@@ -262,18 +318,7 @@ public class PlayerHandler {
 	 * @return LinkedList with the permissions of the player as Strings
 	 */
 	public LinkedList<String> getNegatedPermissions(String player) {
-		File nperms = new File(playersFolder.getAbsolutePath() + "/" + player + "/negated_permissions.yml");
-		LinkedList<String> list = new LinkedList<String>();
-		try {
-			BufferedReader br = new BufferedReader(new FileReader(nperms));
-			while (br.ready()) {
-				list.add(br.readLine());
-			}
-			br.close();
-		} catch (IOException e) {
-			e.printStackTrace();
-		}
-		return list;
+		return new LinkedList<>(getData(player).negatedPermissions());
 	}
 	
 	/**
@@ -321,15 +366,7 @@ public class PlayerHandler {
 	 * @return The value or null if it isn't set
 	 */
 	private String getConfigValue(String player, String key) {
-		File cfg = new File(playersFolder.getAbsolutePath() + "/" + player + "/config.yml");
-		if (cfg.exists()) {
-			for (String line : FileHandler.getLines(cfg)) {
-				if (line.startsWith(key + ":")) {
-					return line.substring(key.length() + 1).trim();
-				}
-			}
-		}
-		return null;
+		return getData(player).settings().get(key);
 	}
 
 	/**
@@ -339,56 +376,54 @@ public class PlayerHandler {
 	 * @param value The new value
 	 * @return True if it worked, false if the player doesn't exist
 	 */
-	private boolean setConfigValue(String player, String key, String value) {
-		if (!playerExists(player)) {
-			return false;
-		}
-		File cfg = new File(playersFolder.getAbsolutePath() + "/" + player + "/config.yml");
-		LinkedList<String> lines = cfg.exists() ? FileHandler.getLines(cfg) : new LinkedList<>();
-		lines.removeIf(line -> line.startsWith(key + ":"));
-		lines.add(key + ": " + value);
-		FileHandler.writeLines(lines, cfg);
-		return true;
+	private synchronized boolean setConfigValue(String player, String key, String value) {
+		return change(player, data -> data.withSetting(key, value)) || value.equals(getConfigValue(player, key));
 	}
 
 	/**
 	 * Writes all permissions from the list into the player permission file
 	 * @param perms A list of permissions
 	 * @param name The name of the player
+	 * @return True if it worked, false if the player doesn't exist
 	 */
-	public boolean setPermissions(LinkedList<String> perms, String name) {
-		if(perms != null) {
-			File pperms = new File(playersFolder.getAbsolutePath() + "/" + name + "/permissions.yml");
-			if(playerExists(name)) {
-				FileHandler.writeLines(perms, pperms);
-				return true;
-			}
-		}
-		return false;
+	public boolean setPermissions(List<String> perms, String name) {
+		return perms != null && isKnown(name)
+				&& (change(name, data -> data.withPermissions(perms)) || getData(name).permissions().equals(perms));
 	}
 	
 	/**
 	 * Writes all permissions from the list into the player negated permission file
 	 * @param perms A list of permissions
 	 * @param name The name of the player
+	 * @return True if it worked, false if the player doesn't exist
 	 */
-	public boolean setNegatedPermissions(LinkedList<String> perms, String name) {
-		if(perms != null) {
-			File pperms = new File(playersFolder.getAbsolutePath() + "/" + name + "/negated_permissions.yml");
-			if(playerExists(name)) {
-				FileHandler.writeLines(perms, pperms);
-				return true;
-			}
-		}
-		return false;
+	public boolean setNegatedPermissions(List<String> perms, String name) {
+		return perms != null && isKnown(name) && (change(name, data -> data.withNegatedPermissions(perms))
+				|| getData(name).negatedPermissions().equals(perms));
 	}
 
+	/**
+	 * Sets the color of the name of a player
+	 * @param name The name of the player
+	 * @param color The color
+	 * @return True if it worked, false if the player doesn't exist
+	 */
     public boolean setPlayerNameColor(String name, ChatColor color) {
         return setConfigValue(name, "NameColor", color.name());
     }
 
+	/**
+	 * Gets the color of the name of a player
+	 * @param name The name of the player
+	 * @return The color, white if none is set
+	 */
     public ChatColor getPlayerNameColor(String name) {
         String color = getConfigValue(name, "NameColor");
-        return color == null ? ChatColor.WHITE : ChatColor.valueOf(color);
+        try {
+            return color == null ? ChatColor.WHITE : ChatColor.valueOf(color);
+        } catch (IllegalArgumentException e) {
+            // Somebody edited the file by hand
+            return ChatColor.WHITE;
+        }
     }
 }

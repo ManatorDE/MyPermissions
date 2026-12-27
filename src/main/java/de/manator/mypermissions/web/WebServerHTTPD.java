@@ -142,7 +142,7 @@ public class WebServerHTTPD extends NanoHTTPD {
             return null;
         }
         if (parts[1].equals("players")) {
-            return main.getPlayerHandler().getPlayers().contains(parts[2]) ? pages.player(parts[2]) : null;
+            return main.getPlayerHandler().isKnown(parts[2]) ? pages.player(parts[2]) : null;
         }
         Group g = parts[1].equals("groups") ? main.getGroupHandler().getGroup(parts[2]) : null;
         return g == null ? null : pages.group(g);

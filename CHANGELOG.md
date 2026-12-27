@@ -14,6 +14,11 @@ The section of a version is published as its changelog on CurseForge.
 - Several players can use the menu at the same time
 - The menu closes if the group gets deleted or you lose the permission for `/group`
 
+**Performance**
+
+- Groups and players are kept in memory instead of being read from the disk again for every check. Joining, commands and the menu stay fast with tens of thousands of known players.
+- If you edit files in `players` or `groups` by hand, run `/mp rl` afterwards. Until now, changes to some files worked without it.
+
 **Reliability**
 
 - A mistake in the file of a group no longer makes groups disappear or takes OP away. The groups stay as they were, and `/mp rl` and the console tell which file to fix.

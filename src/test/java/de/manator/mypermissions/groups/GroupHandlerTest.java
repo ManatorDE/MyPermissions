@@ -271,4 +271,39 @@ class GroupHandlerTest {
 
 		assertEquals(1, restart().getGroups().size());
 	}
+
+	@Test
+	void permissionsChangedByHandCountAfterAReload() throws IOException {
+		Group admin = create("Admin");
+		handler.addPermission(admin, "a.b");
+		Files.writeString(folder.resolve("groups/Admin/permissions.yml"), "c.d\n");
+		assertEquals(List.of("a.b"), handler.getPermissions(admin));
+
+		assertTrue(handler.loadGroups());
+
+		assertEquals(List.of("c.d"), handler.getPermissions(handler.getGroup("Admin")));
+	}
+
+	@Test
+	void anOldReferenceStillChangesTheGroupAfterAReload() {
+		Group old = create("Admin");
+		assertTrue(handler.loadGroups());
+
+		assertTrue(handler.addPermission(old, "a.b"));
+		assertTrue(handler.setPrefix(old, "[A]"));
+
+		assertEquals(List.of("a.b"), handler.getGroup("Admin").getPermissions());
+		assertEquals("[A]", restart().getGroup("Admin").getPrefix());
+	}
+
+	@Test
+	void theDefaultGroupIsGoneWithItsGroup() {
+		Group member = create("Member");
+		assertTrue(handler.setDefault(member));
+
+		assertTrue(handler.deleteGroup(member));
+
+		assertNull(handler.getDefault());
+		assertNull(restart().getDefault());
+	}
 }

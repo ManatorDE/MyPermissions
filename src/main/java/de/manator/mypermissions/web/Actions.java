@@ -47,6 +47,7 @@ class Actions {
                 return new Result("/manage", Notice.success("Settings saved."));
             }
             case "/settings/reload" -> {
+                main.getPlayerHandler().reload();
                 boolean loaded = main.getGroupHandler().loadGroups();
                 main.reloadPlayers();
                 return new Result("/manage", loaded ? Notice.success("Groups and players reloaded.")
@@ -66,7 +67,7 @@ class Actions {
         if (group != null) {
             return handleGroup(group, parts[3], form);
         }
-        if (parts[1].equals("players") && main.getPlayerHandler().getPlayers().contains(parts[2])) {
+        if (parts[1].equals("players") && main.getPlayerHandler().isKnown(parts[2])) {
             return handlePlayer(parts[2], parts[3], form);
         }
         return null;
@@ -104,13 +105,13 @@ class Actions {
                     && gh.setNegatedPermissions(form.lines("group-negated-permissions"), g));
             case "add-player" -> {
                 String player = form.text("player-name");
-                notice = ph.getPlayers().contains(player) && ph.addGroup(g, player)
+                notice = ph.isKnown(player) && ph.addGroup(g, player)
                         ? Notice.success(player + " is now in the group " + g.getName() + ".")
                         : Notice.error("Could not add " + player + ". The player is unknown or already in the group.");
             }
             case "remove-player" -> {
                 String player = form.text("remove-player-name");
-                notice = ph.getPlayers().contains(player) && ph.removeGroup(g, player)
+                notice = ph.isKnown(player) && ph.removeGroup(g, player)
                         ? Notice.success(player + " is no longer in the group " + g.getName() + ".")
                         : Notice.error("Could not remove " + player + ". The player is unknown or not in the group.");
             }

@@ -293,7 +293,7 @@ public class Main extends JavaPlugin {
 		}
 		PermissionAttachment attachment = p.addAttachment(this);
 		getPerms().put(p.getUniqueId(), attachment);
-		if (ph.getPlayers().contains(p.getName())) {
+		if (ph.isKnown(p.getName())) {
 			Group prefix = null;
 			for (String gr : ph.getGroups(p.getName())) {
 				Group g = gh.getGroup(gr);
@@ -387,10 +387,9 @@ public class Main extends JavaPlugin {
 	 * happen before the server stops, see {@link #markManualOps()}.
 	 */
 	public void updateOfflineOps() {
-		LinkedList<String> players = ph.getPlayers();
 		for (OfflinePlayer p : Bukkit.getOperators()) {
 			String name = p.getName();
-			if (!p.isOnline() && name != null && players.contains(name) && !isOpByGroup(name) && !ph.isManualOp(name)
+			if (!p.isOnline() && name != null && ph.isKnown(name) && !isOpByGroup(name) && !ph.isManualOp(name)
 					&& !isInBrokenGroup(name)) {
 				p.setOp(false);
 			}
@@ -402,10 +401,9 @@ public class Main extends JavaPlugin {
 	 * such players lose their OP, so they were opped while it was stopped or before version 1.3.7.
 	 */
 	private void markManualOps() {
-		LinkedList<String> players = ph.getPlayers();
 		for (OfflinePlayer p : Bukkit.getOperators()) {
 			String name = p.getName();
-			if (name != null && players.contains(name) && !isOpByGroup(name) && !ph.isManualOp(name)
+			if (name != null && ph.isKnown(name) && !isOpByGroup(name) && !ph.isManualOp(name)
 					&& !isInBrokenGroup(name)) {
 				ph.setManualOp(name, true);
 				getLogger().info(name + " is OP without an opped group and was marked as manually opped.");
