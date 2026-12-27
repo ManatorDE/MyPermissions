@@ -35,6 +35,11 @@ final class Components {
         return Template.render("components/panel", "title", title, "content", Html.join(content));
     }
 
+    static Html notice(Notice notice) {
+        return Template.render("components/notice", "kind", notice.error() ? "error" : "success",
+                "role", notice.error() ? "alert" : "status", "text", notice.text());
+    }
+
     static Html buttonLink(String label, String href) {
         return Template.render("components/button-link", "label", label, "href", href);
     }

@@ -16,6 +16,7 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.Duration;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -85,11 +86,23 @@ class WebInterfaceTest extends PluginTest {
 				.POST(BodyPublishers.ofString(body.toString())));
 	}
 
-	/** Sends a form that changes something and waits until the players are updated */
+	/** Sends a form that changes something, waits until the players are updated and opens the next page */
 	private HttpResponse<String> change(String path, String... fields) throws Exception {
 		HttpResponse<String> response = post(path, fields);
 		settle();
-		return response;
+		return follow(response);
+	}
+
+	private HttpResponse<String> follow(HttpResponse<String> response) throws Exception {
+		assertEquals(303, response.statusCode());
+		return get(response.headers().firstValue("Location").orElseThrow());
+	}
+
+	private static void assertNotice(String kind, String text, HttpResponse<String> response) {
+		Matcher notice = Pattern.compile("<p class=\"notice (\\w+)\" role=\"\\w+\">([^<]*)</p>").matcher(response.body());
+		assertTrue(notice.find(), "The page has no notice");
+		assertEquals(kind, notice.group(1));
+		assertTrue(notice.group(2).contains(text), notice.group(2));
 	}
 
 	private void login() throws Exception {
@@ -136,7 +149,37 @@ class WebInterfaceTest extends PluginTest {
 			assertEquals(200, response.statusCode());
 			assertTrue(response.headers().firstValue("Set-Cookie").isEmpty());
 			assertTrue(response.body().contains("action=\"/login\""));
+			assertNotice("error", "is wrong", response);
 		}
+	}
+
+	@Test
+	void passwordsCannotBeGuessed() throws Exception {
+		for (int i = 0; i < LoginThrottle.ATTEMPTS; i++) {
+			assertEquals(200, post("/login", "username", "marc", "password", "wrong" + i).statusCode());
+		}
+
+		HttpResponse<String> response = post("/login", "username", "marc", "password", "secret");
+
+		assertEquals(429, response.statusCode());
+		assertNotice("error", "Try again in a minute", response);
+	}
+
+	@Test
+	void loggingOutEndsTheSession() throws Exception {
+		login();
+
+		HttpResponse<String> response = post("/logout");
+
+		assertTrue(response.headers().firstValue("Set-Cookie").orElseThrow().contains("Max-Age=0"));
+		assertLoginRequired(get("/"));
+	}
+
+	@Test
+	void usingThePagesExtendsTheSession() throws Exception {
+		login();
+
+		assertTrue(get("/groups").headers().firstValue("Set-Cookie").orElseThrow().startsWith(cookie + "; Path=/; Max-Age=1800"));
 	}
 
 	@Test
@@ -240,7 +283,7 @@ class WebInterfaceTest extends PluginTest {
 		assertFalse(steve.isOp());
 		assertFalse(steve.hasPermission("a.b"));
 
-		assertEquals(303, change("/groups/Admin/delete").statusCode());
+		assertNotice("success", "Group Admin deleted", change("/groups/Admin/delete"));
 		assertNull(plugin.getGroupHandler().getGroup("Admin"));
 	}
 
@@ -266,15 +309,16 @@ class WebInterfaceTest extends PluginTest {
 
 		assertTrue(plugin.getConfigFile().isPrefixSpaceEnabled());
 		assertFalse(plugin.getConfigFile().isSuffixSpaceEnabled());
-		assertEquals(200, change("/settings/reload").statusCode());
+		assertNotice("success", "reloaded", change("/settings/reload"));
 	}
 
 	@Test
 	void unsafeGroupNamesAreRefused() throws Exception {
 		login();
 
-		post("/create-group", "new-group-name", "../evil");
-		post("/create-group", "new-group-name", "Good");
+		assertNotice("error", "can only contain", follow(post("/create-group", "new-group-name", "../evil")));
+		assertNotice("success", "Good created", follow(post("/create-group", "new-group-name", "Good")));
+		assertNotice("error", "already a group", follow(post("/create-group", "new-group-name", "good")));
 
 		assertNotNull(plugin.getGroupHandler().getGroup("Good"));
 		assertEquals(1, plugin.getGroupHandler().getGroups().size());
@@ -289,5 +333,44 @@ class WebInterfaceTest extends PluginTest {
 
 		assertFalse(response.body().contains("<script>alert(1)"));
 		assertTrue(response.body().contains("&lt;script&gt;alert(1)"));
+	}
+
+	@Test
+	void noticesAreShownOnce() throws Exception {
+		login();
+
+		assertNotice("success", "Settings saved", change("/settings"));
+		assertFalse(get("/manage").body().contains("class=\"notice"));
+	}
+
+	@Test
+	void mistakesInTheFilesAreShown() throws Exception {
+		console("group create Admin");
+		Files.writeString(plugin.getDataFolder().toPath().resolve("groups/Admin/data.yml"), "Name: Admin\nRank: high\n");
+		login();
+
+		assertNotice("error", "Admin", change("/settings/reload"));
+		assertNotNull(plugin.getGroupHandler().getGroup("Admin"));
+	}
+
+	@Test
+	void brokenFormsChangeNothing() throws Exception {
+		console("group create Admin");
+		console("group add Admin a.b");
+		login();
+
+		assertNotice("error", "not a whole number", change("/groups/Admin/settings", "group-op", "on", "group-rank", "high"));
+		assertNotice("error", "could not be saved", change("/groups/Admin/permissions"));
+		assertNotice("error", "Could not add", change("/groups/Admin/add-player", "player-name", "Nobody"));
+		assertNotice("error", "could not be saved", changePlayer("name-color", "zz"));
+
+		Group admin = plugin.getGroupHandler().getGroup("Admin");
+		assertFalse(admin.isOp());
+		assertEquals(List.of("a.b"), plugin.getGroupHandler().getPermissions(admin));
+	}
+
+	private HttpResponse<String> changePlayer(String field, String value) throws Exception {
+		server.addPlayer("Steve");
+		return change("/players/Steve/" + field, field, value);
 	}
 }
