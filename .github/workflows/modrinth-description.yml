@@ -3,7 +3,7 @@ name: Update the Modrinth description
 # Sends website/summary.txt and website/description.md to Modrinth when they change on main.
 on:
   push:
-    branches: [main, claude/project-thread-urmyqa]
+    branches: [main]
     paths: [website/summary.txt, website/description.md]
   workflow_dispatch:
 
