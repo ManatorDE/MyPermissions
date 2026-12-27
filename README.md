@@ -11,7 +11,7 @@ This README describes version 1.3.7.
 - **Negated permissions** to take single permissions away from a group or player
 - **Default group** that players join automatically
 - **Name colors** for individual players
-- **In-game menu** to edit a group without typing commands
+- **In-game menu** to edit a group without typing commands, with filters and a search for players and permissions
 - **Web interface** to manage groups and players in the browser
 
 ## Requirements
@@ -114,7 +114,7 @@ Names of new groups may only contain letters, digits, `_` and `-`.
 
 If a player is in several groups, the group with the highest rank provides the prefix and suffix. The commands and the in-game menu accept color codes with `&`, for example `&c` for red.
 
-A prefix set by command can't contain spaces. Use the in-game menu for that, or turn on `Prefix-Space` if you only need a space before the name.
+A prefix set by command can't contain spaces. Use the in-game menu for that and put the text in quotes to keep spaces at the start or end, for example `"&c[Admin] "`, or turn on `Prefix-Space` if you only need a space before the name.
 
 ### OP through groups
 

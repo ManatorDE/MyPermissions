@@ -2,6 +2,18 @@
 
 The section of a version is published as its changelog on CurseForge.
 
+## 1.3.8
+
+**In-game menu**
+
+- `/group config` has a new design. It shows the current settings of the group and a preview of the prefix and suffix.
+- Players and permissions each have one list with pages, a filter and a search. Left click grants a permission, right click negates it.
+- The list also contains the permissions of the server and those that plugins register while running
+- You type prefixes and suffixes into the chat instead of on a sign. The menu no longer replaces the block you stand in.
+- The default group can be set in the menu, the button had no function before
+- Several players can use the menu at the same time
+- The menu closes if the group gets deleted or you lose the permission for `/group`
+
 ## 1.3.7
 
 **Security**

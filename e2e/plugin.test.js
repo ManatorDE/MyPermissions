@@ -107,6 +107,31 @@ describe('player', withPlayer, () => {
     await eventually('the team with the prefix', () => steve.teamMap.Steve?.prefix?.toString() === '[Admin]')
   })
 
+  test('changes the group in the menu', async () => {
+    const data = () => server.file('plugins/MyPermissions/groups/Admin/data.yml')
+    const click = async (name, button) => {
+      const item = await eventually(`the item ${name}`, () =>
+        steve.currentWindow?.containerItems().find(item => JSON.stringify(item.customName ?? '').includes(name)))
+      await steve.clickWindow(item.slot, button, 0)
+    }
+
+    steve.chat('/group config Admin')
+    await click('Rank', 0)
+    await eventually('the higher rank', async () => /Rank: 11/.test(await data()))
+    await click('Rank', 1)
+    await eventually('the old rank', async () => /Rank: 10/.test(await data()))
+
+    await click('Prefix', 0)
+    await eventually('the menu to close', () => !steve.currentWindow)
+    steve.chat('"&c[Boss] "')
+    await eventually('the new prefix', () => steve.teamMap.Steve?.prefix?.toString() === '[Boss] ')
+    assert.ok(!server.lines.some(line => line.includes('<') && line.includes('[Boss]')), 'the text must not appear in the chat')
+    await eventually('the menu to open again', () => steve.currentWindow)
+    steve.closeWindow(steve.currentWindow)
+
+    await server.command('group setprefix Admin &c[Admin]', 'was set to [Admin]')
+  })
+
   test('gets OP through the group and loses it with the group', async () => {
     await server.command('group setop Admin true', 'was opped!')
     await eventually('Steve to be an operator', async () => (await server.operators()).includes('Steve'))
