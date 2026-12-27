@@ -2,7 +2,7 @@ name: Build and publish
 
 # Builds and tests every pull request and every push to development and main.
 # On main, a new version is also published: on CurseForge if it has no tag yet, on Modrinth if
-# Modrinth doesn't have it yet.
+# Modrinth doesn't have it yet. After that, it is announced on Discord.
 on:
   pull_request:
   push:
@@ -141,6 +141,8 @@ jobs:
     needs: [build, e2e]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.check.outputs.publish }}
     permissions:
       contents: write # for the version tag
     concurrency:
@@ -189,6 +191,8 @@ jobs:
     needs: [build, e2e]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.modrinth.outputs.published }}
     concurrency:
       group: publish-modrinth
       cancel-in-progress: false
@@ -203,9 +207,27 @@ jobs:
           path: dist
 
       - name: Publish on Modrinth
+        id: modrinth
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           MODRINTH_PROJECT: mypermissions
           LOADERS: paper spigot
           VERSION: ${{ needs.build.outputs.version }}
         run: .github/scripts/publish-modrinth.sh "$VERSION" "dist/MyPermissions-$VERSION.jar"
+
+  # Runs once both sites are done, so there is only one message for each version. If one of them
+  # fails, the message follows after its job was re-run.
+  notify-discord:
+    needs: [build, publish, publish-modrinth]
+    if: needs.publish.outputs.published == 'true' || needs.publish-modrinth.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Send a message to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: .github/scripts/notify-discord.sh "$VERSION"

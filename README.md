@@ -219,7 +219,7 @@ GitHub Actions publishes a new version on CurseForge and Modrinth when it is mer
 3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`.
 4. Merge into `main`.
 
-A version published on CurseForge gets the Git tag `v<version>`. Versions that a site already has are not published there again.
+A version published on CurseForge gets the Git tag `v<version>`. Versions that a site already has are not published there again. After publishing, the version is announced on Discord if the repository secret `DISCORD_WEBHOOK_URL` is set.
 
 ## Ideas for additions
 
