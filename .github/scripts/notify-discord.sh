@@ -12,9 +12,9 @@ if [ -z "${DISCORD_WEBHOOK_URL:-}" ]; then
   exit 0
 fi
 
-site=https://dev.manator.org/plugins/minecraft-plugins?plugin=mypermissions
-modrinth=https://modrinth.com/plugin/mypermissions/versions
-curseforge=https://www.curseforge.com/minecraft/bukkit-plugins/mypermissions/files
+site="https://dev.manator.org/plugins/minecraft-plugins?plugin=mypermissions"
+modrinth="https://modrinth.com/plugin/mypermissions/versions"
+curseforge="https://www.curseforge.com/minecraft/bukkit-plugins/mypermissions/files"
 
 # The template for all versions. Discord only pings @everyone from "content", not from an embed,
 # and allows 4096 characters in the description.
