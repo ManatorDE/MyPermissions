@@ -12,20 +12,28 @@ if [ -z "${DISCORD_WEBHOOK_URL:-}" ]; then
   exit 0
 fi
 
-# Discord allows 4096 characters in the description
-message=$(jq -nc --arg version "$version" --arg changelog "$(changelog "$version")" '
-  ($changelog | sub("^\\s+"; "") | if length > 3900 then .[:3900] + " …" else . end) as $text
+site=https://dev.manator.org/plugins/minecraft-plugins?plugin=mypermissions
+modrinth=https://modrinth.com/plugin/mypermissions/versions
+curseforge=https://www.curseforge.com/minecraft/bukkit-plugins/mypermissions/files
+
+# The template for all versions. Discord only pings @everyone from "content", not from an embed,
+# and allows 4096 characters in the description.
+message=$(jq -nc --arg version "$version" --arg changelog "$(changelog "$version")" \
+  --arg site "$site" --arg modrinth "$modrinth" --arg curseforge "$curseforge" '
+  ($changelog | sub("^\\s+"; "") | if length > 3900 then .[:3900] + " …" else . end) as $changes
   | {
-    allowed_mentions: { parse: [] },
+    content: "@everyone **MyPermissions \($version)** has been released!",
+    allowed_mentions: { parse: ["everyone"] },
     embeds: [{
-      title: "MyPermissions \($version) is available",
-      url: "https://modrinth.com/plugin/mypermissions",
-      description: $text,
+      title: "What changes in MyPermissions \($version)",
+      url: $site,
+      description: $changes,
       color: 5763719,
-      fields: [{
-        name: "Download",
-        value: "[Modrinth](https://modrinth.com/plugin/mypermissions/versions) · [CurseForge](https://www.curseforge.com/minecraft/bukkit-plugins/mypermissions/files)"
-      }]
+      fields: [
+        { name: "Modrinth", value: "[Download](\($modrinth))", inline: true },
+        { name: "CurseForge", value: "[Download](\($curseforge))", inline: true },
+        { name: "Plugin page", value: "[dev.manator.org](\($site))", inline: true }
+      ]
     }]
   }')
 
