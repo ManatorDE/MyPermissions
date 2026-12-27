@@ -124,3 +124,30 @@ test('name tags have the colors of the game', async () => {
     ['*', 'rgb(255, 170, 0)', '']
   ])
 })
+
+test('creating and deleting a group is confirmed with a notice', async () => {
+  await page.goto('/create-group')
+  await page.fill('#new-group-name', 'Temporary')
+  await page.click('main button')
+  assert.equal(await page.textContent('.notice.success'), 'Group Temporary created.')
+  await checkAccessibility('a page with a notice')
+
+  page.once('dialog', dialog => dialog.dismiss())
+  await page.click('button.danger')
+  assert.equal(new URL(page.url()).pathname, '/groups/Temporary')
+
+  page.once('dialog', dialog => dialog.accept())
+  await page.click('button.danger')
+  assert.equal(await page.textContent('.notice.success'), 'Group Temporary deleted.')
+})
+
+test('a wrong password shows why the login failed', async () => {
+  await context.clearCookies()
+  await page.goto('/login')
+  await page.fill('#username', 'admin')
+  await page.fill('#password', 'wrong')
+  await page.click('main button')
+
+  assert.match(await page.textContent('[role=alert]'), /password is wrong/)
+  await checkAccessibility('/login')
+})
