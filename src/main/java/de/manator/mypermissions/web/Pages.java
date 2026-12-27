@@ -35,10 +35,10 @@ class Pages {
         this.main = main;
     }
 
-    String overview() {
+    Page overview() {
         List<String> online = Bukkit.getOnlinePlayers().stream().map(Player::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList();
         Group defaultGroup = main.getGroupHandler().getDefault();
-        return page("Overview", "/", Template.render("pages/overview",
+        return new Page("Overview", "/", Template.render("pages/overview",
                 "heading", Components.heading("Overview"),
                 "online", online.size(),
                 "slots", Bukkit.getMaxPlayers(),
@@ -49,25 +49,25 @@ class Pages {
                         : "New players join the group " + defaultGroup.getName() + "."));
     }
 
-    String groupList() {
-        return page("Groups", "/groups", Template.render("pages/list",
+    Page groupList() {
+        return new Page("Groups", "/groups", Template.render("pages/list",
                 "heading", Components.heading("Groups", Components.buttonLink("Create group", "/create-group")),
                 "lead", "Highest rank first. Players in several groups show the prefix and suffix of the highest one.",
                 "filter", Components.filter("Search groups"),
                 "rows", Components.rows(groups(), this::groupRow, "There are no groups yet. Create the first one.")));
     }
 
-    String playerList() {
+    Page playerList() {
         List<String> players = new ArrayList<>(main.getPlayerHandler().getPlayers());
         players.sort(String.CASE_INSENSITIVE_ORDER);
-        return page("Players", "/players", Template.render("pages/list",
+        return new Page("Players", "/players", Template.render("pages/list",
                 "heading", Components.heading("Players"),
                 "lead", "Everyone who has joined the server.",
                 "filter", Components.filter("Search players"),
                 "rows", Components.rows(players, this::playerRow, "Nobody has joined the server yet.")));
     }
 
-    String group(Group g) {
+    Page group(Group g) {
         GroupHandler gh = main.getGroupHandler();
         PlayerHandler ph = main.getPlayerHandler();
         String name = g.getName();
@@ -97,13 +97,13 @@ class Pages {
         Html delete = Components.panel("Delete group", Components.dangerForm(path("groups", name, "delete"), "Delete group",
                 "Delete the group " + name + "? This can't be undone."));
 
-        return page(name, "/groups", Template.render("pages/manage",
+        return new Page(name, "/groups", Template.render("pages/manage",
                 "heading", Components.heading(name, groupTag(g)),
                 "first", permissions,
                 "second", Html.join(settings, players, delete)));
     }
 
-    String player(String player) {
+    Page player(String player) {
         PlayerHandler ph = main.getPlayerHandler();
         List<ChatColor> colors = Arrays.stream(ChatColor.values()).filter(color -> color.isColor() || color == ChatColor.RESET).toList();
 
@@ -118,26 +118,27 @@ class Pages {
                 Components.select("name-color", "Name color", "", colors, c -> String.valueOf(c.getChar()), Pages::label,
                         String.valueOf(ph.getPlayerNameColor(player).getChar()))));
 
-        return page(player, "/players", Template.render("pages/manage",
+        return new Page(player, "/players", Template.render("pages/manage",
                 "heading", Components.heading(player, Components.avatar(player)),
                 "first", permissions,
                 "second", color));
     }
 
-    String createGroup() {
+    Page createGroup() {
         List<String> templates = new ArrayList<>(List.of(""));
         groups().forEach(g -> templates.add(g.getName()));
-        return page("Create group", "/groups", Template.render("pages/single",
+        return new Page("Create group", "/groups", Template.render("pages/single",
                 "heading", Components.heading("Create group"),
                 "content", Components.form("/create-group", "Create group",
                         Components.input("new-group-name", "text", "Name", "Letters, digits, _ and -", "",
-                                Map.of("required", "", "autofocus", "", "autocomplete", "off")),
+                                Map.of("required", "", "autofocus", "", "autocomplete", "off", "pattern", "[\\p{L}\\p{N}_\\-]+",
+                                        "title", "Only letters, digits, _ and -")),
                         Components.select("new-group-super", "Copy from", "Takes over the allowed permissions and the rank once", templates,
                                 name -> name, name -> name.isEmpty() ? "No group" : name, ""))));
     }
 
-    String settings() {
-        return page("Settings", "/manage", Template.render("pages/manage",
+    Page settings() {
+        return new Page("Settings", "/manage", Template.render("pages/manage",
                 "heading", Components.heading("Settings"),
                 "first", Components.panel("Names", Components.form("/settings", "Save settings",
                         Components.check("prefix-space", "Space after the prefix", "", main.getConfigFile().isPrefixSpaceEnabled()),
@@ -146,8 +147,8 @@ class Pages {
                         new Html("<p>Needed after editing the files of the plugin by hand.</p>")))));
     }
 
-    String login() {
-        return layout("Log in", Html.EMPTY, Template.render("pages/single",
+    Page login() {
+        return new Page("Log in", null, Template.render("pages/single",
                 "heading", Components.heading("Log in"),
                 "content", Components.form("/login", "Log in",
                         Components.input("username", "text", "User name", "", "", Map.of("required", "", "autofocus", "", "autocomplete", "username")),
@@ -155,8 +156,8 @@ class Pages {
                                 Map.of("required", "", "autocomplete", "current-password")))));
     }
 
-    String notFound() {
-        return page("Page not found", "", Template.render("pages/single",
+    Page notFound() {
+        return new Page("Page not found", "", Template.render("pages/single",
                 "heading", Components.heading("Page not found"),
                 "content", new Html("<p>The page, group or player doesn't exist. It may have been deleted.</p>")));
     }
@@ -210,13 +211,21 @@ class Pages {
 
     // Layout
 
-    private static String page(String title, String current, Html content) {
-        Html links = Html.each(MENU, item -> Template.render("components/nav-link", "href", item.getKey(), "label", item.getValue(),
-                "current", item.getKey().equals(current) ? Html.attributes(Map.of("aria-current", "page")) : Html.EMPTY));
-        return layout(title, Template.render("components/nav", "links", links), content);
-    }
-
-    private static String layout(String title, Html nav, Html content) {
-        return Template.render("layout", "title", title, "nav", nav, "main", content).markup();
+    /**
+     * Puts a page into its frame
+     *
+     * @param notice Is shown above the page, can be null
+     */
+    static String render(Page page, Notice notice) {
+        Html menu = Html.EMPTY;
+        Html logOut = Html.EMPTY;
+        if (page.current() != null) {
+            Html links = Html.each(MENU, item -> Template.render("components/nav-link", "href", item.getKey(), "label", item.getValue(),
+                    "current", item.getKey().equals(page.current()) ? Html.attributes(Map.of("aria-current", "page")) : Html.EMPTY));
+            menu = Template.render("components/nav", "links", links);
+            logOut = Template.render("components/log-out");
+        }
+        return Template.render("layout", "title", page.title(), "nav", menu, "log-out", logOut,
+                "notice", notice == null ? Html.EMPTY : Components.notice(notice), "main", page.content()).markup();
     }
 }

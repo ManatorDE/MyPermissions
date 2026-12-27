@@ -139,6 +139,8 @@ The web interface is turned off by default. To use it:
 
 MyPermissions generates a random password on the first start. It also replaces the password if it is empty or still `admin`. You can set your own in the `config.yml`.
 
+You are logged out after 30 minutes without a click. After 5 wrong passwords, your address has to wait a minute. Behind a reverse proxy, all users share this limit.
+
 > [!WARNING]
 > The web interface uses HTTP without encryption, and anyone who logs in can give OP to groups. Don't open the port to the internet. If you need access from outside, use a VPN or a reverse proxy with HTTPS.
 
