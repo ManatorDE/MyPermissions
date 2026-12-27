@@ -1,0 +1,229 @@
+{
+  "slug": "mypermissions",
+  "features": [
+    {
+      "name": "Groups",
+      "features": [
+        "Prefixes and Suffixes",
+        "Permissions and Negations",
+        "Group ranks",
+        "Default group - everyone that joins is added",
+        "Ingame-GUI to configure groups"
+      ]
+    },
+    {
+      "name": "Players",
+      "features": [
+        "Permissions and Negations",
+        "Excluding from default group",
+        "Name colors"
+      ]
+    },
+    {
+      "name": "Web-Interface",
+      "features": [
+        "Manage players",
+        "Manage groups",
+        "Reload the plugin"
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "base": "mp",
+      "permission": "mypermissions.admin",
+      "args": [
+        {
+          "command": "reload",
+          "description": "Reloads the plugin!",
+          "aliases": [
+            "rl"
+          ]
+        },
+        {
+          "command": "help <pages>",
+          "description": "Shows the help!",
+          "aliases": []
+        },
+        {
+          "command": "enableEssentialsFix",
+          "description": "Enables the plugin to fix the essentials displayname issues!",
+          "aliases": []
+        },
+        {
+          "command": "disableEssentialsFix",
+          "description": "Disables the plugin to fix the essentials displayname issues!",
+          "aliases": []
+        },
+        {
+          "command": "setprefixspace <true|false>",
+          "description": "Toggles a space between the prefix and the playername!",
+          "aliases": []
+        },
+        {
+          "command": "setsuffixspace <true|false>",
+          "description": "Toggles a space between the suffix and the playername!",
+          "aliases": []
+        },
+        {
+          "command": "setnamecolor <player> <color>",
+          "description": "Sets the name color of a player, for example &b!",
+          "aliases": []
+        }
+      ]
+    },
+    {
+      "base": "group",
+      "permission": "mypermissions.admin",
+      "args": [
+        {
+          "command": "create <name>",
+          "description": "Creates a new group!",
+          "aliases": []
+        },
+        {
+          "command": "create <name> <supergroup>",
+          "description": "Creates a new group using the supergroup as template!",
+          "aliases": []
+        },
+        {
+          "command": "delete <name>",
+          "description": "Deletes a group!",
+          "aliases": []
+        },
+        {
+          "command": "add <group> <permission>",
+          "description": "Adds a permission to a group!",
+          "aliases": []
+        },
+        {
+          "command": "remove <group> <permission>",
+          "description": "Removes a permission from a group!",
+          "aliases": []
+        },
+        {
+          "command": "addplayer <player> <group>",
+          "description": "Adds a player to a group!",
+          "aliases": []
+        },
+        {
+          "command": "removeplayer <player> <group>",
+          "description": "Removes a player from a group!",
+          "aliases": []
+        },
+        {
+          "command": "setdefault <group>",
+          "description": "Sets a group as default group!",
+          "aliases": []
+        },
+        {
+          "command": "getdefault",
+          "description": "Shows you the default group!",
+          "aliases": []
+        },
+        {
+          "command": "setop <group> <true|false>",
+          "description": "Sets a group to op = true or op = false!",
+          "aliases": []
+        },
+        {
+          "command": "setprefix <group> <prefix>",
+          "description": "Sets the prefix of a group!",
+          "aliases": []
+        },
+        {
+          "command": "deleteprefix <group>",
+          "description": "Deletes the prefix of a group!",
+          "aliases": []
+        },
+        {
+          "command": "getprefix <group>",
+          "description": "Shows you the prefix of a group!",
+          "aliases": []
+        },
+        {
+          "command": "setsuffix <group> <suffix>",
+          "description": "Sets the suffix of a group!",
+          "aliases": []
+        },
+        {
+          "command": "deletesuffix <group>",
+          "description": "Deletes the suffix of a group!",
+          "aliases": []
+        },
+        {
+          "command": "getsuffix <group>",
+          "description": "Shows you the suffix of a group!",
+          "aliases": []
+        },
+        {
+          "command": "getplayers <group>",
+          "description": "Shows you a list of the groups players!",
+          "aliases": []
+        },
+        {
+          "command": "getgroups <player>",
+          "description": "Shows you a list of the players groups!",
+          "aliases": []
+        },
+        {
+          "command": "negate <group> <permission>",
+          "description": "Negates a permission to a group!",
+          "aliases": []
+        },
+        {
+          "command": "removenegation <group> <permission>",
+          "description": "Removes the negation for the permission from the group!",
+          "aliases": []
+        },
+        {
+          "command": "setrank <group> <rank>",
+          "description": "Sets the rank of the group! (The higher the number the higher the rank)",
+          "aliases": []
+        },
+        {
+          "command": "config <group>",
+          "description": "Opens a GUI that enables you to configure the group mostly without commands!",
+          "aliases": []
+        }
+      ]
+    },
+    {
+      "base": "permissions",
+      "permission": "mypermissions.admin",
+      "args": [
+        {
+          "command": "add <player> <permission>",
+          "description": "Adds a permission to a player!",
+          "aliases": []
+        },
+        {
+          "command": "remove <player> <permission>",
+          "description": "Removes a permission from a player!",
+          "aliases": []
+        },
+        {
+          "command": "negate <player> <permission>",
+          "description": "Negates a permission to a player!",
+          "aliases": []
+        },
+        {
+          "command": "removenegation <player> <permission>",
+          "description": "Removes the negation for the permission from the player!",
+          "aliases": []
+        }
+      ]
+    },
+    {
+      "base": "excludefromdefault",
+      "permission": "mypermissions.admin",
+      "args": [
+        {
+          "command": "<player> <true|false>",
+          "description": "With true, the player is no longer added to the default group!",
+          "aliases": []
+        }
+      ]
+    }
+  ]
+}

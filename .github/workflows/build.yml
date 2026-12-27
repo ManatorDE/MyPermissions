@@ -2,7 +2,8 @@ name: Build and publish
 
 # Builds and tests every pull request and every push to development and main.
 # On main, a new version is also published: on CurseForge if it has no tag yet, on Modrinth if
-# Modrinth doesn't have it yet. After that, it is announced on Discord.
+# Modrinth doesn't have it yet. After that, it is announced on Discord
+# and entered on dev.manator.org.
 on:
   pull_request:
   push:
@@ -51,6 +52,16 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the website entry has all commands
+        run: |
+          expected=$(yq '.commands | keys | .[]' src/main/resources/plugin.yml | sort)
+          actual=$(jq -r '.commands[].base' website/mypermissions.json | sort)
+          if [ "$expected" != "$actual" ]; then
+            echo "::error::The commands in website/mypermissions.json and plugin.yml differ"
+            diff <(echo "$expected") <(echo "$actual") || true
+            exit 1
+          fi
 
       - name: Show the test coverage
         run: |
@@ -231,3 +242,19 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           VERSION: ${{ needs.build.outputs.version }}
         run: .github/scripts/notify-discord.sh "$VERSION"
+
+  update-website:
+    needs: [build, publish, publish-modrinth]
+    if: needs.publish.outputs.published == 'true' || needs.publish-modrinth.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Update dev.manator.org
+        env:
+          WEBSITE_API_TOKEN: ${{ secrets.WEBSITE_API_TOKEN }}
+          WEBSITE_API_URL: https://dev.manator.org/api/public/minecraft-plugins/mypermissions
+          VERSION: ${{ needs.build.outputs.version }}
+        run: .github/scripts/update-website.sh "$VERSION"
