@@ -110,6 +110,17 @@ Names of new groups may only contain letters, digits, `_` and `-`.
 - If two groups disagree about a permission, the group listed last in the player's `groups.yml` wins.
 - Wildcards such as `essentials.*` only work if the other plugin supports them. MyPermissions does not expand them.
 
+### Players and names
+
+Groups and permissions belong to the UUID of a player. The folders in `players` are still named after the players, so they are easy to find.
+
+- **A player has a new name:** The folder is renamed at the next join, and the player keeps everything.
+- **Somebody else has the name now:** The new player starts without the old groups and permissions. The old folder gets the UUID as its name until its owner joins again.
+- **Updating from a version before 1.4.0:** Every player is bound at the next join. The console warns if a player who has never been on the server gets rights that way.
+- **Switching to online mode:** Players keep everything if they join with the same name. After switching to offline mode, everyone starts without rights, because anybody could join with the name of an admin. They come back when the server is in online mode again.
+
+Behind a proxy, set up IP forwarding, so that the server gets the real UUIDs. If your players have changing UUIDs for another reason, set `UUID-Check: false`.
+
 ### Prefix, suffix and rank
 
 If a player is in several groups, the group with the highest rank provides the prefix and suffix. The commands and the in-game menu accept color codes with `&`, for example `&c` for red.
@@ -154,6 +165,7 @@ MyPermissions generates a random password on the first start. It also replaces t
 | `Web-Password` | random | Password for the web interface |
 | `Prefix-Space` | `false` | Space between prefix and name |
 | `Suffix-Space` | `false` | Space between name and suffix |
+| `UUID-Check` | `true` | Binds groups and permissions to the UUID of a player instead of the name, see [Players and names](#players-and-names) |
 | `essentials-displayname-disabled` | `true` | Turns the display name of EssentialsX off |
 
 Groups and players are stored as text files:
@@ -169,7 +181,7 @@ plugins/MyPermissions/
 │       └── negated_permissions.yml
 └── players/
     └── <player>/
-        ├── config.yml               name color, default group exclusion, manual OP
+        ├── config.yml               UUID, name color, default group exclusion, manual OP
         ├── groups.yml               one group per line
         ├── permissions.yml
         └── negated_permissions.yml
