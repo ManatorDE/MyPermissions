@@ -212,14 +212,14 @@ GitHub Actions runs all of this for every pull request, the end-to-end tests on 
 
 ### Publishing a version
 
-GitHub Actions publishes a new version on CurseForge when it is merged into `main` and all tests succeed:
+GitHub Actions publishes a new version on CurseForge and Modrinth when it is merged into `main` and all tests succeed:
 
 1. Raise the version in `pom.xml` and `src/main/resources/plugin.yml`.
 2. Add a section `## <version>` to `CHANGELOG.md`.
 3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`.
 4. Merge into `main`.
 
-A published version gets the Git tag `v<version>`. Merges without a new version publish nothing.
+A version published on CurseForge gets the Git tag `v<version>`. Versions that a site already has are not published there again.
 
 ## Ideas for additions
 
