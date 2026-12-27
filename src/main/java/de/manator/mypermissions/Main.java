@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 import de.manator.mypermissions.web.WebServerHTTPD;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.Scoreboard;
@@ -17,13 +18,9 @@ import org.bukkit.scoreboard.Team;
 import com.earth2me.essentials.Essentials;
 
 import de.manator.mypermissions.commands.ExcludeFromDefaultCMD;
-import de.manator.mypermissions.commands.ExcludeTab;
 import de.manator.mypermissions.commands.GroupCMD;
-import de.manator.mypermissions.commands.GroupTab;
 import de.manator.mypermissions.commands.MP;
-import de.manator.mypermissions.commands.MPTab;
 import de.manator.mypermissions.commands.Permissions;
-import de.manator.mypermissions.commands.PermissionsTab;
 import de.manator.mypermissions.config.ConfigFile;
 import de.manator.mypermissions.events.ConfigEvents;
 import de.manator.mypermissions.events.OpCommands;
@@ -193,21 +190,16 @@ public class Main extends JavaPlugin {
 	private void registerCommands() {
 		commands = new LinkedList<>();
 
-		commands.add("mp");
-		getCommand("mp").setExecutor(new MP(this));
-		getCommand("mp").setTabCompleter(new MPTab(this));
+		registerCommand("mp", new MP(this));
+		registerCommand("group", new GroupCMD(this));
+		registerCommand("permissions", new Permissions(this));
+		registerCommand("excludefromdefault", new ExcludeFromDefaultCMD(this));
+	}
 
-		commands.add("group");
-		getCommand("group").setExecutor(new GroupCMD(this));
-		getCommand("group").setTabCompleter(new GroupTab(this));
-
-		commands.add("permissions");
-		getCommand("permissions").setExecutor(new Permissions(this));
-		getCommand("permissions").setTabCompleter(new PermissionsTab(this));
-
-		commands.add("excludefromdefault");
-		getCommand("excludefromdefault").setExecutor(new ExcludeFromDefaultCMD(this));
-		getCommand("excludefromdefault").setTabCompleter(new ExcludeTab(this));
+	private void registerCommand(String name, TabExecutor executor) {
+		commands.add(name);
+		getCommand(name).setExecutor(executor);
+		getCommand(name).setTabCompleter(executor);
 	}
 
 	/**
@@ -335,6 +327,25 @@ public class Main extends JavaPlugin {
 	 */
 	public void reloadPlayers() {
 		updater.updateAll();
+	}
+
+	/**
+	 * Sets the default group and adds the players that are online. Everybody else gets it at the next join.
+	 * 
+	 * @param g The group
+	 * @return True if it worked, false if the group doesn't exist or couldn't be saved
+	 */
+	public boolean setDefaultGroup(Group g) {
+		if (!gh.setDefault(g)) {
+			return false;
+		}
+		for (Player p : Bukkit.getOnlinePlayers()) {
+			if (!ph.isExcluded(p.getName())) {
+				ph.addGroup(g, p.getName());
+			}
+		}
+		reloadPlayers();
+		return true;
 	}
 
 	private Connection connect(Player p) {

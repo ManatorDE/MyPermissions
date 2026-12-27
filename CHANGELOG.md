@@ -19,6 +19,16 @@ The section of a version is published as its changelog on CurseForge.
 - Groups and permissions now belong to the UUID of a player. Players keep them after changing their name, and nobody gets the rights of an admin by taking over an old name.
 - Existing players are bound at their next join. You can turn this off with `UUID-Check: false` in the `config.yml`.
 
+**Commands**
+
+- Every command answers now. Mistakes are explained, with the right usage or a suggestion if you mistyped a command or group.
+- `/group help`, `/permissions help` and `/mp help` list all commands with their arguments
+- Upper and lower case no longer matter for the names of players
+- `/group setprefix` and `/group setsuffix` accept spaces. Quotes keep spaces at the start and end.
+- `/group setdefault` immediately adds all players that are online
+- `/group setop` and `/excludefromdefault` only accept `true` or `false`. Until now, a typo took OP away.
+- Commands tell you if a permission has no effect, because it is also negated
+
 **Performance**
 
 - Groups and players are kept in memory instead of being read from the disk again for every check. Joining, commands and the menu stay fast with tens of thousands of known players.

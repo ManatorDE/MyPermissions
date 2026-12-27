@@ -19,8 +19,9 @@ commands:
     description: The Base-Command for managing player-permissions
     permission: mypermissions.admin
   excludefromdefault:
-    description: Exludes one or more players from being added to the default group
+    description: Excludes a player from being added to the default group
     permission: mypermissions.admin
 permissions:
-  mypermission.admin:
+  mypermissions.admin:
     description: Gives access to all the MyPermissions Commands
+    default: op

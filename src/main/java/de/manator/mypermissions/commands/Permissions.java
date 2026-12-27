@@ -1,77 +1,94 @@
 package de.manator.mypermissions.commands;
 
-import org.bukkit.ChatColor;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
+import java.util.Collection;
+import java.util.List;
+import java.util.function.Function;
 
 import de.manator.mypermissions.Main;
+import de.manator.mypermissions.players.PlayerData;
 import de.manator.mypermissions.players.PlayerHandler;
-import org.jetbrains.annotations.NotNull;
 
 /**
- * The CommandExecutor of the permissions command
+ * The permissions command
  * @author ManatorDE
  */
-public class Permissions implements CommandExecutor {
-	
+public class Permissions extends SubCommands {
+
 	/**
 	 * A reference to the PlayerHandler object of MyPermissions
 	 */
 	private final PlayerHandler ph;
-	
-	/**
-	 * A reference to the Main object of MyPermissions
-	 */
-	private final Main main;
-	
+
+	private final Argument<String> player;
+	private final Argument<String> granted;
+	private final Argument<String> negated;
+
 	/**
 	 * The constructor of Permissions
 	 * @param main A reference to the Main object of MyPermissions
 	 */
 	public Permissions(Main main) {
-		this.main = main;
-		this.ph = main.getPlayerHandler();
-	}
-	
-	/**
-	 * A method that gets called when a command was send
-	 */
-	@Override
-	public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, String[] args) {
+		super(main, "permissions");
+		ph = main.getPlayerHandler();
+		player = arguments.player;
+		granted = Arguments.permissionOf(ofPlayer(PlayerData::permissions));
+		negated = Arguments.permissionOf(ofPlayer(PlayerData::negatedPermissions));
 
-        if (command.getName().equalsIgnoreCase("permissions")) {
-            if (args.length == 3) {
-                if (args[0].equalsIgnoreCase("add")) {
-                    if (ph.addPermission(args[1], args[2])) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The permission " + ChatColor.GOLD + args[2] + ChatColor.GREEN + " was given to the player " + ChatColor.GOLD + args[1] + ChatColor.GREEN + "!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "The permission " + ChatColor.GOLD + args[2] + ChatColor.RED + " couldn't be given to the player " + ChatColor.GOLD + args[1] + ChatColor.RED + "!");
-                    }
-                } else if (args[0].equalsIgnoreCase("remove")) {
-                    if (ph.removePermission(args[1], args[2])) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The permission " + ChatColor.GOLD + args[2] + ChatColor.GREEN + " was removed from the player " + ChatColor.GOLD + args[1] + ChatColor.GREEN + "!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "The permission " + ChatColor.GOLD + args[2] + ChatColor.RED + " couldn't be removed to the player " + ChatColor.GOLD + args[1] + ChatColor.RED + "!");
-                    }
-                } else if (args[0].equalsIgnoreCase("negate")) {
-                    if (ph.negatePermission(args[1], args[2])) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The permission " + ChatColor.GOLD + args[2] + ChatColor.GREEN + " was negated for the player " + ChatColor.GOLD + args[1] + ChatColor.GREEN + "!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "The permission " + ChatColor.GOLD + args[2] + ChatColor.RED + " couldn't be negated for the player " + ChatColor.GOLD + args[1] + ChatColor.RED + "!");
-                    }
-                } else if (args[0].equalsIgnoreCase("removenegation")) {
-                    if (ph.removeNegatedPermission(args[1], args[2])) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The permission " + ChatColor.GOLD + args[2] + ChatColor.RED + " is no longer negated for the player " + ChatColor.GOLD + args[1] + ChatColor.GREEN + "!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "The negation for permission " + ChatColor.GOLD + args[2] + ChatColor.RED + " couldn't be removed for the player " + ChatColor.GOLD + args[1] + ChatColor.RED + "!");
-                    }
-                }
-            }
-        }
-		
-		main.reloadPlayers();
-		return false;
+		add("add", "Gives a permission to a player", this::addPermission, player, Arguments.PERMISSION);
+		add("remove", "Removes a permission from a player", this::removePermission, player, granted);
+		add("negate", "Forbids a permission for a player", this::negate, player, Arguments.PERMISSION);
+		add("removenegation", "Removes a negated permission from a player", this::removeNegation, player, negated);
 	}
 
+	private Function<List<String>, Collection<String>> ofPlayer(Function<PlayerData, List<String>> permissions) {
+		return before -> {
+			String name = ph.findPlayer(before.getFirst());
+			return name == null ? List.of() : permissions.apply(ph.getData(name));
+		};
+	}
+
+	private void addPermission(Input in) throws CommandFailedException {
+		String name = in.get(player);
+		String permission = in.get(Arguments.PERMISSION);
+		if (ph.getData(name).permissions().contains(permission)) {
+			throw new CommandFailedException("The player %s already has the permission %s!", name, permission);
+		}
+		check(ph.addPermission(name, permission));
+		CMD.success(in.sender(), "The permission %s was given to the player %s!", permission, name);
+		if (ph.getData(name).negatedPermissions().contains(permission)) {
+			CMD.error(in.sender(), "It has no effect yet, because it is also negated. Use %s to change that.",
+					"/permissions removenegation " + name + " " + permission);
+		}
+	}
+
+	private void removePermission(Input in) throws CommandFailedException {
+		String name = in.get(player);
+		String permission = in.get(granted);
+		if (!ph.getData(name).permissions().contains(permission)) {
+			throw new CommandFailedException("The player %s doesn't have the permission %s directly, it can still come from a group!",
+					name, permission);
+		}
+		check(ph.removePermission(name, permission));
+		CMD.success(in.sender(), "The permission %s was removed from the player %s!", permission, name);
+	}
+
+	private void negate(Input in) throws CommandFailedException {
+		String name = in.get(player);
+		String permission = in.get(Arguments.PERMISSION);
+		if (ph.getData(name).negatedPermissions().contains(permission)) {
+			throw new CommandFailedException("The permission %s is already negated for the player %s!", permission, name);
+		}
+		check(ph.negatePermission(name, permission));
+		CMD.success(in.sender(), "The permission %s was negated for the player %s!", permission, name);
+	}
+
+	private void removeNegation(Input in) throws CommandFailedException {
+		String name = in.get(player);
+		String permission = in.get(negated);
+		if (!ph.getData(name).negatedPermissions().contains(permission)) {
+			throw new CommandFailedException("The permission %s isn't negated for the player %s!", permission, name);
+		}
+		check(ph.removeNegatedPermission(name, permission));
+		CMD.success(in.sender(), "The permission %s is no longer negated for the player %s!", permission, name);
+	}
 }

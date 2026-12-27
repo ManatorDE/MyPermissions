@@ -44,7 +44,7 @@ Run these commands in game as an operator, or in the console without the `/`. Th
 /group addplayer Steve Admin
 ```
 
-Players join the default group the next time they join the server. A player has to have been on the server once before you can add them to a group or give them permissions.
+Players who are online join the default group immediately, everyone else the next time they join the server. A player has to have been on the server once before you can add them to a group or give them permissions.
 
 ## Commands
 
@@ -76,6 +76,8 @@ All commands need the permission `mypermissions.admin`. Operators have it automa
 | `/group setrank <group> <number>` | Sets the rank |
 | `/group setop <group> <true\|false>` | Gives OP to all players of the group or takes it away |
 
+Names of players and groups can be typed in upper or lower case. `/group help`, `/permissions help` and `/mp help` list all commands in the game.
+
 Names of new groups may only contain letters, digits, `_` and `-`.
 
 ### Players
@@ -93,7 +95,7 @@ Names of new groups may only contain letters, digits, `_` and `-`.
 | Command | Description |
 | --- | --- |
 | `/mp help` | Lists the commands |
-| `/mp rl` | Reloads groups and players |
+| `/mp reload` | Reads the config, groups and players again. `/mp rl` does the same. |
 | `/mp setnamecolor <player> <color>` | Sets the name color of a player, for example `&b` |
 | `/mp setprefixspace <true\|false>` | Adds a space between prefix and name |
 | `/mp setsuffixspace <true\|false>` | Adds a space between name and suffix |
@@ -125,7 +127,7 @@ Behind a proxy, set up IP forwarding, so that the server gets the real UUIDs. If
 
 If a player is in several groups, the group with the highest rank provides the prefix and suffix. The commands and the in-game menu accept color codes with `&`, for example `&c` for red.
 
-A prefix set by command can't contain spaces. Use the in-game menu for that and put the text in quotes to keep spaces at the start or end, for example `"&c[Admin] "`, or turn on `Prefix-Space` if you only need a space before the name.
+Put a prefix in quotes to keep spaces at the start or end, for example `"&c[Admin] "`, or turn on `Prefix-Space` if you only need a space before the name.
 
 ### OP through groups
 

@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,6 +18,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.RemoteConsoleCommandSender;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
@@ -61,13 +65,119 @@ class CommandsTest extends PluginTest {
 		assertTrue(answer("group create Admin").contains("The group already exists!"));
 		assertTrue(answer("group create ../evil").contains("may only contain letters"));
 		assertTrue(answer("group add Admin a.b").contains("The permission a.b was added to the group Admin!"));
-		assertTrue(answer("group add Unknown a.b").contains("Adding the permission failed!"));
+		assertTrue(answer("group add Unknown a.b").contains("There is no group Unknown!"));
 		assertTrue(answer("group setsuffix Admin x").contains("was set to x"));
 		assertTrue(answer("group getsuffix Admin").contains("is: x"));
 		assertTrue(answer("group deletesuffix Admin").contains("was deleted!"));
-		assertTrue(answer("group addplayer Nobody Admin").contains("Adding the player failed!"));
+		assertTrue(answer("group addplayer Nobody Admin").contains("The player Nobody doesn't exist"));
 		assertTrue(answer("group delete Admin").contains("The group Admin was deleted!"));
-		assertTrue(answer("group delete Admin").contains("The group doesn't exists!"));
+		assertTrue(answer("group delete Admin").contains("There is no group Admin!"));
+	}
+
+	/** Every wrong input needs an answer that tells what is wrong */
+	@ParameterizedTest
+	@CsvSource(delimiterString = "=>", textBlock = """
+			group creat X                    => /group creat doesn't exist! Did you mean /group create <group> [group to copy]?
+			group nonsense                   => /group nonsense doesn't exist! Use /group help for a list of all commands.
+			group addplayer Steve            => Usage: /group addplayer <player> <group>
+			group create A B C               => Usage: /group create <group> [group to copy]
+			group add Admn a.b               => There is no group Admn! Did you mean Admin?
+			group create New Nothing         => There is no group Nothing!
+			group add Admin a.b              => The group Admin already has the permission a.b!
+			group remove Admin x             => The group Admin doesn't have the permission x!
+			group negate Admin c.d           => The permission c.d is already negated for the group Admin!
+			group removenegation Admin x     => The permission x isn't negated for the group Admin!
+			group addplayer Steve Admin      => Steve is already in the group Admin!
+			group removeplayer Steve Empty   => Steve isn't in the group Empty!
+			group setrank Admin high         => high is not a whole number!
+			group setrank Admin 99999999999  => 99999999999 is not a whole number!
+			group setop Admin ture           => ture is not possible here, use true or false!
+			group setprefix Admin " "        => The prefix can't be empty!
+			group getprefix Admin            => The group Admin has no prefix!
+			group getplayers Empty           => The group Empty has no players.
+			group getgroups Alex             => The player Alex is in no group.
+			permissions add Nobody a.b       => The player Nobody doesn't exist or was never on this server!
+			permissions add Steve p.q        => The player Steve already has the permission p.q!
+			permissions remove Steve x       => The player Steve doesn't have the permission x directly, it can still come from a group!
+			permissions negate Steve n.m     => The permission n.m is already negated for the player Steve!
+			permissions removenegation Steve x => The permission x isn't negated for the player Steve!
+			permissions add Steve            => Usage: /permissions add <player> <permission>
+			excludefromdefault Steve         => Usage: /excludefromdefault <player> <true|false>
+			excludefromdefault Steve maybe   => maybe is not possible here, use true or false!
+			mp setprefixspace                => Usage: /mp setprefixspace <true|false>
+			mp setnamecolor Steve &l         => The color code must be a valid minecraft color code, for example &b!
+			""", quoteCharacter = '\'')
+	void explainsMistakes(String command, String expected) {
+		server.addPlayer("Steve");
+		server.addPlayer("Alex");
+		for (String setup : List.of("group create Admin", "group create Empty", "group add Admin a.b", "group negate Admin c.d",
+				"group addplayer Steve Admin", "permissions add Steve p.q", "permissions negate Steve n.m")) {
+			console(setup);
+		}
+
+		assertEquals(expected, answer(command).trim());
+	}
+
+	@Test
+	void playersAndGroupsAreFoundInUpperAndLowerCase() {
+		server.addPlayer("Steve");
+		console("group create Admin");
+
+		assertTrue(answer("GROUP ADDPLAYER steve ADMIN").contains("Added Steve to the group Admin!"));
+		assertTrue(answer("permissions add STEVE a.b").contains("to the player Steve!"));
+
+		assertEquals(List.of("Admin"), plugin.getPlayerHandler().getGroups("Steve"));
+		assertEquals(List.of("Steve"), complete("group addplayer st"));
+	}
+
+	@Test
+	void prefixesCanContainSpaces() {
+		console("group create Admin");
+
+		console("group setprefix Admin &c[The Admin]");
+		assertEquals(ChatColor.RED + "[The Admin]", plugin.getGroupHandler().getGroup("Admin").getPrefix());
+
+		console("group setprefix Admin \"&c[Admin] \"");
+		assertEquals(ChatColor.RED + "[Admin] ", plugin.getGroupHandler().getGroup("Admin").getPrefix());
+	}
+
+	@Test
+	void warnsIfAChangeHasNoEffect() {
+		server.addPlayer("Steve");
+		console("group create Admin");
+		console("group negate Admin a.b");
+		console("permissions negate Steve a.b");
+
+		assertTrue(answer("group add Admin a.b").contains("Use /group removenegation Admin a.b"));
+		assertTrue(answer("permissions add Steve a.b").contains("Use /permissions removenegation Steve a.b"));
+
+		console("group setdefault Admin");
+		assertTrue(answer("group removeplayer Steve Admin").contains("Use /excludefromdefault Steve true"));
+	}
+
+	@Test
+	void commandsWithoutArgumentsShowTheHelp() {
+		assertTrue(answer("group").contains("/group addplayer <player> <group> - "));
+		assertEquals(answer("group"), answer("group help"));
+		assertTrue(answer("mp").contains("/mp reload - "));
+		assertTrue(answer("permissions help").contains("/permissions add <player> <permission> - "));
+		assertTrue(answer("excludefromdefault").contains("/excludefromdefault <player> <true|false> - "));
+	}
+
+	/** The website and the README have to contain every command */
+	@Test
+	void allCommandsAreDocumented() throws IOException {
+		String readme = Files.readString(Path.of("README.md")).replace("\\|", "|");
+		String website = Files.readString(Path.of("website/mypermissions.json"));
+
+		for (String name : plugin.getCommands()) {
+			SubCommands command = (SubCommands) plugin.getCommand(name).getExecutor();
+			for (String usage : command.getUsages()) {
+				String subCommand = usage.split(" ")[0];
+				assertTrue(readme.contains(("/" + name + " " + subCommand)), "README: /" + name + " " + usage);
+				assertTrue(website.contains("\"command\": \"" + subCommand), "Website: /" + name + " " + usage);
+			}
+		}
 	}
 
 	@Test

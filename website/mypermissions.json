@@ -41,7 +41,7 @@
           ]
         },
         {
-          "command": "help <pages>",
+          "command": "help",
           "description": "Shows the help!",
           "aliases": []
         },
