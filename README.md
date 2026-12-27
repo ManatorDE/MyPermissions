@@ -208,7 +208,32 @@ npx playwright install chromium
 SERVER_JAR=paper.jar PLUGIN_JAR=../target/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm test
 ```
 
+The tests in `src/test/web` open every page of the web interface in a browser and search for accessibility problems. They use a simulated server with example data, which is also handy to look at the web interface while you change it. It runs on `http://localhost:8080`, log in with `admin` and `preview`:
+
+```
+mvn test-compile exec:exec
+```
+
+Then, in a second terminal:
+
+```
+cd src/test/web
+npm ci
+npx playwright install chromium
+npm test
+```
+
 GitHub Actions runs all of this for every pull request, the end-to-end tests on several Minecraft versions.
+
+### Web interface
+
+The pages are built from small HTML templates in `src/main/resources/web`:
+
+- `layout.html` is the frame of every page, `pages` has the structure of single pages.
+- `components` has the parts that several pages share, for example fields, lists and name tags. `Components.java` has a method for each of them.
+- `assets` has the styles, scripts and fonts. New files also have to be added to `Assets.java`.
+
+A placeholder looks like `{{name}}`. Values are escaped automatically, and a missing or misspelled value fails the tests.
 
 ### Publishing a version
 

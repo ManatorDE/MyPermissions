@@ -17,14 +17,14 @@ updates:
       - dependency-name: io.papermc.paper:paper-api
 
   - package-ecosystem: npm
-    directory: /e2e
+    directories: [/e2e, /src/test/web]
     target-branch: development
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
     groups:
-      e2e:
+      browser-tests:
         patterns: ["*"]
 
   - package-ecosystem: github-actions

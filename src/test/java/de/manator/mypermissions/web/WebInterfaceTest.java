@@ -18,6 +18,8 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.bukkit.ChatColor;
 import org.junit.jupiter.api.AfterEach;
@@ -147,8 +149,7 @@ class WebInterfaceTest extends PluginTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "/", "/groups", "/groups/Admin", "/groups/Missing", "/players", "/players/Steve", "/players/Missing", "/manage",
-			"/create-group", "/groups/" })
+	@ValueSource(strings = { "/", "/groups", "/groups/Admin", "/players", "/players/Steve", "/manage", "/create-group", "/groups/" })
 	void allPagesAreCompleteAfterLogin(String path) throws Exception {
 		server.addPlayer("Steve");
 		console("group create Admin");
@@ -158,25 +159,58 @@ class WebInterfaceTest extends PluginTest {
 
 		assertEquals(200, response.statusCode());
 		assertTrue(response.body().contains("</html>"));
-		assertFalse(response.body().contains("<!main-slot>"));
-		assertFalse(response.body().matches("(?s).*<!(group|player|name|prefix|suffix|total|active|super)[a-z-]*>.*"), "a placeholder was not replaced");
+		assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
 	}
 
 	@Test
 	void unknownPagesAreNotFound() throws Exception {
 		login();
 
+		assertEquals(404, get("/groups/Missing").statusCode());
+		assertEquals(404, get("/players/Missing").statusCode());
 		assertEquals(404, get("/unknown").statusCode());
 		assertEquals(404, post("/groups/Missing/settings").statusCode());
 		assertEquals(404, post("/players/Missing/permissions").statusCode());
 	}
 
+	/** The login page needs them */
 	@Test
-	void theLogoIsPublic() throws Exception {
-		HttpResponse<String> response = get("/logo.png");
+	void assetsArePublic() throws Exception {
+		Matcher links = Pattern.compile("(?:href|src)=\"(/assets/[^\"]+)\"").matcher(get("/login").body());
+		int count = 0;
+		while (links.find()) {
+			assertEquals(200, get(links.group(1)).statusCode(), links.group(1));
+			count++;
+		}
+		assertTrue(count >= 4);
 
-		assertEquals(200, response.statusCode());
-		assertEquals("image/png", response.headers().firstValue("Content-Type").orElseThrow());
+		assertEquals("image/png", get("/assets/logo.png").headers().firstValue("Content-Type").orElseThrow());
+		assertEquals("font/woff2", get("/assets/fonts/monocraft.woff2").headers().firstValue("Content-Type").orElseThrow());
+	}
+
+	@Test
+	void unchangedAssetsAreNotSentAgain() throws Exception {
+		String etag = get("/assets/style.css").headers().firstValue("ETag").orElseThrow();
+
+		HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create(url + "/assets/style.css")).header("If-None-Match", etag)
+				.header("Accept-Encoding", "gzip"));
+
+		assertEquals(304, response.statusCode());
+		assertEquals("", response.body());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/assets/", "/assets/../layout.html", "/assets/%2e%2e/layout.html", "/assets/../../plugin.yml", "/layout.html" })
+	void otherFilesOfThePluginArePrivate(String path) throws Exception {
+		assertLoginRequired(get(path));
+	}
+
+	@Test
+	void pagesOnlyLoadOwnScripts() throws Exception {
+		String policy = get("/login").headers().firstValue("Content-Security-Policy").orElseThrow();
+
+		assertTrue(policy.contains("default-src 'none'"));
+		assertTrue(policy.contains("script-src 'self';"));
 	}
 
 	@Test

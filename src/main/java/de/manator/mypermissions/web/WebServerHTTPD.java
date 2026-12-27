@@ -9,7 +9,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HashMap;
@@ -20,13 +19,26 @@ public class WebServerHTTPD extends NanoHTTPD {
 
     private static final String SESSION_COOKIE = "mypermissions_session";
 
+    private static final String HTML = "text/html; charset=utf-8";
+
     private final Main main;
 
+    /**
+     * Only own files may be loaded, except for the heads of the players. This way, markup that
+     * somehow gets into a page can't run scripts.
+     */
+    private static final String CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; "
+            + "font-src 'self'; img-src 'self' https://cravatar.eu; connect-src 'self'; form-action 'self'; "
+            + "base-uri 'none'; frame-ancestors 'none'";
+
     private final SessionStore sessions = new SessionStore();
+
+    private final Pages pages;
 
     public WebServerHTTPD(Main main, int port) {
         super(port);
         this.main = main;
+        this.pages = new Pages(main);
         try {
             start(SOCKET_READ_TIMEOUT, false);
             main.getLogger().info("Web interface started on port " + port);
@@ -35,18 +47,40 @@ public class WebServerHTTPD extends NanoHTTPD {
         }
     }
 
-    /**
-     * Handles every request. Only the login and the logo are reachable without a valid session,
-     * so new pages are protected without any further check.
-     */
     @Override
     public Response serve(IHTTPSession session) {
+        Response response = handle(session);
+        response.addHeader("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+        response.addHeader("X-Content-Type-Options", "nosniff");
+        response.addHeader("Referrer-Policy", "same-origin");
+        if (response.getHeader("Cache-Control") == null) {
+            // Pages must not be readable with the back button after the session ended
+            response.addHeader("Cache-Control", "no-store");
+        }
+        return response;
+    }
+
+    /**
+     * An answer without content has to stay empty. Compressed, it would have a few bytes that the
+     * browser takes for the start of the next answer.
+     */
+    @Override
+    protected boolean useGzipWhenAccepted(Response r) {
+        return r.getStatus() != Response.Status.NOT_MODIFIED && super.useGzipWhenAccepted(r);
+    }
+
+    /**
+     * Handles every request. Only the login and the assets are reachable without a valid session,
+     * so new pages are protected without any further check.
+     */
+    private Response handle(IHTTPSession session) {
         String path = normalize(session.getUri());
         boolean get = session.getMethod() == Method.GET;
         boolean post = session.getMethod() == Method.POST;
 
-        if (get && path.equals("/logo.png")) {
-            return logo();
+        Response asset = get ? Assets.serve(session, path) : null;
+        if (asset != null) {
+            return asset;
         }
 
         boolean loggedIn = sessions.isValid(session.getCookies().read(SESSION_COOKIE));
@@ -54,7 +88,7 @@ public class WebServerHTTPD extends NanoHTTPD {
             if (loggedIn) {
                 return redirect("/");
             }
-            return post ? login(session) : page(PageBuilder.getLoginPage());
+            return post ? login(session) : page(pages.login());
         }
         if (!loggedIn) {
             Response response = redirect("/login");
@@ -74,26 +108,27 @@ public class WebServerHTTPD extends NanoHTTPD {
     private Response handleGet(String path) {
         switch (path) {
             case "/" -> {
-                return page(PageBuilder.getIndexPage(main));
+                return page(pages.overview());
             }
             case "/groups" -> {
-                return page(PageBuilder.getGroupsPage(main));
+                return page(pages.groupList());
             }
             case "/players" -> {
-                return page(PageBuilder.getPlayersPage(main));
+                return page(pages.playerList());
             }
             case "/manage" -> {
-                return page(PageBuilder.getManagePlguinPage(main));
+                return page(pages.settings());
             }
             case "/create-group" -> {
-                return page(PageBuilder.getCreateGroupPage(main));
+                return page(pages.createGroup());
             }
         }
         String[] parts = path.split("/");
         if (parts.length >= 3 && parts[1].equals("players")) {
-            return page(PageBuilder.getPlayerPage(main, parts[2]));
+            return main.getPlayerHandler().getPlayers().contains(parts[2]) ? page(pages.player(parts[2])) : notFound();
         } else if (parts.length >= 3 && parts[1].equals("groups")) {
-            return page(PageBuilder.getGroupPage(main, parts[2]));
+            Group g = main.getGroupHandler().getGroup(parts[2]);
+            return g == null ? notFound() : page(pages.group(g));
         }
         return notFound();
     }
@@ -116,12 +151,12 @@ public class WebServerHTTPD extends NanoHTTPD {
                 main.getConfigFile().setPrefixSpaceEnabled(isChecked(session, "prefix-space"));
                 main.getConfigFile().setSuffixSpaceEnabled(isChecked(session, "suffix-space"));
                 main.reloadPlayers();
-                return page(PageBuilder.getManagePlguinPage(main));
+                return page(pages.settings());
             }
             case "/settings/reload" -> {
                 main.getGroupHandler().loadGroups();
                 main.reloadPlayers();
-                return page(PageBuilder.getManagePlguinPage(main));
+                return page(pages.settings());
             }
         }
 
@@ -148,10 +183,10 @@ public class WebServerHTTPD extends NanoHTTPD {
             created = gh.addGroup(name, gh.getGroup(superName));
         }
         if (!created) {
-            return page(PageBuilder.getCreateGroupPage(main));
+            return page(pages.createGroup());
         }
         Bukkit.getScheduler().runTask(main, () -> main.getConfigs().updateGroups());
-        return page(PageBuilder.getGroupPage(main, name));
+        return page(pages.group(gh.getGroup(name)));
     }
 
     private Response handleGroupPost(IHTTPSession session, Group g, String action) {
@@ -193,7 +228,7 @@ public class WebServerHTTPD extends NanoHTTPD {
             }
         }
         main.reloadPlayers();
-        return page(PageBuilder.getGroupPage(main, g.getName()));
+        return page(pages.group(g));
     }
 
     /**
@@ -257,21 +292,21 @@ public class WebServerHTTPD extends NanoHTTPD {
             }
         }
         main.reloadPlayers();
-        return page(PageBuilder.getPlayerPage(main, player));
+        return page(pages.player(player));
     }
 
     private Response login(IHTTPSession session) {
         try {
             session.parseBody(new HashMap<>());
         } catch (IOException | ResponseException e) {
-            Response response = page(PageBuilder.getLoginPage());
+            Response response = page(pages.login());
             response.closeConnection(true);
             return response;
         }
         boolean usernameOk = matches(main.getConfigFile().getUsername(), param(session, "username", ""));
         boolean passwordOk = matches(main.getConfigFile().getPassword(), param(session, "password", ""));
         if (!usernameOk || !passwordOk) {
-            return page(PageBuilder.getLoginPage());
+            return page(pages.login());
         }
         Response response = redirect("/");
         response.addHeader("Set-Cookie", SESSION_COOKIE + "=" + sessions.create()
@@ -314,11 +349,11 @@ public class WebServerHTTPD extends NanoHTTPD {
     }
 
     private static Response page(String html) {
-        return newFixedLengthResponse(html);
+        return newFixedLengthResponse(Response.Status.OK, HTML, html);
     }
 
-    private static Response notFound() {
-        return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_HTML, PageBuilder.getNotFoundPage());
+    private Response notFound() {
+        return newFixedLengthResponse(Response.Status.NOT_FOUND, HTML, pages.notFound());
     }
 
     private static Response redirect(String target) {
@@ -326,17 +361,4 @@ public class WebServerHTTPD extends NanoHTTPD {
         response.addHeader("Location", target);
         return response;
     }
-
-    private static Response logo() {
-        InputStream logoStream = PageBuilder.getLogoInputStream();
-        if (logoStream == null) {
-            return notFound();
-        }
-        try {
-            return newFixedLengthResponse(Response.Status.OK, "image/png", logoStream, logoStream.available());
-        } catch (IOException e) {
-            return notFound();
-        }
-    }
-
 }
