@@ -2,7 +2,7 @@
 
 MyPermissions is a permissions plugin for Spigot and Paper servers. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
 
-This README describes version 1.3.7.
+This README describes version 1.3.8.
 
 ## Features
 
@@ -48,7 +48,7 @@ Players join the default group the next time they join the server. A player has 
 
 ## Commands
 
-All commands need the permission `mypermissions.admin`. Operators have it automatically.
+All commands need the permission `mypermissions.admin`. Operators have it automatically. The commands also work in the console, in command blocks and over RCON.
 
 ### Groups
 
@@ -66,7 +66,7 @@ All commands need the permission `mypermissions.admin`. Operators have it automa
 | `/group getplayers <group>` | Lists the players of a group |
 | `/group getgroups <player>` | Lists the groups of a player |
 | `/group setdefault <group>` | Sets the default group |
-| `/group getdefault` | Shows the default group (players only) |
+| `/group getdefault` | Shows the default group |
 | `/group setprefix <group> <prefix>` | Sets the prefix |
 | `/group getprefix <group>` | Shows the prefix |
 | `/group deleteprefix <group>` | Deletes the prefix |
@@ -94,7 +94,7 @@ Names of new groups may only contain letters, digits, `_` and `-`.
 | --- | --- |
 | `/mp help` | Lists the commands |
 | `/mp rl` | Reloads groups and players |
-| `/mp setnamecolor <player> <color>` | Sets the name color of a player, for example `&b` (players only) |
+| `/mp setnamecolor <player> <color>` | Sets the name color of a player, for example `&b` |
 | `/mp setprefixspace <true\|false>` | Adds a space between prefix and name |
 | `/mp setsuffixspace <true\|false>` | Adds a space between name and suffix |
 | `/mp enableEssentialsFix` | Turns the display name of EssentialsX off |

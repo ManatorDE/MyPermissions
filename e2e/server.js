@@ -2,13 +2,14 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 export const WEB_USER = 'e2e'
 export const WEB_PASSWORD = 'e2e-password'
+const RCON_PASSWORD = 'e2e-rcon'
 
 async function freePort () {
   const socket = createServer().listen(0, '127.0.0.1')
@@ -30,6 +31,16 @@ export async function eventually (description, check, timeout = 15_000) {
   throw new Error(`Timed out waiting for: ${description}`)
 }
 
+/** Packs a message for RCON: length, id, type, text and two zero bytes */
+function rconPacket (type, text) {
+  const packet = Buffer.alloc(14 + Buffer.byteLength(text))
+  packet.writeInt32LE(packet.length - 4, 0)
+  packet.writeInt32LE(1, 4)
+  packet.writeInt32LE(type, 8)
+  packet.write(text, 12)
+  return packet
+}
+
 export class PaperServer {
   lines = []
 
@@ -40,6 +51,7 @@ export class PaperServer {
     server.folder = await mkdtemp(join(tmpdir(), 'mypermissions-e2e-'))
     server.port = await freePort()
     server.webPort = await freePort()
+    server.rconPort = await freePort()
     server.webUrl = `http://127.0.0.1:${server.webPort}`
 
     await mkdir(join(server.folder, 'plugins/MyPermissions'), { recursive: true })
@@ -59,6 +71,9 @@ export class PaperServer {
       'server-ip=127.0.0.1',
       `server-port=${server.port}`,
       'online-mode=false',
+      'enable-rcon=true',
+      `rcon.port=${server.rconPort}`,
+      `rcon.password=${RCON_PASSWORD}`,
       'enforce-secure-profile=false',
       'level-type=minecraft\\:flat',
       'generate-structures=false',
@@ -98,6 +113,32 @@ export class PaperServer {
     this.process.stdin.write(`${command}\n`)
     if (answer) {
       await eventually(`"${answer}" after "${command}"`, () => this.lines.slice(start).some(line => line.includes(answer)))
+    }
+  }
+
+  /** Runs a command over RCON and returns the answer without colors */
+  async rcon (command) {
+    const socket = connect(this.rconPort, '127.0.0.1')
+    let data = Buffer.alloc(0)
+    socket.on('data', chunk => { data = Buffer.concat([data, chunk]) })
+    const answer = async () => {
+      await eventually('the RCON answer', () => {
+        if (socket.errored) throw socket.errored
+        return data.length >= 4 && data.length >= data.readInt32LE(0) + 4
+      })
+      const end = data.readInt32LE(0) + 4
+      const packet = { id: data.readInt32LE(4), text: data.toString('utf8', 12, end - 2) }
+      data = data.subarray(end)
+      return packet
+    }
+    try {
+      await once(socket, 'connect')
+      socket.write(rconPacket(3, RCON_PASSWORD))
+      if ((await answer()).id === -1) throw new Error('The server refused the RCON password')
+      socket.write(rconPacket(2, command))
+      return (await answer()).text.replace(/\u00a7./g, '')
+    } finally {
+      socket.destroy()
     }
   }
 

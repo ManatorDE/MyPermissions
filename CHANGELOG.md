@@ -2,6 +2,15 @@
 
 The section of a version is published as its changelog on CurseForge.
 
+## 1.3.8
+
+**Fixed**
+
+- All commands except `/group config` now also work over RCON
+- `/mp setnamecolor` works in the console and in command blocks, and reports unknown players
+- `/group getdefault` works in the console and in command blocks, and no longer causes an error if there is no default group
+- Tab completion of `/group` suggests the right values for the third argument
+
 ## 1.3.7
 
 **Security**

@@ -99,7 +99,7 @@ public class GroupTab implements TabCompleter {
 				}
 			} else if (args[0].equalsIgnoreCase("getgroups")) {
 				list = ph.getPlayers();
-			} else if (args[0].equalsIgnoreCase("setprefix") || args[0].equalsIgnoreCase("setsufix")
+			} else if (args[0].equalsIgnoreCase("setprefix") || args[0].equalsIgnoreCase("setsuffix")
 					|| args[0].equalsIgnoreCase("setdefault")) {
 				for (Group g : gh.getGroups()) {
 					if(g != null) {
@@ -157,7 +157,7 @@ public class GroupTab implements TabCompleter {
 				}
 			} else if (args[0].equalsIgnoreCase("setprefix")) {
 				list.add("<prefix>");
-			} else if (args[0].equalsIgnoreCase("setsufix")) {
+			} else if (args[0].equalsIgnoreCase("setsuffix")) {
 				list.add("<suffix>");
 			} else if (args[0].equalsIgnoreCase("setop")) {
 				list.add("true");
@@ -165,7 +165,7 @@ public class GroupTab implements TabCompleter {
 			} else if(args[0].equalsIgnoreCase("removenegation")) {
 				list = gh.getNegatedPermissions(gh.getGroup(args[1]));
 			}
-            list.removeIf(item -> item.startsWith(args[2]));
+            list.removeIf(item -> !item.startsWith(args[2]));
 		}
 		return list;
 	}
