@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
+
 import org.bukkit.ChatColor;
 import org.bukkit.scoreboard.Team;
 import org.junit.jupiter.api.Test;
@@ -165,5 +168,39 @@ class PlayerPermissionsTest extends PluginTest {
 
 		assertFalse(steve.hasPermission("a.b"));
 		assertNull(server.getScoreboardManager().getMainScoreboard().getTeam("Admin"));
+	}
+
+	@Test
+	void aMistakeInAGroupFileTakesNothingAway() throws IOException {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("group create Admin");
+		console("group addplayer Steve Admin");
+		console("group add Admin a.b");
+		console("group setop Admin true");
+		Files.writeString(plugin.getDataFolder().toPath().resolve("groups/Admin/data.yml"), "Name: Admin\nRank: \n");
+
+		String answer = answer("mp rl");
+
+		assertTrue(answer.contains("were not reloaded"), answer);
+		assertTrue(answer.contains("groups/Admin/data.yml: The rank is missing."), answer);
+		assertTrue(steve.isOp());
+		assertTrue(steve.hasPermission("a.b"));
+	}
+
+	@Test
+	void playersOfABrokenGroupKeepOpAfterARestart() throws IOException {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("group create Admin");
+		console("group create Player");
+		console("group addplayer Steve Admin");
+		console("group setop Admin true");
+		Files.writeString(plugin.getDataFolder().toPath().resolve("groups/Admin/data.yml"), "Name: Admin\nRank: \n");
+
+		server.getPluginManager().disablePlugin(plugin);
+		server.getPluginManager().enablePlugin(plugin);
+		console("group setrank Player 1");
+
+		assertTrue(plugin.isEnabled());
+		assertTrue(steve.isOp());
 	}
 }

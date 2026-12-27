@@ -2,7 +2,7 @@
 
 The section of a version is published as its changelog on CurseForge.
 
-## 1.3.8
+## 1.4.0
 
 **In-game menu**
 
@@ -13,6 +13,11 @@ The section of a version is published as its changelog on CurseForge.
 - The default group can be set in the menu, the button had no function before
 - Several players can use the menu at the same time
 - The menu closes if the group gets deleted or you lose the permission for `/group`
+
+**Reliability**
+
+- A mistake in the file of a group no longer makes groups disappear or takes OP away. The groups stay as they were, and `/mp rl` and the console tell which file to fix.
+- Files are saved safely: a crash or a full disk no longer leaves empty files
 
 **Fixed**
 

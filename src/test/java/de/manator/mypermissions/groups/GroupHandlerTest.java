@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -193,5 +194,81 @@ class GroupHandlerTest {
 		assertFalse(handler.setDefault(null));
 		assertEquals(-1, handler.getRank(unknown));
 		assertEquals(List.of(), handler.getPermissions(unknown));
+	}
+
+	private void writeData(String group, String... lines) throws IOException {
+		Files.write(folder.resolve("groups").resolve(group).resolve("data.yml"), List.of(lines));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Rank: ", "Rank: high", "Rank", "" })
+	void aMistakeInAFileKeepsTheLoadedGroups(String rank) throws IOException {
+		create("Admin");
+		create("Player");
+		assertTrue(handler.loadGroups());
+		writeData("Admin", "Name: Admin", rank);
+
+		assertFalse(handler.loadGroups());
+
+		assertNotNull(handler.getGroup("Admin"));
+		assertNotNull(handler.getGroup("Player"));
+		assertTrue(handler.isBroken("admin"));
+		assertFalse(handler.isBroken("Player"));
+		assertEquals(1, handler.getLoadErrors().size());
+		assertTrue(handler.getLoadErrors().getFirst().startsWith("groups/Admin/data.yml: The rank "));
+
+		writeData("Admin", "Name: Admin", "Rank: 3");
+		assertTrue(handler.loadGroups());
+		assertEquals(3, handler.getGroup("Admin").getRank());
+		assertEquals(List.of(), handler.getLoadErrors());
+		assertFalse(handler.isBroken("Admin"));
+	}
+
+	@Test
+	void aRestartLoadsAllGroupsWithoutMistakes() throws IOException {
+		create("Admin");
+		create("Broken");
+		create("Player");
+		Files.delete(folder.resolve("groups/Broken/data.yml"));
+
+		GroupHandler reloaded = new GroupHandler(folder.toFile());
+
+		assertFalse(reloaded.loadGroups());
+		assertEquals(List.of("Admin", "Player"), reloaded.getGroups().stream().map(Group::getName).toList());
+		assertEquals(List.of("groups/Broken/data.yml: The file is missing or can't be opened."), reloaded.getLoadErrors());
+		assertFalse(reloaded.addGroup("Broken"), "the files of the broken group must not be replaced");
+		assertNull(reloaded.getGroup("Broken"));
+	}
+
+	@Test
+	void refusesNamesThatDifferFromTheFolder() throws IOException {
+		create("Admin");
+		writeData("Admin", "Name: Boss", "Rank: 0");
+		assertFalse(handler.loadGroups());
+
+		writeData("Admin", "Rank: 0");
+		assertFalse(handler.loadGroups());
+		assertEquals(List.of("groups/Admin/data.yml: The name is missing."), handler.getLoadErrors());
+	}
+
+	@Test
+	void theOrderOfTheSettingsDoesNotMatter() throws IOException {
+		create("Admin");
+		writeData("Admin", "OP: true", "Suffix: ", "Rank: 4", "", "Name: Admin", "Prefix: a: b");
+
+		Group loaded = restart().getGroup("Admin");
+
+		assertTrue(loaded.isOp());
+		assertEquals(4, loaded.getRank());
+		assertEquals("a: b", loaded.getPrefix());
+		assertNull(loaded.getSuffix());
+	}
+
+	@Test
+	void ignoresFilesBetweenTheGroups() throws IOException {
+		create("Admin");
+		Files.writeString(folder.resolve("groups/default.yml.tmp"), "x");
+
+		assertEquals(1, restart().getGroups().size());
 	}
 }

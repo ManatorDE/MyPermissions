@@ -2,7 +2,7 @@
 
 MyPermissions is a permissions plugin for Spigot and Paper servers. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
 
-This README describes version 1.3.8.
+This README describes version 1.4.0.
 
 ## Features
 
