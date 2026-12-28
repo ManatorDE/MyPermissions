@@ -132,7 +132,7 @@ public class PlayerUpdater {
 		if (running) {
 			Bukkit.getScheduler().runTask(main, this::work);
 		} else {
-			main.updateOfflineOps();
+			main.getCore().updateOfflineOps();
 		}
 	}
 

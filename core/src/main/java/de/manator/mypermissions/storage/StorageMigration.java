@@ -4,9 +4,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.function.Consumer;
 
-import org.bukkit.Bukkit;
-
-import de.manator.mypermissions.Main;
+import de.manator.mypermissions.MyPermissions;
 import de.manator.mypermissions.players.PlayerData;
 import de.manator.mypermissions.text.ChatColor;
 
@@ -17,16 +15,16 @@ import de.manator.mypermissions.text.ChatColor;
 public class StorageMigration {
 
 	/**
-	 * A reference to the Main object of MyPermissions
+	 * The groups, players and settings
 	 */
-	private final Main main;
+	private final MyPermissions core;
 
 	/**
 	 * The constructor of StorageMigration
-	 * @param main A reference to the Main object of MyPermissions
+	 * @param core The groups, players and settings
 	 */
-	public StorageMigration(Main main) {
-		this.main = main;
+	public StorageMigration(MyPermissions core) {
+		this.core = core;
 	}
 
 	/**
@@ -35,26 +33,24 @@ public class StorageMigration {
 	 * @param done Gets the result on the main thread
 	 */
 	public void run(boolean toDatabase, Consumer<String> done) {
-		Bukkit.getScheduler().runTaskAsynchronously(main, () -> {
+		core.getPlatform().runAsync(() -> {
 			String result;
-			SqlStorage database = main.connectDatabase();
+			SqlStorage database = core.connectDatabase();
 			try {
-				Storage files = new FileStorage(main.getDataFolder());
+				Storage files = new FileStorage(core.getPlatform().getDataFolder());
 				result = toDatabase ? copy(files, database, true) : copy(database, files, false);
 			} catch (IOException e) {
 				result = ChatColor.RED + e.getMessage() + " This server still uses its old storage.";
 			} finally {
 				database.stop();
 			}
-			if (main.isEnabled()) {
-				String message = result;
-				Bukkit.getScheduler().runTask(main, () -> done.accept(message));
-			}
+			String message = result;
+			core.getPlatform().runOnMainThread(() -> done.accept(message));
 		});
 	}
 
 	private String copy(Storage from, Storage to, boolean toDatabase) throws IOException {
-		if (main.getConfigFile().isDatabaseEnabled() == toDatabase) {
+		if (core.getConfigFile().isDatabaseEnabled() == toDatabase) {
 			throw new IOException(toDatabase ? "The config.yml already says that the database is used."
 					: "The config.yml already says that files are used.");
 		}
@@ -69,7 +65,7 @@ public class StorageMigration {
 		}
 		Map<String, PlayerData> players = from.readCompletePlayers();
 		to.addAll(groups, players);
-		main.getConfigFile().setDatabaseEnabled(toDatabase);
+		core.getConfigFile().setDatabaseEnabled(toDatabase);
 		return ChatColor.GREEN + "Copied " + ChatColor.GOLD + groups.groups().size() + ChatColor.GREEN + " groups and " + ChatColor.GOLD
 				+ players.size() + ChatColor.GREEN + " players. Restart the server now, changes until then are lost.";
 	}
