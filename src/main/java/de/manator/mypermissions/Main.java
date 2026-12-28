@@ -32,9 +32,13 @@ import de.manator.mypermissions.events.PlayerLogin;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
 import de.manator.mypermissions.players.PermissionResolver;
+import de.manator.mypermissions.players.PlayerData;
 import de.manator.mypermissions.players.PlayerHandler;
 import de.manator.mypermissions.players.PlayerHandler.Connection;
 import de.manator.mypermissions.players.PlayerUpdater;
+import de.manator.mypermissions.storage.FileStorage;
+import de.manator.mypermissions.storage.SqlStorage;
+import de.manator.mypermissions.storage.Storage;
 
 /**
  * The main class of MyPermissions
@@ -54,6 +58,11 @@ public class Main extends JavaPlugin {
 	 * A reference to the GroupHandler of MyPermissions
 	 */
 	private GroupHandler gh;
+
+	/**
+	 * The database, null if groups and players are saved in files
+	 */
+	private SqlStorage database;
 
 	/**
 	 * A reference to the PlayerHandler of MyPermissions
@@ -108,11 +117,13 @@ public class Main extends JavaPlugin {
 		}
 
 		getLogger().info("Loading groups...");
-		gh = new GroupHandler(getDataFolder());
+		Storage storage = openStorage();
+		gh = new GroupHandler(storage);
 		if (gh.loadGroups()) {
 			getLogger().info("Loaded groups!");
 		} else {
-			getLogger().severe("Some groups have mistakes in their files and are missing until you fix them and run /mp rl:");
+			getLogger().severe(database != null ? "The groups can't be loaded. Nobody can join until it works:"
+					: "Some groups have mistakes in their files and are missing until you fix them and run /mp rl:");
 			gh.getLoadErrors().forEach(getLogger()::severe);
 		}
 
@@ -126,8 +137,10 @@ public class Main extends JavaPlugin {
 		getLogger().info("Scoreboard reset!");
 
 		getLogger().info("Loading players...");
-		ph = new PlayerHandler(getDataFolder());
-		markManualOps();
+		ph = new PlayerHandler(storage);
+		if (isReady()) {
+			markManualOps();
+		}
 		getLogger().info("Players loaded!");
 		if (!configFile.isRankDecisive()) {
 			getLogger().warning("Since version 2.0.0, the group with the higher rank wins if two groups disagree about a permission. "
@@ -179,6 +192,75 @@ public class Main extends JavaPlugin {
 		if(server != null) {
 		    server.stop();
 		}
+		if (database != null) {
+			getLogger().info("Saving the last changes in the database...");
+			database.stop();
+		}
+	}
+
+	private Storage openStorage() {
+		database = configFile.isDatabaseEnabled() ? connectDatabase() : null;
+		if (database == null) {
+			return new FileStorage(getDataFolder());
+		}
+		database.start(new SqlStorage.Listener() {
+			@Override
+			public void playerChanged(String name, PlayerData data) {
+				if (ph != null && ph.use(name, data)) {
+					runOnMainThread(() -> {
+						Player player = Bukkit.getPlayerExact(name);
+						if (player != null) {
+							updater.update(player);
+						}
+					});
+				}
+			}
+
+			@Override
+			public void groupsChanged() {
+				runOnMainThread(() -> reloadChanges(false));
+			}
+
+			@Override
+			public void everythingChanged() {
+				runOnMainThread(() -> reloadChanges(true));
+			}
+		});
+		return database;
+	}
+
+	/**
+	 * Creates the connection to the database from the config file
+	 *
+	 * @return The database. It connects when it is used the first time.
+	 */
+	public SqlStorage connectDatabase() {
+		return SqlStorage.connect(configFile.getDatabaseUrl(), configFile.getDatabaseUser(), configFile.getDatabasePassword(), getLogger());
+	}
+
+	private void runOnMainThread(Runnable task) {
+		if (isEnabled()) {
+			Bukkit.getScheduler().runTask(this, task);
+		}
+	}
+
+	/**
+	 * Reads what other servers changed
+	 */
+	private void reloadChanges(boolean players) {
+		if (!reload(players, loaded -> { })) {
+			// The running reload could have read the older state
+			Bukkit.getScheduler().runTaskLater(this, () -> reloadChanges(players), 10);
+		}
+	}
+
+	/**
+	 * Checks if groups and players were loaded. While they are not, nobody can join and nothing can be changed.
+	 *
+	 * @return False if the storage couldn't be reached since the start
+	 */
+	public boolean isReady() {
+		return gh.isLoaded() && ph.isLoaded();
 	}
 
 	/**
@@ -289,7 +371,7 @@ public class Main extends JavaPlugin {
 	}
 
 	/**
-	 * Reads all groups and players from the disk again without blocking the server, and applies them
+	 * Reads the config, all groups and all players again without blocking the server, and applies them
 	 * to the online players. Can be called from any thread.
 	 * 
 	 * @param done Runs afterwards on the main thread. It gets false if the groups have mistakes and
@@ -297,13 +379,22 @@ public class Main extends JavaPlugin {
 	 * @return False if the last reload is still running, so nothing was started
 	 */
 	public boolean reload(Consumer<Boolean> done) {
+		return reload(true, done);
+	}
+
+	private boolean reload(boolean players, Consumer<Boolean> done) {
 		if (!reloading.compareAndSet(false, true)) {
 			return false;
 		}
+		boolean wasReady = isReady();
+		List<String> oldGroups = gh.getGroups().stream().map(Group::getName).toList();
 		Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
+			boolean loaded;
 			try {
-				configFile.reload();
-				ph.reload();
+				if (players) {
+					configFile.reload();
+				}
+				loaded = (!players || ph.reload()) & gh.loadGroups();
 			} catch (RuntimeException e) {
 				reloading.set(false);
 				throw e;
@@ -313,8 +404,12 @@ public class Main extends JavaPlugin {
 			}
 			Bukkit.getScheduler().runTask(this, () -> {
 				reloading.set(false);
-				boolean loaded = gh.loadGroups();
-				updater.updateAll();
+				if (!wasReady && isReady()) {
+					markManualOps();
+				}
+				oldGroups.stream().filter(name -> gh.getGroup(name) == null).forEach(Main::removeTeam);
+				configs.updateGroups();
+				reloadPlayers();
 				done.accept(loaded);
 			});
 		});
@@ -335,7 +430,9 @@ public class Main extends JavaPlugin {
 	 * tick. Can be called from any thread.
 	 */
 	public void reloadPlayers() {
-		updater.updateAll();
+		if (isReady()) {
+			updater.updateAll();
+		}
 	}
 
 	/**
@@ -414,6 +511,9 @@ public class Main extends JavaPlugin {
 	 * @param p The player that logs in or joins
 	 */
 	public void playerConnected(Player p) {
+		if (!isReady()) {
+			return;
+		}
 		String name = p.getName();
 		Connection connection = connect(p);
 		if (connection == Connection.FAILED) {
@@ -461,7 +561,7 @@ public class Main extends JavaPlugin {
 	public void updateOfflineOps() {
 		for (OfflinePlayer p : Bukkit.getOperators()) {
 			String name = getStoredName(p);
-			if (!p.isOnline() && name != null && ph.isKnown(name) && !isOpByGroup(name) && !ph.isManualOp(name)
+			if (!p.isOnline() && name != null && ph.isKnown(name) && ph.load(name) && !isOpByGroup(name) && !ph.isManualOp(name)
 					&& !isInBrokenGroup(name)) {
 				p.setOp(false);
 			}
@@ -475,7 +575,7 @@ public class Main extends JavaPlugin {
 	private void markManualOps() {
 		for (OfflinePlayer p : Bukkit.getOperators()) {
 			String name = getStoredName(p);
-			if (name != null && ph.isKnown(name) && !isOpByGroup(name) && !ph.isManualOp(name)
+			if (name != null && ph.isKnown(name) && ph.load(name) && !isOpByGroup(name) && !ph.isManualOp(name)
 					&& !isInBrokenGroup(name)) {
 				ph.setManualOp(name, true);
 				getLogger().info(name + " is OP without an opped group and was marked as manually opped.");
@@ -521,12 +621,16 @@ public class Main extends JavaPlugin {
 	 * @param g The deleted group
 	 */
 	public void groupDeleted(Group g) {
-		Team t = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(g.getName());
+		removeTeam(g.getName());
+		configs.updateGroups();
+		reloadPlayers();
+	}
+
+	private static void removeTeam(String group) {
+		Team t = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(group);
 		if (t != null) {
 			t.unregister();
 		}
-		configs.updateGroups();
-		reloadPlayers();
 	}
 
 	/**

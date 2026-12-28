@@ -102,7 +102,7 @@ A duration is for example `30m`, `12h`, `30d` or `1d12h`. The units are `s`, `m`
 | --- | --- |
 | `/mp help` | Lists the commands |
 | `/mp check <player> <permission>` | Shows if a player has a permission and why |
-| `/mp migrate [confirm]` | Shows what changes with the rules of version 2.0.0. With `confirm`, it applies them. |
+| `/mp migrate [confirm\|database\|files]` | Shows what changes with the rules of version 2.0.0. With `confirm`, it applies them. With `database` or `files`, it moves all groups and players, see [Database](#database). |
 | `/mp reload` | Reads the config, groups and players again. `/mp rl` does the same. |
 | `/mp setnamecolor <player> <color>` | Sets the name color of a player, for example `&b` |
 | `/mp setprefixspace <true\|false>` | Adds a space between prefix and name |
@@ -182,6 +182,11 @@ You are logged out after 30 minutes without a click. After 5 wrong passwords, yo
 | `Suffix-Space` | `false` | Space between name and suffix |
 | `Rank-Decides` | `true` | The group with the higher rank wins if two groups disagree. `false` on servers that were updated and not migrated yet. |
 | `UUID-Check` | `true` | Binds groups and permissions to the UUID of a player instead of the name, see [Players and names](#players-and-names) |
+| `Storage` | `files` | Where groups and players are saved: `files` or `database` (after a restart), see [Database](#database) |
+| `Database-Host` | `localhost:3306` | Address of the database |
+| `Database-Name` | `minecraft` | Name of the database. Options of the [driver](https://mariadb.com/docs/connectors/mariadb-connector-j) can follow, for example `minecraft?sslMode=verify-full`. |
+| `Database-User` | `root` | User name for the database |
+| `Database-Password` | empty | Password for the database |
 | `essentials-displayname-disabled` | `true` | Turns the display name of EssentialsX off |
 
 Groups and players are stored as text files:
@@ -203,7 +208,24 @@ plugins/MyPermissions/
         └── negated_permissions.yml
 ```
 
-After editing these files by hand, run `/mp rl`.
+After editing these files by hand, run `/mp rl`. The files are only used with `Storage: files`.
+
+### Database
+
+Several servers can share their groups and players in a MariaDB or MySQL database. Changes reach all servers within about a second, and joining players always get the newest state.
+
+1. Create a database and a user who can create tables in it.
+2. Enter its address, name, user and password in the `config.yml` of the first server and run `/mp rl`.
+3. Run `/mp migrate database`. It copies all groups and players and changes `Storage` to `database`. The files stay as a backup.
+4. Restart the server.
+5. On every other server, enter the same data, set `Storage: database` and restart. Their own files are not used anymore.
+
+- The game never waits until something is saved. If the database fails while the servers are running, all changes are saved as soon as it is back. Until then, only players that the server still has in memory can join.
+- If the database can't be reached when a server starts, nobody can join until it works, so that no one plays without permissions.
+- All groups and permissions apply to all servers. Every server has its own `config.yml`, so use the same `Rank-Decides` and `UUID-Check` everywhere.
+- All servers need the same kind of UUIDs: either online mode (also behind a proxy with player forwarding) or offline mode.
+- `/mp migrate files` copies everything back. The folders `groups` and `players` have to be moved away before.
+- For MySQL 8 without TLS, you may need `Database-Name: minecraft?allowPublicKeyRetrieval=true`.
 
 MyPermissions sends anonymous usage statistics to [bStats](https://bstats.org/plugin/bukkit/My-Permissions/16698). You can turn this off for all plugins in `plugins/bStats/config.yml`.
 
@@ -224,6 +246,7 @@ The finished plugin is `target/MyPermissions-<version>.jar`.
 `mvn verify` runs everything that needs no real server:
 
 - unit tests and tests on the simulated server of [MockBukkit](https://mockbukkit.org/) in `src/test`
+- the tests of the database. They use a database in the memory, or a real one if `TEST_DATABASE` has its address, for example `localhost:3306/test`, with `TEST_DATABASE_USER` and `TEST_DATABASE_PASSWORD`. **They delete all tables of MyPermissions in it.**
 - [SpotBugs](https://spotbugs.github.io/) with rules for security problems. Accepted findings are in `spotbugs-exclude.xml`.
 - a check that the test coverage doesn't drop below the limit in the `pom.xml`. The report is `target/site/jacoco/index.html`.
 

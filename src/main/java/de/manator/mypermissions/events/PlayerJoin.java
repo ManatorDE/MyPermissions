@@ -4,6 +4,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
@@ -29,12 +30,15 @@ public class PlayerJoin implements Listener {
 	}
 
 	/**
-	 * Reads the files of a player before the login reaches the main thread
+	 * Reads the data of a player before the login reaches the main thread. Players without readable data
+	 * can't join, because they would lose their permissions, prefixes and OP.
 	 * @param e The event
 	 */
 	@EventHandler
 	public void onPreLogin(AsyncPlayerPreLoginEvent e) {
-		main.getPlayerHandler().getData(e.getName());
+		if (!main.isReady() || !main.getPlayerHandler().prepare(e.getUniqueId(), e.getName())) {
+			e.disallow(Result.KICK_OTHER, "Your permissions can't be loaded at the moment. Please try again later.");
+		}
 	}
 
 	/**

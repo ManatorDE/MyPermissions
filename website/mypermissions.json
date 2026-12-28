@@ -55,8 +55,8 @@
           "aliases": []
         },
         {
-          "command": "migrate [confirm]",
-          "description": "Shows what changes with the rules of version 2.0.0, and applies them with confirm!",
+          "command": "migrate [confirm|database|files]",
+          "description": "Shows what changes with the rules of version 2.0.0, applies them with confirm, or moves everything to a database or back to files!",
           "aliases": []
         },
         {

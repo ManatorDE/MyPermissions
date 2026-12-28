@@ -36,6 +36,13 @@ The section of a version is published as its changelog on CurseForge.
 - It ends within a second, also if the player is offline. The time goes on while the server is stopped.
 - `/permissions info <player>` shows everything that is saved about a player, including when it ends
 
+**Database for several servers**
+
+- Groups and players can be saved in a MariaDB or MySQL database instead of files, and several servers can share them. Changes reach all servers within about a second.
+- `/mp migrate database` copies everything from the files, `/mp migrate files` copies it back
+- If the database fails, the servers go on and save all changes as soon as it is back
+- Files stay the default, and nothing changes in them
+
 **Commands**
 
 - `/mp check <player> <permission>` shows if a player has a permission, and which group or setting decides that

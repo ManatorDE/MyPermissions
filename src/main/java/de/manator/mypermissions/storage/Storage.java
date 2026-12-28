@@ -2,6 +2,7 @@ package de.manator.mypermissions.storage;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 import de.manator.mypermissions.players.PlayerData;
@@ -82,4 +83,46 @@ public interface Storage {
 	 * @return True if it worked
 	 */
 	boolean movePlayer(String oldName, String newName);
+
+	/**
+	 * Reads the newest data of a player who is about to join, if several servers share the storage
+	 * @param name The current name of the player
+	 * @param uuid The UUID of the player
+	 * @return All saved players with this name or UUID, null if only this server uses the storage
+	 * @throws IOException If the storage can't be reached
+	 */
+	default Map<String, PlayerData> findPlayers(String name, UUID uuid) throws IOException {
+		return null;
+	}
+
+	/**
+	 * Checks if changes of a player are still being saved, so that reading would return older data
+	 * @param player The name of the player
+	 * @return True if something isn't saved yet
+	 */
+	default boolean isSaving(String player) {
+		return false;
+	}
+
+	/**
+	 * Reads everything about all players, for moving them to another storage
+	 * @return The players by name
+	 * @throws IOException If the storage can't be reached, with a message for the admin
+	 */
+	Map<String, PlayerData> readCompletePlayers() throws IOException;
+
+	/**
+	 * Checks if something is saved
+	 * @return True if there is no group and no player
+	 * @throws IOException If the storage can't be reached
+	 */
+	boolean isEmpty() throws IOException;
+
+	/**
+	 * Fills an empty storage
+	 * @param groups All groups
+	 * @param players All players with all their data
+	 * @throws IOException If it didn't work, with a message for the admin
+	 */
+	void addAll(SavedGroups groups, Map<String, PlayerData> players) throws IOException;
 }

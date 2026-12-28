@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -37,6 +38,7 @@ public class PlayerHandler {
 	private static final Logger LOGGER = Logger.getLogger("MyPermissions");
 	private static final String UUID_KEY = "UUID";
 	private static final String LAST_NAME = "LastName";
+	private static final String NOT_LOADED = "The player {0} couldn''t be loaded: {1}";
 
 	/**
 	 * How many players are kept in memory with all their data
@@ -84,6 +86,16 @@ public class PlayerHandler {
 	 * be outdated. Only used while holding the lock of this object.
 	 */
 	private final Set<String> changedWhileReading = new HashSet<>();
+
+	/**
+	 * Counts all changes, so that reading a player notices them
+	 */
+	private final AtomicInteger modifications = new AtomicInteger();
+
+	/**
+	 * True as soon as the players were read once
+	 */
+	private volatile boolean loaded = false;
 
 	/**
 	 * The players that were used last. Only used while holding the lock of this object.
@@ -151,9 +163,18 @@ public class PlayerHandler {
 				names = newNames;
 				changedWhileReading.clear();
 				cache.clear();
+				loaded = true;
 			}
 			return true;
 		}
+	}
+
+	/**
+	 * Checks if the players were read at least once
+	 * @return False if the storage couldn't be reached since the start
+	 */
+	public boolean isLoaded() {
+		return loaded;
 	}
 
 	private Map<String, Known> readIndex() throws IOException {
@@ -180,7 +201,14 @@ public class PlayerHandler {
 		if (isKnown(name)) {
 			return false;
 		}
-		PlayerData existing = read(name);
+		PlayerData existing;
+		try {
+			// A renamed player could still be saved with this name
+			existing = storage.isSaving(name) ? null : storage.readPlayer(name);
+		} catch (IOException e) {
+			LOGGER.log(Level.SEVERE, NOT_LOADED, new Object[] { name, e.getMessage() });
+			return false;
+		}
 		if (existing != null) { // Somebody saved the player since the last reload
 			setEntry(name, existing);
 			return false;
@@ -204,6 +232,7 @@ public class PlayerHandler {
 			names.put(uuid, name);
 		}
 		changedWhileReading.add(name);
+		modifications.incrementAndGet();
 		updateNextExpiry(name, data);
 	}
 
@@ -295,6 +324,83 @@ public class PlayerHandler {
 	}
 
 	/**
+	 * Gets the newest data of a player who is about to join, another server could have changed it a
+	 * moment ago. Doesn't run on the main thread.
+	 * @param uuid The UUID of the player
+	 * @param name The current name of the player
+	 * @return False if nobody knows which groups and permissions the player has
+	 */
+	public boolean prepare(UUID uuid, String name) {
+		for (int tries = 3; tries > 0; tries--) {
+			int before = modifications.get();
+			Map<String, PlayerData> found;
+			try {
+				found = storage.findPlayers(name, uuid);
+			} catch (IOException e) {
+				LOGGER.log(Level.WARNING, NOT_LOADED, new Object[] { name, e.getMessage() });
+				synchronized (this) {
+					return uuid.equals(index.getOrDefault(name, UNKNOWN).uuid()) && cache.containsKey(name);
+				}
+			}
+			if (found == null) {
+				return load(name);
+			}
+			synchronized (this) {
+				// If something changed during the reading, what was read could be older
+				if (tries == 1 || before == modifications.get()) {
+					String oldName = names.get(uuid);
+					if (oldName != null && !found.containsKey(oldName)) {
+						use(oldName, null);
+					}
+					if (!found.containsKey(name)) {
+						use(name, null);
+					}
+					found.forEach(this::use);
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Uses data that another server saved
+	 * @param name The name of the player
+	 * @param data The data, null if there is no player with this name anymore
+	 * @return True if something changed
+	 */
+	public synchronized boolean use(String name, PlayerData data) {
+		if (storage.isSaving(name)) {
+			return false; // This server knows something newer, and gets the result as soon as it is saved
+		}
+		Known known = index.get(name);
+		if (data == null) {
+			if (known == null) {
+				return false;
+			}
+			if (known.uuid() != null) {
+				names.remove(known.uuid(), name);
+			}
+			cache.remove(name);
+			index.remove(name);
+			nextExpiry.remove(name);
+			changedWhileReading.add(name);
+			modifications.incrementAndGet();
+			return true;
+		}
+		PlayerData current = data.withoutExpired(Instant.now());
+		if (known != null && current.equals(cache.get(name))) {
+			return false;
+		}
+		if (known != null && known.uuid() != null && !known.uuid().equals(getUuid(current.settings()))) {
+			names.remove(known.uuid(), name);
+		}
+		cache.put(name, current);
+		setEntry(name, current);
+		return true;
+	}
+
+	/**
 	 * Binds files from before version 2.0.0 to a player who isn't online
 	 * @param uuid The UUID of the player
 	 * @param name The name of the player
@@ -329,6 +435,9 @@ public class PlayerHandler {
 	}
 
 	private boolean move(String oldName, String newName) {
+		if (!load(oldName)) {
+			return false;
+		}
 		PlayerData data = getData(oldName);
 		if (isKnown(newName) || !storage.movePlayer(oldName, newName)) {
 			return false;
@@ -395,33 +504,37 @@ public class PlayerHandler {
 	 * @return The data, empty if the player is unknown
 	 */
 	public synchronized PlayerData getData(String name) {
-		if (!isKnown(name)) {
-			return PlayerData.EMPTY;
-		}
+		load(name);
 		PlayerData data = cache.get(name);
-		if (data == null) {
-			PlayerData read = read(name);
-			if (read == null) {
-				return new PlayerData(getGroups(name), List.of(), List.of(), Map.of(), Map.of());
-			}
+		return data != null ? data : new PlayerData(getGroups(name), List.of(), List.of(), Map.of(), Map.of());
+	}
+
+	/**
+	 * Makes sure that all data of a player is in memory
+	 * @param name The name of the player
+	 * @return False if the storage can't be reached, so {@link #getData} only knows the groups
+	 */
+	public synchronized boolean load(String name) {
+		if (!isKnown(name) || cache.containsKey(name)) {
+			return true;
+		}
+		PlayerData read;
+		try {
+			read = storage.readPlayer(name);
+		} catch (IOException e) {
+			LOGGER.log(Level.SEVERE, NOT_LOADED, new Object[] { name, e.getMessage() });
+			return false;
+		}
+		if (read != null) {
 			Instant now = Instant.now();
-			data = read.withoutExpired(now);
+			PlayerData data = read.withoutExpired(now);
 			if (!data.equals(read)) {
 				storage.changePlayer(name, read, data, saved -> saved.withoutExpired(now));
 			}
 			cache.put(name, data);
 			updateNextExpiry(name, data);
 		}
-		return data;
-	}
-
-	private PlayerData read(String name) {
-		try {
-			return storage.readPlayer(name);
-		} catch (IOException e) {
-			LOGGER.log(Level.SEVERE, "The player {0} couldn''t be loaded: {1}", new Object[] { name, e.getMessage() });
-			return null;
-		}
+		return true;
 	}
 
 	/**
@@ -431,7 +544,7 @@ public class PlayerHandler {
 	 * @return True if something changed, false if not or if the player is unknown
 	 */
 	private synchronized boolean change(String name, UnaryOperator<PlayerData> change) {
-		if (!isKnown(name)) {
+		if (!isKnown(name) || !load(name)) {
 			return false;
 		}
 		PlayerData old = getData(name);

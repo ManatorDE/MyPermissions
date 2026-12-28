@@ -232,6 +232,9 @@ public abstract class SubCommands implements TabExecutor {
 			throw new CommandFailedException("%s doesn't exist! Did you mean %s?", "/" + command + " " + args[0],
 					"/" + command + " " + subCommands.get(similar).usage());
 		}
+		if (!main.isReady() && !sub.name().equals("reload")) {
+			throw new CommandFailedException("The groups and players can't be loaded at the moment! The console shows the reason.");
+		}
 		sub.action().run(read(sender, sub, withoutName(sub, args)));
 		main.reloadPlayers();
 	}
