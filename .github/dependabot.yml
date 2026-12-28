@@ -12,9 +12,10 @@ updates:
       maven:
         patterns: ["*"]
     ignore:
-      # These decide which Minecraft version the plugin is built for and are changed by hand
+      # These decide which servers the plugin is built for and are changed by hand
       - dependency-name: org.spigotmc:spigot-api
       - dependency-name: io.papermc.paper:paper-api
+      - dependency-name: com.velocitypowered:velocity-api
 
   - package-ecosystem: npm
     directories: [/e2e, /web/src/test/web]

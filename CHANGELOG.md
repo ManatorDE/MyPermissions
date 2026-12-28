@@ -9,6 +9,12 @@ The section of a version is published as its changelog on CurseForge.
 - MyPermissions now runs on Folia servers for Minecraft 1.21.11 or newer, with the same JAR
 - Folia doesn't let plugins use teams. Prefixes and suffixes are shown in the chat and the player list there, but not above the heads of players.
 
+**Velocity**
+
+- There is a separate JAR for the proxy Velocity, version 3.4.0 or newer. It decides about the commands and plugins of the proxy, for example `/server` and `/glist`.
+- On the proxy, all commands start with `/mpv`, for example `/mpv group create Admin`, so the commands of the servers behind it still work
+- The proxy can share a database with the servers. OP, prefixes and suffixes have no effect on it.
+
 ## 2.0.0
 
 **Before you update**

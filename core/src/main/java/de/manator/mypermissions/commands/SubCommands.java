@@ -196,7 +196,7 @@ public abstract class SubCommands {
 	 */
 	protected void sendHelp(CommandSource sender) {
 		for (SubCommand sub : subCommands.values()) {
-			CMD.sendMessage(sender, ChatColor.GOLD + "/" + (command + " " + sub.usage()).trim() + ChatColor.GRAY + " - " + sub.description());
+			CMD.sendMessage(sender, ChatColor.GOLD + core.command((command + " " + sub.usage()).trim()) + ChatColor.GRAY + " - " + sub.description());
 		}
 	}
 
@@ -223,10 +223,10 @@ public abstract class SubCommands {
 			String similar = Arguments.closest(args[0], subCommands.keySet());
 			if (similar == null) {
 				throw new CommandFailedException("%s doesn't exist! Use %s for a list of all commands.",
-						"/" + command + " " + args[0], "/" + command + " help");
+						core.command(command + " " + args[0]), core.command(command + " help"));
 			}
-			throw new CommandFailedException("%s doesn't exist! Did you mean %s?", "/" + command + " " + args[0],
-					"/" + command + " " + subCommands.get(similar).usage());
+			throw new CommandFailedException("%s doesn't exist! Did you mean %s?", core.command(command + " " + args[0]),
+					core.command(command + " " + subCommands.get(similar).usage()));
 		}
 		if (!core.isReady() && !sub.name().equals("reload")) {
 			throw new CommandFailedException("The groups and players can't be loaded at the moment! The console shows the reason.");
@@ -249,7 +249,7 @@ public abstract class SubCommands {
 		List<Argument<?>> expected = sub.arguments();
 		boolean greedy = !expected.isEmpty() && expected.getLast().greedy();
 		if (args.size() < sub.required() || args.size() > expected.size() && !greedy) {
-			throw new CommandFailedException("Usage: %s", "/" + (command + " " + sub.usage()).trim());
+			throw new CommandFailedException("Usage: %s", core.command((command + " " + sub.usage()).trim()));
 		}
 		Input input = new Input(sender);
 		for (int i = 0; i < Math.min(args.size(), expected.size()); i++) {

@@ -42,7 +42,12 @@ public class LuckPermsImport {
 	 */
 	public List<File> getFiles() {
 		List<File> files = new ArrayList<>();
-		for (File folder : List.of(new File(core.getPlatform().getDataFolder().getAbsoluteFile().getParentFile(), "LuckPerms"), core.getPlatform().getDataFolder())) {
+		File own = core.getPlatform().getDataFolder().getAbsoluteFile();
+		// The name of the folder is lower case on a proxy
+		File[] luckPerms = own.getParentFile().listFiles((dir, name) -> name.equalsIgnoreCase("LuckPerms"));
+		List<File> folders = new ArrayList<>(luckPerms == null ? List.of() : List.of(luckPerms));
+		folders.add(own);
+		for (File folder : folders) {
 			File[] found = folder.listFiles((dir, name) -> name.endsWith(ENDING));
 			if (found != null) {
 				files.addAll(List.of(found));
@@ -74,7 +79,7 @@ public class LuckPermsImport {
 				defaultGroup = run(LuckPermsExport.read(file.toPath(), Instant.now()), confirmed, report);
 				report.add(ChatColor.GREEN + (confirmed
 						? "Now remove LuckPerms and restart the server, so that both plugins don't work against each other."
-						: "Nothing was changed yet. Import it with " + ChatColor.GOLD + "/mp import " + getName(file) + " confirm"));
+						: "Nothing was changed yet. Import it with " + ChatColor.GOLD + core.command("mp import " + getName(file) + " confirm")));
 			} catch (IOException e) {
 				report.add(ChatColor.RED + file.getName() + " can't be read: " + e.getMessage());
 			}
@@ -129,7 +134,7 @@ public class LuckPermsImport {
 		notes.forEach(note -> report.add(ChatColor.GRAY + "- " + note));
 		if (!core.getConfigFile().isRankDecisive()) {
 			report.add(ChatColor.GRAY + "- In LuckPerms, the group with the higher weight wins. This server still uses the old rule, "
-					+ "use /mp migrate to change that.");
+					+ "use " + core.command("mp migrate") + " to change that.");
 		}
 		return confirmed && newDefault ? LuckPermsExport.DEFAULT_GROUP : null;
 	}

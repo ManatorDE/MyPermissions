@@ -23,17 +23,17 @@ public class MP extends SubCommands {
 	private static final String DATABASE = "database";
 	private static final String FILES = "files";
 	private static final List<String> MIGRATIONS = List.of("confirm", DATABASE, FILES);
-	private static final Argument<String> MIGRATION = new Argument<>(String.join("|", MIGRATIONS), text -> {
-		String migration = text.toLowerCase(Locale.ROOT);
-		if (!MIGRATIONS.contains(migration)) {
-			throw new CommandFailedException("Usage: %s", "/mp migrate [" + String.join("|", MIGRATIONS) + "]");
+	private final Argument<String> migration = new Argument<>(String.join("|", MIGRATIONS), text -> {
+		String typed = text.toLowerCase(Locale.ROOT);
+		if (!MIGRATIONS.contains(typed)) {
+			throw new CommandFailedException("Usage: %s", core.command("mp migrate [" + String.join("|", MIGRATIONS) + "]"));
 		}
-		return migration;
+		return typed;
 	}, before -> MIGRATIONS);
 
-	private static final Argument<Boolean> CONFIRM = new Argument<>("confirm", text -> {
+	private final Argument<Boolean> confirm = new Argument<>("confirm", text -> {
 		if (!text.equalsIgnoreCase("confirm")) {
-			throw new CommandFailedException("Usage: %s", "/mp import <export> [confirm]");
+			throw new CommandFailedException("Usage: %s", core.command("mp import <export> [confirm]"));
 		}
 		return true;
 	}, before -> List.of("confirm"));
@@ -51,11 +51,11 @@ public class MP extends SubCommands {
 		addAlias("rl", "reload");
 		add("check", "Shows why a player has a permission or not", this::checkPermission, arguments.player, arguments.permission);
 		add("migrate", "Shows what changes with the rules of version 2.0.0, applies them with confirm, or moves everything to a database or back to files", 0,
-				this::migrate, MIGRATION);
+				this::migrate, migration);
 		luckPerms = new LuckPermsImport(core);
 		Argument<File> export = new Argument<>("export", this::parseExport,
 				before -> luckPerms.getFiles().stream().map(LuckPermsImport::getName).toList());
-		add("import", "Shows what an export of LuckPerms contains, and imports it with confirm", 1, in -> importLuckPerms(in, export), export, CONFIRM);
+		add("import", "Shows what an export of LuckPerms contains, and imports it with confirm", 1, in -> importLuckPerms(in, export), export, confirm);
 		add("setnamecolor", "Sets the name color of a player", this::setNameColor, arguments.player, Arguments.COLOR);
 		add("setprefixspace", "Adds a space between prefix and name", in -> {
 			core.getConfigFile().setPrefixSpaceEnabled(in.get(Arguments.BOOLEAN));
@@ -79,7 +79,7 @@ public class MP extends SubCommands {
 		core.getPlatform().getCommands().forEach((name, description) -> CMD.sendMessage(sender,
 				ChatColor.GOLD + "/" + name + ChatColor.GRAY + " - " + description));
 		super.sendHelp(sender);
-		CMD.success(sender, "Use for example %s for all commands of a group. More information: %s", "/group help",
+		CMD.success(sender, "Use for example %s for all commands of a group. More information: %s", core.command("group help"),
 				"https://github.com/ManatorDE/MyPermissions");
 	}
 
@@ -130,13 +130,13 @@ public class MP extends SubCommands {
 
 	private void migrate(Input in) {
 		CommandSource sender = in.sender();
-		String migration = in.get(MIGRATION);
-		if (DATABASE.equals(migration) || FILES.equals(migration)) {
+		String typed = in.get(migration);
+		if (DATABASE.equals(typed) || FILES.equals(typed)) {
 			CMD.success(sender, "Copying all groups and players...");
-			new StorageMigration(core).run(DATABASE.equals(migration), message -> CMD.sendMessage(sender, message));
+			new StorageMigration(core).run(DATABASE.equals(typed), message -> CMD.sendMessage(sender, message));
 			return;
 		}
-		boolean confirmed = migration != null;
+		boolean confirmed = typed != null;
 		CMD.success(sender, "Checking all players...");
 		new Migration(core).run(confirmed, report -> report.forEach(line -> CMD.sendMessage(sender, line)));
 	}
@@ -153,7 +153,7 @@ public class MP extends SubCommands {
 
 	private void importLuckPerms(Input in, Argument<File> export) {
 		CommandSource sender = in.sender();
-		boolean confirmed = in.get(CONFIRM) != null;
+		boolean confirmed = in.get(confirm) != null;
 		CMD.success(sender, "Reading the export of LuckPerms...");
 		luckPerms.run(in.get(export), confirmed, report -> report.forEach(line -> CMD.sendMessage(sender, line)));
 	}

@@ -1,0 +1,9 @@
+{
+  "id": "mypermissions",
+  "name": "MyPermissions",
+  "version": "${project.version}",
+  "description": "Permissions and groups for the commands of the proxy",
+  "url": "https://github.com/ManatorDE/MyPermissions",
+  "authors": ["ManatorDE"],
+  "main": "de.manator.mypermissions.velocity.VelocityPlugin"
+}

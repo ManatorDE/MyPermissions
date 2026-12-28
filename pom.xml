@@ -16,6 +16,8 @@
 		<module>folia</module>
 		<!-- The plugin for Spigot, Paper and Folia -->
 		<module>spigot</module>
+		<!-- The plugin for the proxy Velocity -->
+		<module>velocity</module>
 	</modules>
 
 	<properties>

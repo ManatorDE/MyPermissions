@@ -56,7 +56,7 @@ public class Permissions extends SubCommands {
 		CMD.success(in.sender(), "The permission %s was given to the player %s!" + end, permission, name);
 		if (ph.getData(name).negatedPermissions().contains(permission)) {
 			CMD.error(in.sender(), "It has no effect yet, because it is also negated. Use %s to change that.",
-					"/permissions removenegation " + name + " " + permission);
+					core.command("permissions removenegation " + name + " " + permission));
 		}
 	}
 
