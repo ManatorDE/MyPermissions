@@ -6,9 +6,7 @@ import java.time.Duration;
 import java.util.LinkedList;
 import java.util.List;
 
-import org.bukkit.Bukkit;
-
-import de.manator.mypermissions.Main;
+import de.manator.mypermissions.MyPermissions;
 import de.manator.mypermissions.commands.Arguments;
 import de.manator.mypermissions.commands.CommandFailedException;
 import de.manator.mypermissions.groups.Group;
@@ -32,10 +30,10 @@ class Actions {
     record Result(String target, Notice notice) {
     }
 
-    private final Main main;
+    private final MyPermissions core;
 
-    Actions(Main main) {
-        this.main = main;
+    Actions(MyPermissions core) {
+        this.core = core;
     }
 
     /**
@@ -49,18 +47,18 @@ class Actions {
                 return createGroup(form);
             }
             case "/settings" -> {
-                main.getConfigFile().setPrefixSpaceEnabled(form.isChecked("prefix-space"));
-                main.getConfigFile().setSuffixSpaceEnabled(form.isChecked("suffix-space"));
-                main.reloadPlayers();
+                core.getConfigFile().setPrefixSpaceEnabled(form.isChecked("prefix-space"));
+                core.getConfigFile().setSuffixSpaceEnabled(form.isChecked("suffix-space"));
+                core.reloadPlayers();
                 return new Result("/manage", Notice.success("Settings saved."));
             }
             case "/settings/reload" -> {
-                main.getConfigFile().reload();
-                boolean playersLoaded = main.getPlayerHandler().reload();
-                boolean groupsLoaded = main.getGroupHandler().loadGroups();
-                main.reloadPlayers();
+                core.getConfigFile().reload();
+                boolean playersLoaded = core.getPlayerHandler().reload();
+                boolean groupsLoaded = core.getGroupHandler().loadGroups();
+                core.reloadPlayers();
                 return new Result("/manage", playersLoaded && groupsLoaded ? Notice.success("Groups and players reloaded.")
-                        : Notice.error("Not everything was reloaded. " + String.join(" ", main.getGroupHandler().getLoadErrors())));
+                        : Notice.error("Not everything was reloaded. " + String.join(" ", core.getGroupHandler().getLoadErrors())));
             }
             default -> {
                 // A form of a group or player
@@ -71,18 +69,18 @@ class Actions {
         if (parts.length != 4) {
             return null;
         }
-        Group group = parts[1].equals("groups") ? main.getGroupHandler().getGroup(parts[2]) : null;
+        Group group = parts[1].equals("groups") ? core.getGroupHandler().getGroup(parts[2]) : null;
         if (group != null) {
             return handleGroup(group, parts[3], form);
         }
-        if (parts[1].equals("players") && main.getPlayerHandler().isKnown(parts[2])) {
+        if (parts[1].equals("players") && core.getPlayerHandler().isKnown(parts[2])) {
             return handlePlayer(parts[2], parts[3], form);
         }
         return null;
     }
 
     private Result createGroup(Form form) {
-        GroupHandler gh = main.getGroupHandler();
+        GroupHandler gh = core.getGroupHandler();
         String name = form.text("new-group-name").trim();
         String superName = form.text("new-group-super");
 
@@ -97,12 +95,12 @@ class Actions {
         if (error != null) {
             return new Result("/create-group", Notice.error(error));
         }
-        Bukkit.getScheduler().runTask(main, () -> main.getConfigs().updateGroups());
+        core.getPlatform().runOnMainThread(core.getPlatform()::groupsChanged);
         return new Result(path("groups", name), Notice.success("Group " + name + " created."));
     }
 
     private Result handleGroup(Group g, String action, Form form) {
-        GroupHandler gh = main.getGroupHandler();
+        GroupHandler gh = core.getGroupHandler();
         Notice notice;
         switch (action) {
             case "settings" -> notice = saveGroupSettings(g, form);
@@ -113,19 +111,19 @@ class Actions {
             case "remove-player" -> notice = removePlayer(g, form.text("player-name"));
             case "delete" -> {
                 gh.deleteGroup(g);
-                Bukkit.getScheduler().runTask(main, () -> main.groupDeleted(g));
+                core.getPlatform().runOnMainThread(() -> core.groupDeleted(g));
                 return new Result("/groups", Notice.success("Group " + g.getName() + " deleted."));
             }
             default -> {
                 return null;
             }
         }
-        main.reloadPlayers();
+        core.reloadPlayers();
         return new Result(path("groups", g.getName()), notice);
     }
 
     private Notice setParent(Group g, String name) {
-        GroupHandler gh = main.getGroupHandler();
+        GroupHandler gh = core.getGroupHandler();
         Group parent = gh.getGroup(name);
         if (parent == null && !name.isEmpty()) {
             return Notice.error("The group " + name + " doesn't exist anymore.");
@@ -139,7 +137,7 @@ class Actions {
      * Saves the settings through the GroupHandler, so they are written to the group files as well
      */
     private Notice saveGroupSettings(Group g, Form form) {
-        GroupHandler gh = main.getGroupHandler();
+        GroupHandler gh = core.getGroupHandler();
         int rank;
         try {
             rank = Integer.parseInt(form.text("group-rank").trim());
@@ -152,7 +150,7 @@ class Actions {
         Group defaultGroup = gh.getDefault();
         boolean isDefault = defaultGroup != null && defaultGroup.getName().equals(g.getName());
         if (form.isChecked("group-default") && !isDefault) {
-            main.setDefaultGroup(g);
+            core.setDefaultGroup(g);
         } else if (!form.isChecked("group-default") && isDefault) {
             gh.removeDefault();
         }
@@ -173,7 +171,7 @@ class Actions {
     }
 
     private Result handlePlayer(String player, String action, Form form) {
-        PlayerHandler ph = main.getPlayerHandler();
+        PlayerHandler ph = core.getPlayerHandler();
         Notice notice;
         switch (action) {
             case "permissions" -> notice = saved(form.has("allowed") && form.has("denied")
@@ -190,13 +188,13 @@ class Actions {
                     notice = Notice.success("Settings saved.");
                 }
             }
-            case "add-group" -> notice = addPlayer(main.getGroupHandler().getGroup(form.text("group")), player, form.text("duration"));
-            case "remove-group" -> notice = removePlayer(main.getGroupHandler().getGroup(form.text("group")), player);
+            case "add-group" -> notice = addPlayer(core.getGroupHandler().getGroup(form.text("group")), player, form.text("duration"));
+            case "remove-group" -> notice = removePlayer(core.getGroupHandler().getGroup(form.text("group")), player);
             default -> {
                 return null;
             }
         }
-        main.reloadPlayers();
+        core.reloadPlayers();
         return new Result(path("players", player), notice);
     }
 
@@ -207,7 +205,7 @@ class Actions {
     private LinkedList<String> withoutEnded(Form form, String field, String player, Kind kind) {
         LinkedList<String> permissions = form.lines(field);
         List<String> ended = form.lines(field + "-temporary");
-        ended.removeAll(main.getPlayerHandler().getData(player).get(kind));
+        ended.removeAll(core.getPlayerHandler().getData(player).get(kind));
         permissions.removeAll(ended);
         return permissions;
     }
@@ -222,7 +220,7 @@ class Actions {
         Notice notice = give(player, kind, permission, form.text("permission-duration"),
                 permission + " is already " + state + " for " + player + " without an end.",
                 permission + " is now " + state + " for " + player);
-        boolean denied = kind == Kind.PERMISSION && main.getPlayerHandler().getNegatedPermissions(player).contains(permission);
+        boolean denied = kind == Kind.PERMISSION && core.getPlayerHandler().getNegatedPermissions(player).contains(permission);
         return notice.error() || !denied ? notice
                 : Notice.success(notice.text() + " It has no effect yet, because it is also denied.");
     }
@@ -234,7 +232,7 @@ class Actions {
      * @param given  The start of the answer if it worked
      */
     private Notice give(String player, Kind kind, String value, String duration, String exists, String given) {
-        PlayerHandler ph = main.getPlayerHandler();
+        PlayerHandler ph = core.getPlayerHandler();
         Duration time;
         try {
             time = duration.isBlank() ? null : Arguments.DURATION.parser().parse(duration.trim());
@@ -249,7 +247,7 @@ class Actions {
     }
 
     private Notice addPlayer(Group g, String name, String duration) {
-        String player = main.getPlayerHandler().findPlayer(name);
+        String player = core.getPlayerHandler().findPlayer(name);
         if (g == null) {
             return Notice.error("The group doesn't exist anymore.");
         } else if (player == null) {
@@ -260,11 +258,11 @@ class Actions {
     }
 
     private Notice removePlayer(Group g, String player) {
-        PlayerHandler ph = main.getPlayerHandler();
+        PlayerHandler ph = core.getPlayerHandler();
         if (g == null || !ph.isKnown(player) || !ph.removeGroup(g, player)) {
             return Notice.error("Nothing changed, because " + player + " is not in the group.");
         }
-        Group defaultGroup = main.getGroupHandler().getDefault();
+        Group defaultGroup = core.getGroupHandler().getDefault();
         boolean returns = defaultGroup != null && defaultGroup.getName().equals(g.getName()) && !ph.isExcluded(player);
         return Notice.success(player + " is no longer in the group " + g.getName() + "." + (returns
                 ? " It is the default group, so the next login adds the player again, unless you keep the player out of it." : ""));

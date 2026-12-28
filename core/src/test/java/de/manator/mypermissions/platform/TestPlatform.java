@@ -1,12 +1,13 @@
 package de.manator.mypermissions.platform;
 
 import java.io.File;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.logging.Logger;
 
 /**
@@ -64,10 +65,13 @@ public class TestPlatform implements Platform {
 	}
 
 	private final File dataFolder;
-	private final Queue<Runnable> tasks = new ArrayDeque<>();
+	private final Queue<Runnable> tasks = new ConcurrentLinkedQueue<>();
 
 	/** All players that were ever on the server */
 	public final List<TestPlayer> players = new ArrayList<>();
+
+	/** All permissions with their descriptions */
+	public final Map<String, String> knownPermissions = new TreeMap<>(Map.of("test.fly", "Allows to fly"));
 
 	/** Names of all groups that the core reported as deleted */
 	public final List<String> removedGroups = new ArrayList<>();
@@ -127,6 +131,11 @@ public class TestPlatform implements Platform {
 	}
 
 	@Override
+	public int getMaxPlayers() {
+		return 20;
+	}
+
+	@Override
 	public TestPlayer getOnlinePlayer(String name) {
 		return getOnlinePlayers().stream().filter(player -> player.getName().equals(name)).findAny().orElse(null);
 	}
@@ -153,7 +162,7 @@ public class TestPlatform implements Platform {
 
 	@Override
 	public Map<String, String> getKnownPermissions() {
-		return Map.of("test.fly", "Allows to fly");
+		return knownPermissions;
 	}
 
 	@Override

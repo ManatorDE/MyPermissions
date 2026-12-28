@@ -47,6 +47,12 @@ public interface Platform {
 	List<? extends PlatformPlayer> getOnlinePlayers();
 
 	/**
+	 * Gets how many players can be on the server
+	 * @return The number of slots
+	 */
+	int getMaxPlayers();
+
+	/**
 	 * Finds a player that is on the server
 	 * @param name The exact name
 	 * @return The player or null

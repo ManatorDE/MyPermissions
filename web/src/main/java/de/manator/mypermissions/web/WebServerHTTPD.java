@@ -1,6 +1,6 @@
 package de.manator.mypermissions.web;
 
-import de.manator.mypermissions.Main;
+import de.manator.mypermissions.MyPermissions;
 import de.manator.mypermissions.groups.Group;
 
 import fi.iki.elonen.NanoHTTPD;
@@ -23,7 +23,7 @@ public class WebServerHTTPD extends NanoHTTPD {
 
     private static final String HTML = "text/html; charset=utf-8";
 
-    private final Main main;
+    private final MyPermissions core;
 
     /**
      * Only own files may be loaded, except for the heads of the players. This way, markup that
@@ -41,16 +41,16 @@ public class WebServerHTTPD extends NanoHTTPD {
 
     private final Actions actions;
 
-    public WebServerHTTPD(Main main, int port) {
+    public WebServerHTTPD(MyPermissions core, int port) {
         super(port);
-        this.main = main;
-        this.pages = new Pages(main);
-        this.actions = new Actions(main);
+        this.core = core;
+        this.pages = new Pages(core);
+        this.actions = new Actions(core);
         try {
             start(SOCKET_READ_TIMEOUT, false);
-            main.getLogger().info("Web interface started on port " + port);
+            core.getPlatform().getLogger().info("Web interface started on port " + port);
         } catch (Exception e) {
-            main.getLogger().severe("Could not start web interface on port " + port + ": " + e.getMessage());
+            core.getPlatform().getLogger().severe("Could not start web interface on port " + port + ": " + e.getMessage());
         }
     }
 
@@ -106,7 +106,7 @@ public class WebServerHTTPD extends NanoHTTPD {
             return withSession(redirect("/login"), "", 0);
         }
 
-        if (!main.isReady()) {
+        if (!core.isReady()) {
             return get ? notReady() : refuse("/");
         }
 
@@ -178,9 +178,9 @@ public class WebServerHTTPD extends NanoHTTPD {
             return null;
         }
         if (parts[1].equals("players")) {
-            return main.getPlayerHandler().isKnown(parts[2]) ? pages.player(parts[2]) : null;
+            return core.getPlayerHandler().isKnown(parts[2]) ? pages.player(parts[2]) : null;
         }
-        Group g = parts[1].equals("groups") ? main.getGroupHandler().getGroup(parts[2]) : null;
+        Group g = parts[1].equals("groups") ? core.getGroupHandler().getGroup(parts[2]) : null;
         return g == null ? null : pages.group(g);
     }
 
@@ -210,8 +210,8 @@ public class WebServerHTTPD extends NanoHTTPD {
         if (!throttle.tryLogin(address)) {
             return page(Response.Status.TOO_MANY_REQUESTS, pages.login(), Notice.error("Too many attempts. Try again in a minute."));
         }
-        boolean usernameOk = matches(main.getConfigFile().getUsername(), form.text("username"));
-        boolean passwordOk = matches(main.getConfigFile().getPassword(), form.text("password"));
+        boolean usernameOk = matches(core.getConfigFile().getUsername(), form.text("username"));
+        boolean passwordOk = matches(core.getConfigFile().getPassword(), form.text("password"));
         if (!usernameOk || !passwordOk) {
             return page(Response.Status.OK, pages.login(), Notice.error("The user name or password is wrong."));
         }
@@ -241,7 +241,7 @@ public class WebServerHTTPD extends NanoHTTPD {
             session.parseBody(new HashMap<>());
             return new Form(session.getParameters());
         } catch (IOException | ResponseException e) {
-            main.getLogger().warning("Could not read web request: " + e.getMessage());
+            core.getPlatform().getLogger().warning("Could not read web request: " + e.getMessage());
             return null;
         }
     }

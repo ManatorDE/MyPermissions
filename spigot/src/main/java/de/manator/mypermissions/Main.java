@@ -107,7 +107,7 @@ public class Main extends JavaPlugin {
 		getLogger().info("Initializing webserver...");
 		if(server == null) {
 			if(getConfigFile().isWebServerEnabled()) {
-                server = new WebServerHTTPD(this, getConfigFile().getWebserverPort());
+                server = new WebServerHTTPD(core, getConfigFile().getWebserverPort());
             }
 		}
 		getLogger().info("Webserver initialized!");

@@ -13,14 +13,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
-
-import de.manator.mypermissions.Main;
+import de.manator.mypermissions.MyPermissions;
 import de.manator.mypermissions.commands.Arguments;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
-import de.manator.mypermissions.permissions.KnownPermissions;
+import de.manator.mypermissions.platform.PlatformPlayer;
 import de.manator.mypermissions.players.PlayerData.Kind;
 import de.manator.mypermissions.players.PlayerHandler;
 import de.manator.mypermissions.text.ChatColor;
@@ -48,20 +45,20 @@ class Pages {
 
     private static final int SUGGESTIONS = 20;
 
-    private final Main main;
+    private final MyPermissions core;
 
-    Pages(Main main) {
-        this.main = main;
+    Pages(MyPermissions core) {
+        this.core = core;
     }
 
     Page overview() {
-        List<String> online = Bukkit.getOnlinePlayers().stream().map(Player::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList();
-        Group defaultGroup = main.getGroupHandler().getDefault();
+        List<String> online = core.getPlatform().getOnlinePlayers().stream().map(PlatformPlayer::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList();
+        Group defaultGroup = core.getGroupHandler().getDefault();
         return new Page("Overview", "/", Template.render("pages/overview",
                 "heading", Components.heading("Overview"),
                 "online", online.size(),
-                "slots", Bukkit.getMaxPlayers(),
-                "known", main.getPlayerHandler().getPlayers().size(),
+                "slots", core.getPlatform().getMaxPlayers(),
+                "known", core.getPlayerHandler().getPlayers().size(),
                 "players", Html.join(
                         Components.rows(online.subList(0, Math.min(PAGE_SIZE, online.size())), this::playerRow, "Nobody is online."),
                         online.size() > PAGE_SIZE ? Components.more("/players", "Show all players") : Html.EMPTY),
@@ -84,7 +81,7 @@ class Pages {
      */
     Page playerList(Form query) {
         String text = query.text("q").trim();
-        Group group = main.getGroupHandler().getGroup(query.text("group"));
+        Group group = core.getGroupHandler().getGroup(query.text("group"));
         List<String> players = findPlayers(text, group);
 
         int pages = Math.max(1, (players.size() + PAGE_SIZE - 1) / PAGE_SIZE);
@@ -102,7 +99,7 @@ class Pages {
                 "heading", Components.heading("Players"),
                 "lead", players.size() + (players.size() == 1 ? " player" : " players"),
                 "filter", search,
-                "rows", Components.rows(visible, this::playerRowWithStatus, main.getPlayerHandler().getPlayers().isEmpty()
+                "rows", Components.rows(visible, this::playerRowWithStatus, core.getPlayerHandler().getPlayers().isEmpty()
                         ? "Nobody has joined the server yet." : "No player matches. Try a shorter name or all groups."),
                 "pager", Components.pager(page, pages, number -> "/players?q=" + encode(text) + "&group=" + encode(groupName) + "&page=" + number)));
     }
@@ -120,7 +117,7 @@ class Pages {
      * @param text Only gets the first ones that contain it, or all if it is empty
      */
     Map<String, String> suggestPermissions(String text) {
-        Map<String, String> known = KnownPermissions.get();
+        Map<String, String> known = core.getPlatform().getKnownPermissions();
         if (text.isBlank()) {
             return known;
         }
@@ -132,16 +129,16 @@ class Pages {
     }
 
     private List<String> findPlayers(String text, Group group) {
-        PlayerHandler ph = main.getPlayerHandler();
+        PlayerHandler ph = core.getPlayerHandler();
         String part = text.toLowerCase(Locale.ROOT);
         return (group == null ? ph.getPlayers() : ph.getPlayers(group)).stream()
                 .filter(name -> name.toLowerCase(Locale.ROOT).contains(part)).sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
     Page group(Group g) {
-        GroupHandler gh = main.getGroupHandler();
+        GroupHandler gh = core.getGroupHandler();
         String name = g.getName();
-        List<String> members = main.getPlayerHandler().getPlayers(g);
+        List<String> members = core.getPlayerHandler().getPlayers(g);
 
         List<Group> ancestors = g.getLineage().reversed().stream().skip(1).toList();
 
@@ -155,7 +152,7 @@ class Pages {
                         previewed("prefix", g.getShownPrefix())),
                 Components.input("group-suffix", "text", "Suffix", "", editable(g.getSuffix()),
                         previewed("suffix", g.getShownSuffix())),
-                Components.input("group-rank", "number", "Rank", main.getConfigFile().isRankDecisive()
+                Components.input("group-rank", "number", "Rank", core.getConfigFile().isRankDecisive()
                         ? "The highest rank decides on permissions, prefix and suffix" : "The highest rank decides on prefix and suffix", g.getRank(), Map.of()),
                 Components.check("group-default", "Default group", "Players join it automatically, those who are online immediately", isDefault(g)),
                 Components.check("group-op", "OP", "All players of the group become operators", g.isOp())));
@@ -192,7 +189,7 @@ class Pages {
     }
 
     Page player(String player) {
-        PlayerHandler ph = main.getPlayerHandler();
+        PlayerHandler ph = core.getPlayerHandler();
         List<ChatColor> colors = Arrays.stream(ChatColor.values()).filter(color -> color.isColor() || color == ChatColor.RESET).toList();
 
         Html permissions = Components.panel("Permissions", Components.permissionForm(path("players", player, "permissions"),
@@ -248,10 +245,10 @@ class Pages {
         return new Page("Settings", "/manage", Template.render("pages/manage",
                 "heading", Components.heading("Settings"),
                 "first", Components.panel("Names", Components.form("/settings", "Save settings",
-                        Components.check("prefix-space", "Space after the prefix", "", main.getConfigFile().isPrefixSpaceEnabled()),
-                        Components.check("suffix-space", "Space before the suffix", "", main.getConfigFile().isSuffixSpaceEnabled()))),
+                        Components.check("prefix-space", "Space after the prefix", "", core.getConfigFile().isPrefixSpaceEnabled()),
+                        Components.check("suffix-space", "Space before the suffix", "", core.getConfigFile().isSuffixSpaceEnabled()))),
                 "second", Components.panel("Reload", Components.form("/settings/reload", "Reload groups and players",
-                        new Html(main.getConfigFile().isDatabaseEnabled()
+                        new Html(core.getConfigFile().isDatabaseEnabled()
                                 ? "<p>Needed after editing the config.yml by hand. Changes in the database are loaded automatically.</p>"
                                 : "<p>Needed after editing the files of the plugin by hand.</p>")))));
     }
@@ -275,7 +272,7 @@ class Pages {
      * Replaces all pages as long as groups and players can't be loaded
      */
     Page notReady() {
-        List<String> errors = main.getGroupHandler().getLoadErrors();
+        List<String> errors = core.getGroupHandler().getLoadErrors();
         return new Page("Groups and players can't be loaded", "", Template.render("pages/single",
                 "heading", Components.heading("Groups and players can't be loaded"),
                 "content", Html.join(
@@ -291,7 +288,7 @@ class Pages {
      * Gets all groups, the highest rank first
      */
     private List<Group> groups() {
-        return main.getGroupHandler().getGroups().stream()
+        return core.getGroupHandler().getGroups().stream()
                 .sorted(Comparator.comparingInt(Group::getRank).reversed().thenComparing(Group::getName, String.CASE_INSENSITIVE_ORDER))
                 .toList();
     }
@@ -305,7 +302,7 @@ class Pages {
      * A group from which another one inherits
      */
     private Html ancestorRow(Group g) {
-        GroupHandler gh = main.getGroupHandler();
+        GroupHandler gh = core.getGroupHandler();
         return Components.row(path("groups", g.getName()), Components.rank(g.getRank()), g.getName(),
                 Components.note(gh.getPermissions(g).size() + " allowed, " + gh.getNegatedPermissions(g).size() + " denied"));
     }
@@ -319,7 +316,7 @@ class Pages {
      */
     private Html playerRowWithStatus(String player) {
         return Components.row(path("players", player), Components.avatar(player), player, playerTag(player),
-                Bukkit.getPlayerExact(player) != null ? Components.badge("Online") : Html.EMPTY);
+                core.getPlatform().getOnlinePlayer(player) != null ? Components.badge("Online") : Html.EMPTY);
     }
 
     private Html groupTag(Group g) {
@@ -327,13 +324,13 @@ class Pages {
     }
 
     /**
-     * Shows a player with the prefix and suffix of the highest group, see {@link Main#reloadPlayer}
+     * Shows a player with the prefix and suffix of the highest group, as in the game
      */
     private Html playerTag(String player) {
-        PlayerHandler ph = main.getPlayerHandler();
+        PlayerHandler ph = core.getPlayerHandler();
         Group highest = null;
         for (String name : ph.getGroups(player)) {
-            Group g = main.getGroupHandler().getGroup(name);
+            Group g = core.getGroupHandler().getGroup(name);
             if (g != null && (highest == null || highest.getRank() < g.getRank())) {
                 highest = g;
             }
@@ -345,7 +342,7 @@ class Pages {
     private Html nameTag(Group g, String player, ChatColor color) {
         return Components.nameTag(new NameTag(g == null ? "" : nonNull(g.getShownPrefix()), player, color,
                 g == null ? "" : nonNull(g.getShownSuffix()),
-                main.getConfigFile().isPrefixSpaceEnabled(), main.getConfigFile().isSuffixSpaceEnabled()));
+                core.getConfigFile().isPrefixSpaceEnabled(), core.getConfigFile().isSuffixSpaceEnabled()));
     }
 
     /**
@@ -361,7 +358,7 @@ class Pages {
      * @return For example "until 2027-01-31 12:00, 29d 3h left", empty if it is permanent
      */
     private String end(String player, Kind kind, String value) {
-        return Arguments.describeEnd(main.getPlayerHandler().getData(player).getExpiry(kind, value)).replaceAll("^ \\(|\\)$", "");
+        return Arguments.describeEnd(core.getPlayerHandler().getData(player).getExpiry(kind, value)).replaceAll("^ \\(|\\)$", "");
     }
 
     /**
@@ -369,7 +366,7 @@ class Pages {
      */
     private Map<String, String> ends(String player, Kind kind) {
         Map<String, String> ends = new TreeMap<>();
-        for (String value : main.getPlayerHandler().getData(player).get(kind)) {
+        for (String value : core.getPlayerHandler().getData(player).get(kind)) {
             String end = end(player, kind, value);
             if (!end.isEmpty()) {
                 ends.put(value, end);
@@ -390,7 +387,7 @@ class Pages {
     }
 
     private boolean isDefault(Group g) {
-        Group defaultGroup = main.getGroupHandler().getDefault();
+        Group defaultGroup = core.getGroupHandler().getDefault();
         return defaultGroup != null && defaultGroup.getName().equals(g.getName());
     }
 

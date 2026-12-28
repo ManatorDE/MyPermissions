@@ -54,6 +54,11 @@ record BukkitPlatform(Main main) implements Platform {
 	}
 
 	@Override
+	public int getMaxPlayers() {
+		return Bukkit.getMaxPlayers();
+	}
+
+	@Override
 	public BukkitPlayer getOnlinePlayer(String name) {
 		Player player = Bukkit.getPlayerExact(name);
 		return player == null ? null : new BukkitPlayer(player);
