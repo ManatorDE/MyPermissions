@@ -1,0 +1,27 @@
+plugins {
+	id 'mypermissions.plugin'
+}
+
+base {
+	archivesName = 'MyPermissions'
+}
+
+dependencies {
+	implementation project(':core')
+	implementation project(':web')
+	implementation project(':folia')
+	implementation libs.paperlib
+	compileOnly libs.spigot.api
+	compileOnly(libs.essentialsx) {
+		transitive = false
+	}
+
+	testImplementation project(path: ':core', configuration: 'tests')
+	testImplementation project(path: ':web', configuration: 'tests')
+	// MockBukkit needs the Paper API, which contains the Spigot API
+	testImplementation libs.paper.api
+	testImplementation libs.mockbukkit
+	testImplementation(libs.essentialsx) {
+		transitive = false
+	}
+}

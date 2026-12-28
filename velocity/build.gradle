@@ -1,0 +1,24 @@
+plugins {
+	id 'mypermissions.plugin'
+}
+
+base {
+	archivesName = 'MyPermissions-Velocity'
+}
+
+dependencies {
+	implementation project(':core')
+	implementation project(':web')
+	compileOnly libs.velocity.api
+
+	testImplementation libs.velocity.api
+	testImplementation libs.mockito
+}
+
+tasks.named('processResources') {
+	def properties = [version: version]
+	inputs.properties(properties)
+	filesMatching('velocity-plugin.json') {
+		expand(properties)
+	}
+}

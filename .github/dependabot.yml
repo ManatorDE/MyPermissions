@@ -1,7 +1,7 @@
 # Opens pull requests for new versions of dependencies. GitHub reads this file from main.
 version: 2
 updates:
-  - package-ecosystem: maven
+  - package-ecosystem: gradle
     directory: /
     target-branch: development
     schedule:
@@ -9,7 +9,7 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      maven:
+      gradle:
         patterns: ["*"]
     ignore:
       # These decide which servers the plugin is built for and are changed by hand

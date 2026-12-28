@@ -1,0 +1,25 @@
+// A module that builds a finished plugin: its JAR in build/libs contains the other modules and all libraries
+
+plugins {
+	id 'mypermissions.module'
+	id 'com.gradleup.shadow'
+}
+
+tasks.named('jar') {
+	// Only the classes of this module
+	archiveClassifier = 'plain'
+}
+
+tasks.named('shadowJar') {
+	archiveClassifier = ''
+	addMultiReleaseAttribute = false
+	// Other plugins can bring another version of the same library
+	relocate 'org.mariadb.jdbc', 'de.manator.mypermissions.lib.mariadb'
+	// Not used by plugins
+	exclude 'META-INF/versions/**'
+	exclude 'META-INF/native-image/**'
+	mergeServiceFiles()
+	filesMatching('META-INF/services/**') {
+		duplicatesStrategy = DuplicatesStrategy.INCLUDE
+	}
+}

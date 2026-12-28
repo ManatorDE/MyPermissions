@@ -1,0 +1,16 @@
+plugins {
+	id 'mypermissions.module'
+}
+
+dependencies {
+	// For MariaDB and MySQL
+	implementation(libs.mariadb) {
+		// Only for logins with Windows accounts
+		exclude group: 'com.github.waffle', module: 'waffle-jna'
+	}
+	compileOnly libs.gson
+
+	testImplementation libs.gson
+	// A database in the memory for the tests
+	testImplementation libs.h2
+}

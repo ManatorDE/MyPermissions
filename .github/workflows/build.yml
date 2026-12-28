@@ -43,22 +43,22 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: maven
+          cache: gradle
 
       - name: Build
         env:
           TEST_DATABASE: 127.0.0.1:3306/test
           TEST_DATABASE_USER: test
           TEST_DATABASE_PASSWORD: test
-        run: mvn --batch-mode --no-transfer-progress verify
+        run: ./gradlew build
 
-      - name: Check the version in pom.xml, plugin.yml and CHANGELOG.md
+      - name: Check the version in gradle.properties, plugin.yml and CHANGELOG.md
         id: version
         run: |
-          version=$(mvn --quiet --batch-mode --non-recursive help:evaluate -Dexpression=project.version -DforceStdout)
-          plugin=$(unzip -p "spigot/target/MyPermissions-${version}.jar" plugin.yml | sed -n 's/^version:[[:space:]]*//p' | tr -d "\r\"'")
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          plugin=$(unzip -p "spigot/build/libs/MyPermissions-${version}.jar" plugin.yml | sed -n 's/^version:[[:space:]]*//p' | tr -d "\r\"'")
           if [ "$version" != "$plugin" ]; then
-            echo "::error::pom.xml has version '$version', but plugin.yml has '$plugin'"
+            echo "::error::gradle.properties has version '$version', but plugin.yml has '$plugin'"
             exit 1
           fi
           if ! grep -qxF "## $version" <<< "$(tr -d '\r' < CHANGELOG.md)"; then
@@ -81,7 +81,7 @@ jobs:
         run: |
           awk -F, 'NR > 1 { missed += $8; covered += $9 }
             END { printf "Test coverage: %.1f %% of the lines\n", 100 * covered / (missed + covered) }' \
-            spigot/target/site/jacoco-aggregate/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
+            build/reports/jacoco/testCodeCoverageReport/testCodeCoverageReport.csv >> "$GITHUB_STEP_SUMMARY"
 
       # Test results, coverage and SpotBugs findings
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -89,21 +89,21 @@ jobs:
         with:
           name: reports
           path: |
-            */target/surefire-reports/
-            */target/site/
-            */target/spotbugsXml.xml
+            build/reports/
+            */build/reports/
+            */build/test-results/
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: plugin
-          path: spigot/target/MyPermissions-${{ steps.version.outputs.version }}.jar
+          path: spigot/build/libs/MyPermissions-${{ steps.version.outputs.version }}.jar
           if-no-files-found: error
 
       # Not published yet
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: plugin-velocity
-          path: velocity/target/MyPermissions-Velocity-${{ steps.version.outputs.version }}.jar
+          path: velocity/build/libs/MyPermissions-Velocity-${{ steps.version.outputs.version }}.jar
           if-no-files-found: error
 
   # Installs the plugin on real Paper and Folia servers and uses it with a player and a browser
@@ -278,7 +278,7 @@ jobs:
         run: |
           tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[].ref')
           if grep -qxF "refs/tags/v$VERSION" <<< "$tags"; then
-            echo "::notice::Version $VERSION is already published. Raise the version in pom.xml and plugin.yml and describe it in CHANGELOG.md to publish a new one."
+            echo "::notice::Version $VERSION is already published. Raise the version in gradle.properties and plugin.yml and describe it in CHANGELOG.md to publish a new one."
             echo "publish=false" >> "$GITHUB_OUTPUT"
           else
             echo "publish=true" >> "$GITHUB_OUTPUT"

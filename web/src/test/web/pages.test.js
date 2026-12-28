@@ -1,5 +1,5 @@
 // Tests the web interface in a real browser, with the example data of WebPreview.
-// Start it first with "mvn test-compile exec:exec". Environment:
+// Start it first with "./gradlew :web:preview". Environment:
 //   URL        the address of the preview, http://localhost:8080 by default
 //   CHROMIUM   the path of an installed Chromium, otherwise the one of Playwright is used
 import assert from 'node:assert/strict'

@@ -1,0 +1,94 @@
+// What all modules have in common: Java, tests, test coverage and SpotBugs
+
+plugins {
+	id 'java-library'
+	id 'jacoco'
+	id 'com.github.spotbugs'
+}
+
+def libs = extensions.getByType(VersionCatalogsExtension).named('libs')
+
+group = 'de.manator'
+
+// Other modules can use the classes of the tests, too: testImplementation project(path: ':core', configuration: 'tests')
+def testJar = tasks.register('testJar', Jar) {
+	archiveClassifier = 'tests'
+	from sourceSets.test.output
+}
+configurations.consumable('tests')
+artifacts.add('tests', testJar)
+
+dependencies {
+	testImplementation platform(libs.findLibrary('junit-bom').get())
+	testImplementation libs.findLibrary('junit-jupiter').get()
+	testRuntimeOnly libs.findLibrary('junit-launcher').get()
+	spotbugsPlugins libs.findLibrary('findsecbugs').get()
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = 21
+}
+
+tasks.named('test', Test) {
+	useJUnitPlatform()
+	testLogging {
+		events 'skipped', 'failed'
+		exceptionFormat = 'full'
+	}
+	// With another database, the tests have to run again
+	inputs.property('database', providers.environmentVariable('TEST_DATABASE').orElse(''))
+	finalizedBy 'jacocoTestReport'
+}
+
+// Measures the test coverage. The report of a module is build/reports/jacoco/test/html/index.html
+jacoco {
+	toolVersion = libs.findVersion('jacoco').get().requiredVersion
+}
+
+tasks.named('jacocoTestReport') {
+	dependsOn 'test'
+}
+
+tasks.named('jacocoTestCoverageVerification') {
+	dependsOn 'test'
+	violationRules {
+		rule {
+			limit {
+				// Raise this when the coverage grows, never lower it
+				counter = 'LINE'
+				minimum = 0.70
+			}
+		}
+	}
+}
+
+tasks.withType(JacocoReportBase).configureEach {
+	// Copied from bStats
+	classDirectories.setFrom(files(sourceSets.main.output.classesDirs).asFileTree.matching {
+		exclude 'de/manator/mypermissions/Metrics*'
+	})
+}
+
+tasks.named('check') {
+	dependsOn 'jacocoTestCoverageVerification'
+}
+
+// Searches for bugs and security problems. Known exceptions are in spotbugs-exclude.xml
+spotbugs {
+	toolVersion = libs.findVersion('spotbugs').get().requiredVersion
+	effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
+	reportLevel = com.github.spotbugs.snom.Confidence.valueOf('MEDIUM')
+	excludeFilter = rootProject.file('spotbugs-exclude.xml')
+}
+
+tasks.named('spotbugsMain') {
+	reports {
+		create('html') { required = true }
+		create('xml') { required = true }
+	}
+}
+
+tasks.named('spotbugsTest') {
+	enabled = false
+}

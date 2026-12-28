@@ -1,0 +1,10 @@
+dependencyResolutionManagement {
+	repositories {
+		gradlePluginPortal()
+	}
+	versionCatalogs {
+		libs {
+			from files('../gradle/libs.versions.toml')
+		}
+	}
+}

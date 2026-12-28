@@ -1,0 +1,22 @@
+// The web interface. Like the core, it must never depend on Bukkit or another server.
+
+plugins {
+	id 'mypermissions.module'
+}
+
+dependencies {
+	api project(':core')
+	api libs.nanohttpd
+	compileOnly libs.gson
+
+	testImplementation project(path: ':core', configuration: 'tests')
+	testImplementation libs.gson
+}
+
+tasks.register('preview', JavaExec) {
+	group = 'application'
+	description = 'Shows the web interface with example data on http://localhost:8080. Use -Pport for another port.'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'de.manator.mypermissions.web.WebPreview'
+	systemProperty 'port', providers.gradleProperty('port').getOrElse('8080')
+}
