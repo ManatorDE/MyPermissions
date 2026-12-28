@@ -191,6 +191,7 @@ public class Main extends JavaPlugin {
 		getLogger().info("Scoreboard reset!");
 		if(server != null) {
 		    server.stop();
+		    server = null; // Otherwise it would stay off when the plugin is enabled again
 		}
 		if (database != null) {
 			getLogger().info("Saving the last changes in the database...");

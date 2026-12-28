@@ -250,8 +250,10 @@ class Pages {
                 "first", Components.panel("Names", Components.form("/settings", "Save settings",
                         Components.check("prefix-space", "Space after the prefix", "", main.getConfigFile().isPrefixSpaceEnabled()),
                         Components.check("suffix-space", "Space before the suffix", "", main.getConfigFile().isSuffixSpaceEnabled()))),
-                "second", Components.panel("Files", Components.form("/settings/reload", "Reload groups and players",
-                        new Html("<p>Needed after editing the files of the plugin by hand.</p>")))));
+                "second", Components.panel("Reload", Components.form("/settings/reload", "Reload groups and players",
+                        new Html(main.getConfigFile().isDatabaseEnabled()
+                                ? "<p>Needed after editing the config.yml by hand. Changes in the database are loaded automatically.</p>"
+                                : "<p>Needed after editing the files of the plugin by hand.</p>")))));
     }
 
     Page login() {
@@ -267,6 +269,20 @@ class Pages {
         return new Page("Page not found", "", Template.render("pages/single",
                 "heading", Components.heading("Page not found"),
                 "content", new Html("<p>The page, group or player doesn't exist. It may have been deleted.</p>")));
+    }
+
+    /**
+     * Replaces all pages as long as groups and players can't be loaded
+     */
+    Page notReady() {
+        List<String> errors = main.getGroupHandler().getLoadErrors();
+        return new Page("Groups and players can't be loaded", "", Template.render("pages/single",
+                "heading", Components.heading("Groups and players can't be loaded"),
+                "content", Html.join(
+                        Components.notice(Notice.error(errors.isEmpty() ? "The console of the server shows the reason." : String.join(" ", errors))),
+                        new Html("<p>Nobody can join until it works. Check if the database is running, and its address, user and password "
+                                + "in the config.yml. After changing the config.yml, restart the server.</p>"),
+                        Components.note("MyPermissions keeps trying. This page updates itself."))));
     }
 
     // Parts that need data of the plugin

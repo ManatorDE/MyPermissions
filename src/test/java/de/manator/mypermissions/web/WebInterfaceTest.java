@@ -41,6 +41,7 @@ import de.manator.mypermissions.players.PlayerData.Kind;
 class WebInterfaceTest extends PluginTest {
 
 	private HttpClient client;
+	private String config;
 	private String url;
 	private String cookie;
 
@@ -50,12 +51,13 @@ class WebInterfaceTest extends PluginTest {
 		try (ServerSocket socket = new ServerSocket(0)) {
 			port = socket.getLocalPort();
 		}
-		restartWithConfig("""
+		config = """
 				Web-Username: marc
 				Web-Password: secret
 				Webserver-Port: %d
 				Webserver-Enabled: true
-				""".formatted(port));
+				""".formatted(port);
+		restartWithConfig(config);
 		url = "http://127.0.0.1:" + port;
 		client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 	}
@@ -575,5 +577,21 @@ class WebInterfaceTest extends PluginTest {
 
 		assertTrue(found.startsWith("{\"mypermissions.admin\":"), found);
 		assertEquals("{}", get("/api/permissions?q=nothing.like.this").body());
+	}
+
+	@Test
+	void anUnreachableDatabaseIsExplained() throws Exception {
+		restartWithConfig(config + "Storage: database\nDatabase-Host: 127.0.0.1:1\nDatabase-Name: test\nDatabase-User: test\nDatabase-Password: \n");
+		assertLoginRequired(get("/groups"));
+		login();
+
+		for (String path : List.of("/", "/groups", "/api/players?q=a")) {
+			HttpResponse<String> response = get(path);
+			assertEquals(503, response.statusCode());
+			assertEquals("5", response.headers().firstValue("Refresh").orElseThrow());
+			assertNotice("error", "database can&#39;t be used", response);
+		}
+		assertEquals("/", post("/create-group", "new-group-name", "Admin").headers().firstValue("Location").orElseThrow());
+		assertEquals("/login", post("/logout").headers().firstValue("Location").orElseThrow());
 	}
 }

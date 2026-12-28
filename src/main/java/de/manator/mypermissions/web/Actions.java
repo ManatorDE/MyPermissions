@@ -56,12 +56,11 @@ class Actions {
             }
             case "/settings/reload" -> {
                 main.getConfigFile().reload();
-                main.getPlayerHandler().reload();
-                boolean loaded = main.getGroupHandler().loadGroups();
+                boolean playersLoaded = main.getPlayerHandler().reload();
+                boolean groupsLoaded = main.getGroupHandler().loadGroups();
                 main.reloadPlayers();
-                return new Result("/manage", loaded ? Notice.success("Groups and players reloaded.")
-                        : Notice.error("The groups were not reloaded, because these files have mistakes: "
-                                + String.join(", ", main.getGroupHandler().getLoadErrors())));
+                return new Result("/manage", playersLoaded && groupsLoaded ? Notice.success("Groups and players reloaded.")
+                        : Notice.error("Not everything was reloaded. " + String.join(" ", main.getGroupHandler().getLoadErrors())));
             }
             default -> {
                 // A form of a group or player

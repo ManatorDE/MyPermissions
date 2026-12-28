@@ -14,6 +14,11 @@ import java.util.HashMap;
 
 public class WebServerHTTPD extends NanoHTTPD {
 
+    /**
+     * After how many seconds the browser checks again if groups and players could be loaded
+     */
+    private static final int REFRESH_SECONDS = 5;
+
     private static final String SESSION_COOKIE = "mypermissions_session";
 
     private static final String HTML = "text/html; charset=utf-8";
@@ -94,14 +99,15 @@ public class WebServerHTTPD extends NanoHTTPD {
             return post ? login(session) : page(Response.Status.OK, pages.login(), null);
         }
         if (!loggedIn) {
-            Response response = redirect("/login");
-            // The body of a rejected request is never read, so the connection can't be reused
-            response.closeConnection(true);
-            return response;
+            return refuse("/login");
         }
         if (post && path.equals("/logout")) {
             sessions.remove(id);
             return withSession(redirect("/login"), "", 0);
+        }
+
+        if (!main.isReady()) {
+            return get ? notReady() : refuse("/");
         }
 
         if (get && path.equals("/api/permissions")) {
@@ -113,6 +119,25 @@ public class WebServerHTTPD extends NanoHTTPD {
 
         // The cookie has to live as long as the session, which was just extended
         return withSession(post ? submit(session, path, id) : show(get ? path : "", new Form(session.getParameters()), id), id, SessionStore.LIFETIME_SECONDS);
+    }
+
+    /**
+     * Sends the browser to another page instead of handling its request
+     */
+    private static Response refuse(String target) {
+        Response response = redirect(target);
+        // The body of the request is never read, so the connection can't be reused
+        response.closeConnection(true);
+        return response;
+    }
+
+    /**
+     * Explains why there is nothing to see. The plugin keeps trying, so the browser loads the page again on its own.
+     */
+    private Response notReady() {
+        Response response = page(Response.Status.SERVICE_UNAVAILABLE, pages.notReady(), null);
+        response.addHeader("Refresh", String.valueOf(REFRESH_SECONDS));
+        return response;
     }
 
     private Response show(String path, Form query, String sessionId) {
