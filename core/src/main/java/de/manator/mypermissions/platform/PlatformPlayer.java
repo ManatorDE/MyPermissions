@@ -27,4 +27,11 @@ public interface PlatformPlayer {
 	boolean isOp();
 
 	void setOp(boolean op);
+
+	/**
+	 * Asks the server for a permission, so other plugins and the default of the permission count as well
+	 * @param permission The name of the permission
+	 * @return True if the player has it, always false for players that are offline
+	 */
+	boolean hasPermission(String permission);
 }

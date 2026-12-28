@@ -7,4 +7,4 @@ target/
 /MyPermissions.iml
 /e2e/node_modules/
 /e2e/results/
-/spigot/src/test/web/node_modules/
+/web/src/test/web/node_modules/

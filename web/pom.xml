@@ -1,0 +1,75 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>de.manator</groupId>
+		<artifactId>mypermissions</artifactId>
+		<version>${revision}</version>
+	</parent>
+	<artifactId>mypermissions-web</artifactId>
+	<!-- The web interface. Like the core, it must never depend on Bukkit or another server. -->
+	<properties>
+		<!-- For the preview of the web interface -->
+		<exec.skip>false</exec.skip>
+		<port>8080</port>
+	</properties>
+	<dependencies>
+		<dependency>
+			<groupId>de.manator</groupId>
+			<artifactId>mypermissions-core</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>de.manator</groupId>
+			<artifactId>mypermissions-core</artifactId>
+			<version>${project.version}</version>
+			<type>test-jar</type>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.nanohttpd</groupId>
+			<artifactId>nanohttpd</artifactId>
+			<version>2.3.1</version>
+		</dependency>
+		<!-- Every Minecraft server brings it. This is the version of the oldest supported one. -->
+		<dependency>
+			<groupId>com.google.code.gson</groupId>
+			<artifactId>gson</artifactId>
+			<version>2.11.0</version>
+			<scope>provided</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<!-- The tests of the platforms use the client for the web interface, too -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-jar-plugin</artifactId>
+				<version>3.4.1</version>
+				<executions>
+					<execution>
+						<goals>
+							<goal>test-jar</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+			<!-- Shows the web interface with example data: mvn test-compile exec:exec -->
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>exec-maven-plugin</artifactId>
+				<configuration>
+					<classpathScope>test</classpathScope>
+					<arguments>
+						<argument>-Dport=${port}</argument>
+						<argument>-classpath</argument>
+						<classpath/>
+						<argument>de.manator.mypermissions.web.WebPreview</argument>
+					</arguments>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+</project>

@@ -52,10 +52,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: spigot/src/test/web/package-lock.json
+          cache-dependency-path: web/src/test/web/package-lock.json
 
       - name: Install the test tools
-        working-directory: spigot/src/test/web
+        working-directory: web/src/test/web
         run: |
           npm ci --ignore-scripts
           npx playwright install --only-shell chromium
@@ -68,5 +68,5 @@ jobs:
             http://localhost:8080/login || { cat "$RUNNER_TEMP/preview.log"; exit 1; }
 
       - name: Test
-        working-directory: spigot/src/test/web
+        working-directory: web/src/test/web
         run: npm test

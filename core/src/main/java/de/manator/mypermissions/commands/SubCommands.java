@@ -7,12 +7,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabExecutor;
-import org.jetbrains.annotations.NotNull;
-
-import de.manator.mypermissions.Main;
+import de.manator.mypermissions.MyPermissions;
+import de.manator.mypermissions.platform.CommandSource;
 import de.manator.mypermissions.players.PlayerData;
 import de.manator.mypermissions.players.PlayerData.Kind;
 import de.manator.mypermissions.text.ChatColor;
@@ -22,7 +18,7 @@ import de.manator.mypermissions.text.ChatColor;
  * the tab completion, so that a subcommand only has to describe itself.
  * @author ManatorDE
  */
-public abstract class SubCommands implements TabExecutor {
+public abstract class SubCommands {
 
 	/**
 	 * How many values are suggested. Large servers know more players than a client can show.
@@ -45,17 +41,17 @@ public abstract class SubCommands implements TabExecutor {
 	 * A command that somebody typed
 	 */
 	protected static final class Input {
-		private final CommandSender sender;
+		private final CommandSource sender;
 		private final Map<Argument<?>, Object> values = new IdentityHashMap<>();
 
-		private Input(CommandSender sender) {
+		private Input(CommandSource sender) {
 			this.sender = sender;
 		}
 
 		/**
 		 * @return Who typed the command
 		 */
-		public CommandSender sender() {
+		public CommandSource sender() {
 			return sender;
 		}
 
@@ -87,9 +83,9 @@ public abstract class SubCommands implements TabExecutor {
 	}
 
 	/**
-	 * A reference to the Main object of MyPermissions
+	 * The groups, players and settings
 	 */
-	protected final Main main;
+	protected final MyPermissions core;
 
 	/**
 	 * The arguments that several commands use
@@ -102,13 +98,13 @@ public abstract class SubCommands implements TabExecutor {
 
 	/**
 	 * The constructor of SubCommands
-	 * @param main A reference to the Main object of MyPermissions
+	 * @param core The groups, players and settings
 	 * @param command The name of the command
 	 */
-	protected SubCommands(Main main, String command) {
-		this.main = main;
+	protected SubCommands(MyPermissions core, String command) {
+		this.core = core;
 		this.command = command;
-		this.arguments = new Arguments(main);
+		this.arguments = new Arguments(core);
 	}
 
 	/**
@@ -174,7 +170,7 @@ public abstract class SubCommands implements TabExecutor {
 	 * @throws CommandFailedException If the player already has it permanently or it couldn't be saved
 	 */
 	protected final String give(Input in, String player, Kind kind, String value) throws CommandFailedException {
-		PlayerData data = main.getPlayerHandler().getData(player);
+		PlayerData data = core.getPlayerHandler().getData(player);
 		if (data.get(kind).contains(value) && data.getExpiry(kind, value) == null) {
 			throw new CommandFailedException(switch (kind) {
 				case GROUP -> "%s is already in the group %s!";
@@ -182,8 +178,8 @@ public abstract class SubCommands implements TabExecutor {
 				case NEGATION -> "The player %s already has the negated permission %s!";
 			}, player, value);
 		}
-		check(main.getPlayerHandler().give(player, kind, value, in.get(Arguments.DURATION)));
-		return Arguments.describeEnd(main.getPlayerHandler().getData(player).getExpiry(kind, value));
+		check(core.getPlayerHandler().give(player, kind, value, in.get(Arguments.DURATION)));
+		return Arguments.describeEnd(core.getPlayerHandler().getData(player).getExpiry(kind, value));
 	}
 
 	/**
@@ -198,26 +194,26 @@ public abstract class SubCommands implements TabExecutor {
 	 * Sends the help to somebody
 	 * @param sender Who gets the help
 	 */
-	protected void sendHelp(CommandSender sender) {
+	protected void sendHelp(CommandSource sender) {
 		for (SubCommand sub : subCommands.values()) {
 			CMD.sendMessage(sender, ChatColor.GOLD + "/" + (command + " " + sub.usage()).trim() + ChatColor.GRAY + " - " + sub.description());
 		}
 	}
 
 	/**
-	 * A method that gets called when a command was send
+	 * Runs the command
+	 * @param sender Who typed it
+	 * @param args Everything after the name of the command
 	 */
-	@Override
-	public final boolean onCommand(@NotNull CommandSender sender, @NotNull Command cmd, @NotNull String label, String[] args) {
+	public final void run(CommandSource sender, String[] args) {
 		try {
 			execute(sender, args);
 		} catch (CommandFailedException e) {
 			CMD.sendMessage(sender, e.getMessage());
 		}
-		return true;
 	}
 
-	private void execute(CommandSender sender, String[] args) throws CommandFailedException {
+	private void execute(CommandSource sender, String[] args) throws CommandFailedException {
 		if (args.length == 0 || args[0].equalsIgnoreCase("help") && !subCommands.containsKey("help")) {
 			sendHelp(sender);
 			return;
@@ -232,11 +228,11 @@ public abstract class SubCommands implements TabExecutor {
 			throw new CommandFailedException("%s doesn't exist! Did you mean %s?", "/" + command + " " + args[0],
 					"/" + command + " " + subCommands.get(similar).usage());
 		}
-		if (!main.isReady() && !sub.name().equals("reload")) {
+		if (!core.isReady() && !sub.name().equals("reload")) {
 			throw new CommandFailedException("The groups and players can't be loaded at the moment! The console shows the reason.");
 		}
 		sub.action().run(read(sender, sub, withoutName(sub, args)));
-		main.reloadPlayers();
+		core.reloadPlayers();
 	}
 
 	private SubCommand find(String name) {
@@ -249,7 +245,7 @@ public abstract class SubCommands implements TabExecutor {
 		return List.of(args).subList(sub.name().isEmpty() ? 0 : 1, args.length);
 	}
 
-	private Input read(CommandSender sender, SubCommand sub, List<String> args) throws CommandFailedException {
+	private Input read(CommandSource sender, SubCommand sub, List<String> args) throws CommandFailedException {
 		List<Argument<?>> expected = sub.arguments();
 		boolean greedy = !expected.isEmpty() && expected.getLast().greedy();
 		if (args.size() < sub.required() || args.size() > expected.size() && !greedy) {
@@ -265,10 +261,11 @@ public abstract class SubCommands implements TabExecutor {
 	}
 
 	/**
-	 * A method used to get a list of possible tab completions
+	 * Gets everything that could be typed next
+	 * @param args Everything after the name of the command, the last one can be incomplete
+	 * @return The possible values for the last argument
 	 */
-	@Override
-	public final List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command cmd, @NotNull String label, String[] args) {
+	public final List<String> complete(String[] args) {
 		if (args.length == 1 && !subCommands.containsKey("")) {
 			List<String> names = new ArrayList<>(subCommands.values().stream().map(SubCommand::name).toList());
 			names.add("help");

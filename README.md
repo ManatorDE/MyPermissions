@@ -253,8 +253,9 @@ The finished plugin is `spigot/target/MyPermissions-<version>.jar`.
 
 ### Modules
 
-- `core` has everything that works without a Minecraft server: groups, players, permissions, files, database and the `config.yml`. It must never depend on Bukkit, so that other platforms can use it. What it needs from the server is in the interface `Platform`, which every platform implements.
-- `spigot` is the plugin for Spigot and Paper: commands, menus, events and the web interface. Its JAR contains the `core`.
+- `core` has everything that works without a Minecraft server: groups, players, permissions, commands, files, database and the `config.yml`. It must never depend on Bukkit, so that other platforms can use it. What it needs from the server is in the interface `Platform`, which every platform implements.
+- `web` is the web interface. It only needs the `core`.
+- `spigot` is the plugin for Spigot and Paper: menus and events. Its JAR contains the other modules.
 
 ### Tests
 
@@ -274,7 +275,7 @@ npx playwright install chromium
 SERVER_JAR=paper.jar PLUGIN_JAR=../spigot/target/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm test
 ```
 
-The tests in `spigot/src/test/web` open every page of the web interface in a browser and search for accessibility problems. They use a simulated server with example data, which is also handy to look at the web interface while you change it. It runs on `http://localhost:8080`, log in with `admin` and `preview`:
+The tests in `web/src/test/web` open every page of the web interface in a browser and search for accessibility problems. They use a simulated server with example data, which is also handy to look at the web interface while you change it. It runs on `http://localhost:8080`, log in with `admin` and `preview`:
 
 ```
 mvn test-compile exec:exec
@@ -283,7 +284,7 @@ mvn test-compile exec:exec
 Then, in a second terminal:
 
 ```
-cd spigot/src/test/web
+cd web/src/test/web
 npm ci
 npx playwright install chromium
 npm test
@@ -293,7 +294,7 @@ GitHub Actions runs all of this for every pull request, the end-to-end tests on 
 
 ### Web interface
 
-The pages are built from small HTML templates in `spigot/src/main/resources/web`:
+The pages are built from small HTML templates in `web/src/main/resources/web`:
 
 - `layout.html` is the frame of every page, `pages` has the structure of single pages.
 - `components` has the parts that several pages share, for example fields, lists and name tags. `Components.java` has a method for each of them.

@@ -1,11 +1,13 @@
 package de.manator.mypermissions.platform;
 
 import java.io.File;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.logging.Logger;
 
 /**
@@ -55,13 +57,21 @@ public class TestPlatform implements Platform {
 		public void setOp(boolean op) {
 			this.op = op;
 		}
+
+		@Override
+		public boolean hasPermission(String permission) {
+			return online && op;
+		}
 	}
 
 	private final File dataFolder;
-	private final Queue<Runnable> tasks = new ArrayDeque<>();
+	private final Queue<Runnable> tasks = new ConcurrentLinkedQueue<>();
 
 	/** All players that were ever on the server */
 	public final List<TestPlayer> players = new ArrayList<>();
+
+	/** All permissions with their descriptions */
+	public final Map<String, String> knownPermissions = new TreeMap<>(Map.of("test.fly", "Allows to fly"));
 
 	/** Names of all groups that the core reported as deleted */
 	public final List<String> removedGroups = new ArrayList<>();
@@ -121,6 +131,16 @@ public class TestPlatform implements Platform {
 	}
 
 	@Override
+	public int getMaxPlayers() {
+		return 20;
+	}
+
+	@Override
+	public TestPlayer getOnlinePlayer(String name) {
+		return getOnlinePlayers().stream().filter(player -> player.getName().equals(name)).findAny().orElse(null);
+	}
+
+	@Override
 	public List<TestPlayer> getKnownPlayers() {
 		return List.copyOf(players);
 	}
@@ -133,6 +153,21 @@ public class TestPlatform implements Platform {
 	@Override
 	public String getName(UUID player) {
 		return players.stream().filter(known -> known.getUniqueId().equals(player)).map(TestPlayer::getName).findAny().orElse(null);
+	}
+
+	@Override
+	public Map<String, String> getCommands() {
+		return Map.of("mp", "The main command");
+	}
+
+	@Override
+	public Map<String, String> getKnownPermissions() {
+		return knownPermissions;
+	}
+
+	@Override
+	public Map<String, Boolean> getPermissionChildren(String permission) {
+		return permission.equals("test.all") ? Map.of("test.fly", true) : Map.of();
 	}
 
 	@Override

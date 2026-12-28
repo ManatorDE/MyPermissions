@@ -174,7 +174,7 @@ class CommandsTest extends PluginTest {
 		String website = Files.readString(Path.of("../website/mypermissions.json"));
 
 		for (String name : plugin.getCommands()) {
-			SubCommands command = (SubCommands) plugin.getCommand(name).getExecutor();
+			SubCommands command = ((BukkitCommand) plugin.getCommand(name).getExecutor()).command();
 			for (String usage : command.getUsages()) {
 				String subCommand = usage.split(" ")[0];
 				assertTrue(readme.contains(("/" + name + " " + subCommand)), "README: /" + name + " " + usage);

@@ -1,22 +1,20 @@
 package de.manator.mypermissions.commands;
 
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-
+import de.manator.mypermissions.platform.CommandSource;
 import de.manator.mypermissions.text.ChatColor;
 
 /**
- * A class used to send uniform messages to a CommandSender
+ * A class used to send uniform messages to a CommandSource
  * @author ManatorDE
  */
 public class CMD {
 	/**
-	 * Sends a message to a CommandSender
-	 * @param p The CommandSender
+	 * Sends a message to a CommandSource
+	 * @param p The CommandSource
 	 * @param message The message
 	 */
-	public static void sendMessage(CommandSender p, String message) {
-		if (p instanceof Player) {
+	public static void sendMessage(CommandSource p, String message) {
+		if (p.isPlayer()) {
 			p.sendMessage(ChatColor.AQUA + "[" + ChatColor.GREEN + "MyPermissions" + ChatColor.AQUA + "] " + ChatColor.RESET + message);
 		} else {
 			// Console, command blocks and RCON
@@ -25,22 +23,22 @@ public class CMD {
 	}
 
 	/**
-	 * Tells a CommandSender that something worked
-	 * @param p The CommandSender
+	 * Tells a CommandSource that something worked
+	 * @param p The CommandSource
 	 * @param message The message with %s for each value
 	 * @param values The values, they are highlighted
 	 */
-	public static void success(CommandSender p, String message, Object... values) {
+	public static void success(CommandSource p, String message, Object... values) {
 		sendMessage(p, highlight(ChatColor.GREEN, message, values));
 	}
 
 	/**
-	 * Tells a CommandSender that something didn't work
-	 * @param p The CommandSender
+	 * Tells a CommandSource that something didn't work
+	 * @param p The CommandSource
 	 * @param message The message with %s for each value
 	 * @param values The values, they are highlighted
 	 */
-	public static void error(CommandSender p, String message, Object... values) {
+	public static void error(CommandSource p, String message, Object... values) {
 		sendMessage(p, highlight(ChatColor.RED, message, values));
 	}
 

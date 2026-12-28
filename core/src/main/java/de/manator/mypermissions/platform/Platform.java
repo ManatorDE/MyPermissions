@@ -2,6 +2,7 @@ package de.manator.mypermissions.platform;
 
 import java.io.File;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
 
@@ -46,6 +47,19 @@ public interface Platform {
 	List<? extends PlatformPlayer> getOnlinePlayers();
 
 	/**
+	 * Gets how many players can be on the server
+	 * @return The number of slots
+	 */
+	int getMaxPlayers();
+
+	/**
+	 * Finds a player that is on the server
+	 * @param name The exact name
+	 * @return The player or null
+	 */
+	PlatformPlayer getOnlinePlayer(String name);
+
+	/**
 	 * Gets all players that were on the server before. This can take long.
 	 * @return The players
 	 */
@@ -63,6 +77,25 @@ public interface Platform {
 	 * @return The name or null if the server doesn't know the player
 	 */
 	String getName(UUID player);
+
+	/**
+	 * Gets all commands of MyPermissions
+	 * @return The names with their descriptions
+	 */
+	Map<String, String> getCommands();
+
+	/**
+	 * Gets all permissions that the server and its plugins or mods know
+	 * @return The names in alphabetical order with their descriptions, which can be empty
+	 */
+	Map<String, String> getKnownPermissions();
+
+	/**
+	 * Gets the permissions that a permission contains
+	 * @param permission The name of the permission
+	 * @return The contained permissions, false if they are negated. Empty if there are none.
+	 */
+	Map<String, Boolean> getPermissionChildren(String permission);
 
 	/**
 	 * Applies changed permissions, groups, prefixes and suffixes to a player who is online. Can be

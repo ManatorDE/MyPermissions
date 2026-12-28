@@ -8,11 +8,6 @@
 		<version>${revision}</version>
 	</parent>
 	<artifactId>mypermissions-spigot</artifactId>
-	<properties>
-		<!-- For the preview of the web interface -->
-		<exec.skip>false</exec.skip>
-		<port>8080</port>
-	</properties>
 	<repositories>
 		<!-- This adds the Spigot Maven repository to the build -->
 		<repository>
@@ -29,6 +24,18 @@
 		</repository>
 	</repositories>
 	<dependencies>
+		<dependency>
+			<groupId>de.manator</groupId>
+			<artifactId>mypermissions-web</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>de.manator</groupId>
+			<artifactId>mypermissions-web</artifactId>
+			<version>${project.version}</version>
+			<type>test-jar</type>
+			<scope>test</scope>
+		</dependency>
 		<dependency>
 			<groupId>de.manator</groupId>
 			<artifactId>mypermissions-core</artifactId>
@@ -69,11 +76,6 @@
 			<optional>true</optional>
 		</dependency>
 		<dependency>
-			<groupId>org.nanohttpd</groupId>
-			<artifactId>nanohttpd</artifactId>
-			<version>2.3.1</version>
-		</dependency>
-		<dependency>
 			<groupId>io.papermc</groupId>
 			<artifactId>paperlib</artifactId>
 			<version>1.0.6</version>
@@ -83,20 +85,6 @@
 	<build>
 		<finalName>MyPermissions-${project.version}</finalName>
 		<plugins>
-			<!-- Shows the web interface with example data: mvn test-compile exec:exec -->
-			<plugin>
-				<groupId>org.codehaus.mojo</groupId>
-				<artifactId>exec-maven-plugin</artifactId>
-				<configuration>
-					<classpathScope>test</classpathScope>
-					<arguments>
-						<argument>-Dport=${port}</argument>
-						<argument>-classpath</argument>
-						<classpath/>
-						<argument>de.manator.mypermissions.web.WebPreview</argument>
-					</arguments>
-				</configuration>
-			</plugin>
 			<!-- The coverage of all modules by all tests is in target/site/jacoco-aggregate -->
 			<plugin>
 				<groupId>org.jacoco</groupId>
