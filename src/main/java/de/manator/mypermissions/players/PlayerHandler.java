@@ -9,6 +9,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
 
@@ -28,6 +29,8 @@ public class PlayerHandler {
 	private static final String PERMISSIONS = "permissions.yml";
 	private static final String NEGATED_PERMISSIONS = "negated_permissions.yml";
 	private static final String CONFIG = "config.yml";
+	private static final String UUID_KEY = "UUID";
+	private static final String LAST_NAME = "LastName";
 
 	/**
 	 * How many players are kept in memory with all their data
@@ -40,9 +43,24 @@ public class PlayerHandler {
 	private final File playersFolder;
 
 	/**
-	 * The names of all known players with their groups
+	 * What is always in memory
+	 * @param groups The names of the groups of the player
+	 * @param uuid The UUID of the player or null if the player didn't join since version 1.4.0
 	 */
-	private volatile Map<String, List<String>> index = new ConcurrentHashMap<>();
+	private record Entry(List<String> groups, UUID uuid) {
+	}
+
+	private static final Entry UNKNOWN = new Entry(List.of(), null);
+
+	/**
+	 * All known players by the name of their folder
+	 */
+	private volatile Map<String, Entry> index = new ConcurrentHashMap<>();
+
+	/**
+	 * The name of the folder of each UUID
+	 */
+	private volatile Map<UUID, String> names = new ConcurrentHashMap<>();
 
 	/**
 	 * Only one reload may run at the same time
@@ -89,27 +107,40 @@ public class PlayerHandler {
 				changedWhileReading.clear();
 				cache.clear();
 			}
-			Map<String, List<String>> players = readIndex();
+			Map<String, Entry> players = readIndex();
 			synchronized (this) {
 				for (String name : changedWhileReading) {
-					players.put(name, index.get(name));
+					Entry entry = index.get(name);
+					if (entry == null) {
+						players.remove(name);
+					} else {
+						players.put(name, entry);
+					}
 				}
+				Map<UUID, String> newNames = new ConcurrentHashMap<>();
+				players.forEach((name, entry) -> {
+					if (entry.uuid() != null) {
+						newNames.put(entry.uuid(), name);
+					}
+				});
 				index = players;
+				names = newNames;
 				changedWhileReading.clear();
 				cache.clear();
 			}
 		}
 	}
 
-	private Map<String, List<String>> readIndex() {
-		Map<String, List<String>> players = new ConcurrentHashMap<>();
+	private Map<String, Entry> readIndex() {
+		Map<String, Entry> players = new ConcurrentHashMap<>();
 		File[] folders = playersFolder.listFiles(File::isDirectory);
 		if (folders != null) {
 			// Most players have the same groups, so they share the same list
 			Map<List<String>, List<String>> shared = new ConcurrentHashMap<>();
 			for (File folder : folders) {
 				List<String> groups = List.copyOf(readList(new File(folder, GROUPS)));
-				players.put(folder.getName(), shared.computeIfAbsent(groups, list -> list));
+				players.put(folder.getName(), new Entry(shared.computeIfAbsent(groups, list -> list),
+						getUuid(readSettings(folder))));
 			}
 		}
 		return players;
@@ -126,7 +157,7 @@ public class PlayerHandler {
 			return false;
 		}
 		if (folder.isDirectory()) { // Somebody copied it there since the last reload
-			setGroups(name, read(name).groups());
+			setEntry(name, read(name));
 			return false;
 		}
 		if (!folder.mkdirs()) {
@@ -141,13 +172,117 @@ public class PlayerHandler {
 				&& FileHandler.writeLines(data.negatedPermissions(), new File(folder, NEGATED_PERMISSIONS))
 				&& FileHandler.writeLines(toLines(settings), new File(folder, CONFIG));
 		cache.put(name, data);
-		setGroups(name, data.groups());
+		setEntry(name, data);
 		return saved;
 	}
 
-	private void setGroups(String name, List<String> groups) {
-		index.put(name, groups);
+	private void setEntry(String name, PlayerData data) {
+		UUID uuid = getUuid(data.settings());
+		index.put(name, new Entry(data.groups(), uuid));
+		if (uuid != null) {
+			names.put(uuid, name);
+		}
 		changedWhileReading.add(name);
+	}
+
+	private static UUID getUuid(Map<String, String> settings) {
+		String uuid = settings.get(UUID_KEY);
+		try {
+			return uuid == null ? null : UUID.fromString(uuid);
+		} catch (IllegalArgumentException e) {
+			return null; // Somebody edited the file by hand
+		}
+	}
+
+	/**
+	 * What happened when a player connected
+	 */
+	public enum Connection {
+		/** The files already belong to the player */
+		KNOWN,
+		/** The player is on the server for the first time */
+		NEW,
+		/** The files existed without a UUID and now belong to the player */
+		BOUND,
+		/** The player has a new name and keeps everything */
+		RENAMED,
+		/** The name belonged to somebody else before. The new player starts without anything. */
+		NAME_REUSED,
+		/** The files couldn't be moved or saved, so nobody knows whose rights they contain */
+		FAILED
+	}
+
+	/**
+	 * Finds the files of a player by the UUID, because names can change and be reused. The folders are
+	 * still named after the players. If the name of a folder belongs to somebody else now, the folder
+	 * is named after the UUID until its owner comes back.
+	 * @param uuid The UUID of the player
+	 * @param name The current name of the player
+	 * @return What happened
+	 */
+	public synchronized Connection connect(UUID uuid, String name) {
+		Entry current = index.get(name);
+		if (current != null && uuid.equals(current.uuid())) {
+			return Connection.KNOWN;
+		}
+		String oldName = names.get(uuid);
+		if (current != null && oldName == null && (current.uuid() == null || isSwitchToOnlineMode(current.uuid(), uuid))) {
+			return change(name, data -> data.withSetting(UUID_KEY, uuid.toString())) ? Connection.BOUND : Connection.FAILED;
+		}
+		if (current != null) {
+			String newFolder = current.uuid() == null ? name + "-old" : current.uuid().toString();
+			if (!change(name, data -> data.withSetting(LAST_NAME, name)) || !move(name, newFolder)) {
+				return Connection.FAILED;
+			}
+		}
+		if (oldName != null) {
+			return move(oldName, name) ? Connection.RENAMED : Connection.FAILED;
+		}
+		if (!addPlayer(name) || !change(name, data -> data.withSetting(UUID_KEY, uuid.toString()))) {
+			return Connection.FAILED;
+		}
+		return current == null ? Connection.NEW : Connection.NAME_REUSED;
+	}
+
+	/**
+	 * Servers in offline mode make up UUIDs of version 3 from the name, Mojang gives out version 4. Only
+	 * the owner of the name can join with a UUID from Mojang. The other way round, anybody could claim the name.
+	 */
+	private static boolean isSwitchToOnlineMode(UUID old, UUID now) {
+		return old.version() == 3 && now.version() == 4;
+	}
+
+	private boolean move(String oldName, String newName) {
+		File target = new File(playersFolder, newName);
+		if (isKnown(newName) || !new File(playersFolder, oldName).renameTo(target)) {
+			return false;
+		}
+		cache.remove(oldName);
+		index.remove(oldName);
+		changedWhileReading.add(oldName);
+		setEntry(newName, read(newName));
+		return true;
+	}
+
+	/**
+	 * Checks if the files with a name belong to another player
+	 * @param uuid The UUID of the player
+	 * @param name The name of the player
+	 * @return True if the player must not get what is saved for the name
+	 */
+	public boolean belongsToOther(UUID uuid, String name) {
+		UUID owner = index.getOrDefault(name, UNKNOWN).uuid();
+		return owner != null && !owner.equals(uuid);
+	}
+
+	/**
+	 * Gets the name under which the files of a player are stored
+	 * @param uuid The UUID of the player
+	 * @param name The name of the player, used if the UUID is unknown
+	 * @return The name for all other methods
+	 */
+	public String getStoredName(UUID uuid, String name) {
+		return names.getOrDefault(uuid, name);
 	}
 
 	/**
@@ -173,6 +308,11 @@ public class PlayerHandler {
 
 	private PlayerData read(String name) {
 		File folder = new File(playersFolder, name);
+		return new PlayerData(readList(new File(folder, GROUPS)), readList(new File(folder, PERMISSIONS)),
+				readList(new File(folder, NEGATED_PERMISSIONS)), readSettings(folder));
+	}
+
+	private static Map<String, String> readSettings(File folder) {
 		Map<String, String> settings = new LinkedHashMap<>();
 		for (String line : readList(new File(folder, CONFIG))) {
 			int colon = line.indexOf(':');
@@ -180,8 +320,7 @@ public class PlayerHandler {
 				settings.put(line.substring(0, colon).trim(), line.substring(colon + 1).trim());
 			}
 		}
-		return new PlayerData(readList(new File(folder, GROUPS)), readList(new File(folder, PERMISSIONS)),
-				readList(new File(folder, NEGATED_PERMISSIONS)), settings);
+		return settings;
 	}
 
 	/**
@@ -210,7 +349,7 @@ public class PlayerHandler {
 			return false;
 		}
 		cache.put(name, data);
-		setGroups(name, data.groups());
+		setEntry(name, data);
 		return true;
 	}
 
@@ -258,7 +397,7 @@ public class PlayerHandler {
 	 * @return LinkedList with all group names as Strings
 	 */
 	public LinkedList<String> getGroups(String player) {
-		return new LinkedList<>(index.getOrDefault(player, List.of()));
+		return new LinkedList<>(index.getOrDefault(player, UNKNOWN).groups());
 	}
 
 	/**
@@ -279,8 +418,8 @@ public class PlayerHandler {
 			return List.of();
 		}
 		List<String> players = new ArrayList<>();
-		index.forEach((name, groups) -> {
-			if (groups.contains(g.getName())) {
+		index.forEach((name, entry) -> {
+			if (entry.groups().contains(g.getName())) {
 				players.add(name);
 			}
 		});
@@ -295,7 +434,7 @@ public class PlayerHandler {
 	 * @return True if the player is in the group, false if not
 	 */
 	public boolean isInGroup(String player, Group g) {
-		return g != null && index.getOrDefault(player, List.of()).contains(g.getName());
+		return g != null && index.getOrDefault(player, UNKNOWN).groups().contains(g.getName());
 	}
 	
 	/**

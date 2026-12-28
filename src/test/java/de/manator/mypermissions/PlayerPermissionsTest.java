@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.UUID;
 
 import org.bukkit.ChatColor;
 import org.bukkit.scoreboard.Team;
@@ -202,5 +203,60 @@ class PlayerPermissionsTest extends PluginTest {
 
 		assertTrue(plugin.isEnabled());
 		assertTrue(steve.isOp());
+	}
+
+	@Test
+	void aNewOwnerOfANameGetsNoRights() {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("permissions add Steve a.b");
+		steve.disconnect();
+
+		PlayerMock stranger = new PlayerMock(server, "Steve", UUID.randomUUID());
+		server.addPlayer(stranger);
+
+		assertFalse(stranger.hasPermission("a.b"));
+	}
+
+	@Test
+	void theUuidCheckCanBeTurnedOff() throws IOException {
+		restartWithConfig("UUID-Check: false\n");
+		PlayerMock steve = server.addPlayer("Steve");
+		console("permissions add Steve a.b");
+		steve.disconnect();
+
+		PlayerMock again = new PlayerMock(server, "Steve", UUID.randomUUID());
+		server.addPlayer(again);
+
+		assertTrue(again.hasPermission("a.b"));
+	}
+
+	@Test
+	void withUnusableFilesAPlayerGetsNothing() throws IOException {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("permissions add Steve a.b");
+		steve.disconnect();
+		Files.createDirectories(plugin.getDataFolder().toPath().resolve("players/" + steve.getUniqueId() + "/x"));
+
+		PlayerMock stranger = new PlayerMock(server, "Steve", UUID.randomUUID());
+		server.addPlayer(stranger);
+		console("mp rl");
+
+		assertFalse(stranger.hasPermission("a.b"));
+	}
+
+	@Test
+	void renamedOperatorsKeepTheirOpWhileOffline() {
+		PlayerMock steve = server.addPlayer("Steve");
+		server.dispatchCommand(server.getConsoleSender(), "op Steve");
+		plugin.getPlayerHandler().setManualOp("Steve", true);
+		steve.setOp(true);
+		steve.disconnect();
+		PlayerMock stranger = new PlayerMock(server, "Steve", UUID.randomUUID());
+		server.addPlayer(stranger);
+
+		console("mp rl");
+
+		assertTrue(server.getOperators().stream().anyMatch(operator -> steve.getUniqueId().equals(operator.getUniqueId())));
+		assertFalse(stranger.isOp());
 	}
 }

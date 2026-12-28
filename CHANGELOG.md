@@ -14,6 +14,11 @@ The section of a version is published as its changelog on CurseForge.
 - Several players can use the menu at the same time
 - The menu closes if the group gets deleted or you lose the permission for `/group`
 
+**Names and UUIDs**
+
+- Groups and permissions now belong to the UUID of a player. Players keep them after changing their name, and nobody gets the rights of an admin by taking over an old name.
+- Existing players are bound at their next join. You can turn this off with `UUID-Check: false` in the `config.yml`.
+
 **Performance**
 
 - Groups and players are kept in memory instead of being read from the disk again for every check. Joining, commands and the menu stay fast with tens of thousands of known players.

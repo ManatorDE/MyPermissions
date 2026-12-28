@@ -74,6 +74,9 @@ public class ConfigFile {
         if(getStringField("Prefix-Space") == null) {
             setField("Prefix-Space", "false");
         }
+        if(getStringField("UUID-Check") == null) {
+            setField("UUID-Check", "true");
+        }
         if(getStringField("Suffix-Space") == null) {
             setField("Suffix-Space", "false");
         }
@@ -240,5 +243,13 @@ public class ConfigFile {
     public void setSuffixSpaceEnabled(boolean enabled) {
         setField("Suffix-Space", enabled);
     }
-    
+
+    /**
+     * Checks if the files of a player belong to the UUID instead of the name
+     * @return False if everybody with the same name should get the same files
+     */
+    public boolean isUuidCheckEnabled() {
+        return getField("UUID-Check");
+    }
+
 }
