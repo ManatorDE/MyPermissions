@@ -9,6 +9,8 @@ import java.util.function.IntFunction;
 
 import org.bukkit.ChatColor;
 
+import com.google.gson.Gson;
+
 /**
  * The parts that all pages are built of. Every method fills the template with the same purpose in web/components.
  */
@@ -73,12 +75,18 @@ final class Components {
     /**
      * A form for the permissions of a group or player
      *
-     * @param hint Explains which permissions are stronger
+     * @param hint        Explains which permissions are stronger
+     * @param allowedEnds When allowed permissions end that are only given for some time
+     * @param deniedEnds  The same for denied permissions
      */
-    static Html permissionForm(String action, String hint, Collection<String> allowed, Collection<String> denied) {
+    static Html permissionForm(String action, String hint, Collection<String> allowed, Collection<String> denied,
+            Map<String, String> allowedEnds, Map<String, String> deniedEnds) {
         return form(action, "Save permissions", Template.render("components/permission-editor",
+                "attributes", Html.attributes(Map.of("ends", new Gson().toJson(Map.of("allow", allowedEnds, "deny", deniedEnds)))),
                 "allowed", textarea("allowed", "Allowed", "One permission per line", allowed),
                 "denied", textarea("denied", "Denied", "One permission per line. Denied is stronger than allowed.", denied)),
+                hidden("allowed-temporary", String.join("\n", allowedEnds.keySet())),
+                hidden("denied-temporary", String.join("\n", deniedEnds.keySet())),
                 hint("permissions", hint));
     }
 
@@ -104,6 +112,17 @@ final class Components {
     static Html check(String id, String label, String hint, boolean checked) {
         return Template.render("components/check", "id", id, "label", label, "hint", hint(id, hint),
                 "attributes", Html.join(Html.flag("checked", checked), describedBy(id, hint)));
+    }
+
+    /**
+     * A field for the time after which something ends
+     */
+    static Html duration(String id) {
+        return input(id, "text", "For how long", "For example 12h, 30d or 1y. Leave it empty for no end.", "", Map.of("autocomplete", "off"));
+    }
+
+    private static Html hidden(String name, String value) {
+        return Template.render("components/hidden", "name", name, "value", value);
     }
 
     private static Html field(String id, String label, String hint, Html control) {
@@ -134,9 +153,11 @@ final class Components {
 
     /**
      * An entry of a list that can be removed from it
+     *
+     * @param note Is shown below the name, can be empty
      */
-    static Html item(Html lead, String href, String name, Html action) {
-        return Template.render("components/item", "lead", lead, "href", href, "name", name, "action", action);
+    static Html item(Html lead, String href, String name, String note, Html action) {
+        return Template.render("components/item", "lead", lead, "href", href, "name", name, "note", note(note), "action", action);
     }
 
     /**
@@ -145,7 +166,15 @@ final class Components {
      * @param field The name under which the value is sent
      */
     static Html itemAction(String action, String field, String value, String label) {
-        return Template.render("components/item-action", "action", action, "name", field, "value", value, "label", label);
+        return Template.render("components/item-action", "action", action, "field", hidden(field, value),
+                "value", value, "label", label);
+    }
+
+    /**
+     * A short explanation
+     */
+    static Html note(String text) {
+        return text.isEmpty() ? Html.EMPTY : Template.render("components/note", "text", text);
     }
 
     static Html more(String href, String text) {

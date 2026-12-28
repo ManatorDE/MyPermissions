@@ -20,11 +20,14 @@ class PermissionEditor extends HTMLElement {
   /** All permissions of the server with their descriptions */
   #known = new Map()
   #saved = ''
+  /** When permissions end that are only given for some time: { allow: { 'a.b': 'until ...' }, deny: {} } */
+  #ends = {}
 
   connectedCallback () {
     const [allowed, denied] = this.querySelectorAll('textarea')
     this.fields = { allow: allowed, deny: denied }
     this.textFields = [...this.children]
+    this.#ends = JSON.parse(this.getAttribute('ends') ?? '{}')
 
     this.search = create('input', { type: 'search', id: 'permission-search', autocomplete: 'off', spellcheck: false, placeholder: 'essentials.home' })
     this.list = create('div', { className: 'permission-list' })
@@ -146,14 +149,17 @@ class PermissionEditor extends HTMLElement {
       })
       return button
     })
+    const end = create('p', { className: 'hint' })
     const update = () => {
-      for (const button of buttons) button.ariaPressed = String(button.classList.contains(this.#states.get(name)))
+      const current = this.#states.get(name)
+      for (const button of buttons) button.ariaPressed = String(button.classList.contains(current))
+      end.textContent = this.#ends[current]?.[name] ?? ''
     }
     update()
 
     const description = this.#known.get(name)
     return create('li', {},
-      create('div', {}, create('code', {}, ...name.split(/(?<=\.)/).flatMap(part => [part, create('wbr')])), ...(description ? [create('p', { className: 'hint' }, description)] : [])),
+      create('div', {}, create('code', {}, ...name.split(/(?<=\.)/).flatMap(part => [part, create('wbr')])), ...(description ? [create('p', { className: 'hint' }, description)] : []), end),
       create('div', { className: 'states' }, ...buttons))
   }
 }

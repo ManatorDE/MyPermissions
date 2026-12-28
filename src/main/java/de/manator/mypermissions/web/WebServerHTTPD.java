@@ -2,7 +2,6 @@ package de.manator.mypermissions.web;
 
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.groups.Group;
-import de.manator.mypermissions.permissions.KnownPermissions;
 
 import fi.iki.elonen.NanoHTTPD;
 
@@ -106,7 +105,7 @@ public class WebServerHTTPD extends NanoHTTPD {
         }
 
         if (get && path.equals("/api/permissions")) {
-            return json(KnownPermissions.get());
+            return json(pages.suggestPermissions(new Form(session.getParameters()).text("q")));
         }
         if (get && path.equals("/api/players")) {
             return json(pages.suggestPlayers(new Form(session.getParameters()).text("q")));
