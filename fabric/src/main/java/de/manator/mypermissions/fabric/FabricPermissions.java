@@ -2,24 +2,27 @@ package de.manator.mypermissions.fabric;
 
 import java.util.Locale;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
+import net.fabricmc.fabric.api.permission.v1.MutablePermissionContext;
 import net.fabricmc.fabric.api.permission.v1.PermissionContext;
 import net.fabricmc.fabric.api.permission.v1.PermissionEvents;
 import net.fabricmc.fabric.api.permission.v1.PermissionNode;
 import net.fabricmc.fabric.api.util.TriState;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Answers other mods if a player has a permission. Everything that isn't set in MyPermissions is left to
- * the next mod and to the default of the permission. Can be asked from any thread.
+ * Answers mods that use the permission API of Fabric
  * @author ManatorDE
  */
-class FabricPermissions implements PermissionEvents.OnRequest {
+class FabricPermissions extends ModPermissions implements PermissionEvents.OnRequest {
 
 	/**
 	 * The permission for the commands of MyPermissions
@@ -32,28 +35,32 @@ class FabricPermissions implements PermissionEvents.OnRequest {
 	static final PermissionContext.Key<Map<String, Boolean>> OFFLINE = PermissionContext.key(
 			Identifier.fromNamespaceAndPath("mypermissions", "permissions"));
 
-	/**
-	 * How many permissions are remembered. Some mods could create new names all the time.
-	 */
-	private static final int MAX_KNOWN = 2000;
-
-	private static final Identifier NO_KEY = Identifier.fromNamespaceAndPath("mypermissions", "no_key");
+	private static final int MAX_KEYS = 2000;
 
 	/**
-	 * All permissions that mods asked for, by the name they have in MyPermissions. The key is {@link #NO_KEY}
-	 * if a mod only used the older API.
+	 * The keys of the permissions that mods asked for, by the name they have in MyPermissions
 	 */
-	private final Map<String, Identifier> known = new ConcurrentHashMap<>();
-
-	private final Function<UUID, Map<String, Boolean>> online;
+	private final Map<String, Identifier> keys = new ConcurrentHashMap<>();
 
 	/**
 	 * The constructor of FabricPermissions
 	 * @param online Gets the permissions of a player in lower case, null if the player isn't on the server
 	 */
 	FabricPermissions(Function<UUID, Map<String, Boolean>> online) {
-		this.online = online;
-		known.put(getName(ADMIN), ADMIN);
+		super(online);
+		keys.put(ADMIN_NAME, ADMIN);
+	}
+
+	@Override
+	void register(FabricMod mod) {
+		PermissionEvents.ON_REQUEST.register(this);
+		PermissionEvents.PREPARE_OFFLINE_PLAYER.register((context, server) -> prepareOffline(mod, context));
+	}
+
+	/** A mod is about to ask for the permissions of a player who is offline */
+	private static CompletableFuture<Consumer<MutablePermissionContext>> prepareOffline(FabricMod mod, PermissionContext context) {
+		return mod.loadPermissions(context.uuid(), context.get(PermissionContext.NAME))
+				.thenApply(found -> found == null ? null : target -> target.set(OFFLINE, found));
 	}
 
 	/**
@@ -69,7 +76,10 @@ class FabricPermissions implements PermissionEvents.OnRequest {
 	@Override
 	public <T> T handlePermissionRequest(PermissionContext context, PermissionNode<T> permission) {
 		String name = getName(permission.key());
-		remember(name, permission.key());
+		remember(name);
+		if (keys.size() < MAX_KEYS) {
+			keys.putIfAbsent(name, permission.key());
+		}
 		Map<String, Boolean> permissions = find(context);
 		if (permissions == null) {
 			return null;
@@ -89,61 +99,30 @@ class FabricPermissions implements PermissionEvents.OnRequest {
 		}
 	}
 
-	/**
-	 * Gets a permission for the older API, where mods use names with dots
-	 * @param permissions The permissions of the player, null if they aren't known
-	 * @param permission The name
-	 * @return DEFAULT if it isn't set in MyPermissions
-	 */
-	TriState get(Map<String, Boolean> permissions, String permission) {
-		String name = permission.toLowerCase(Locale.ROOT);
-		remember(name, NO_KEY);
-		return permissions == null ? TriState.DEFAULT : TriState.of(permissions.get(name));
+	@Override
+	Map<String, Boolean> find(CommandSourceStack source) {
+		return find(source.getPermissionContext());
 	}
 
-	private void remember(String name, Identifier key) {
-		if (known.size() < MAX_KNOWN) {
-			known.merge(name, key, (before, now) -> before == NO_KEY ? now : before);
-		}
-	}
-
-	/**
-	 * Gets everything that is set for somebody who needs a permission
-	 * @param context Who it is
-	 * @return The permissions in lower case, null if it isn't a player or nothing is known
-	 */
-	Map<String, Boolean> find(PermissionContext context) {
+	private Map<String, Boolean> find(PermissionContext context) {
 		if (context.type() != PermissionContext.Type.PLAYER) {
 			return null;
 		}
-		Map<String, Boolean> permissions = online.apply(context.uuid());
+		Map<String, Boolean> permissions = getOnline(context.uuid());
 		return permissions == null ? context.get(OFFLINE) : permissions;
 	}
 
-	/**
-	 * Checks a permission like a mod would do it
-	 * @param player The player
-	 * @param permission The name, with dots or like on Fabric
-	 * @return True if the player has it. If nobody decides, it depends on OP, because only the mod knows its default.
-	 */
-	boolean check(ServerPlayer player, String permission) {
+	/** The name can have dots or look like on Fabric */
+	@Override
+	TriState check(ServerPlayer player, String permission) {
 		String name = permission.toLowerCase(Locale.ROOT);
-		Identifier key = known.get(name);
+		Identifier key = keys.get(name);
 		if (key == null) {
+			if (getKnown().containsKey(name) && FabricLoader.getInstance().isModLoaded(LegacyPermissions.MOD)) {
+				return LegacyPermissions.check(player, name);
+			}
 			key = Identifier.tryParse(name.indexOf(':') < 0 ? name.replaceFirst("\\.", ":") : name);
 		}
-		TriState result = key == NO_KEY ? LegacyPermissions.check(player, name) : key == null ? TriState.DEFAULT : player.checkPermission(key);
-		return result.orElseGet(() -> player.level().getServer().getPlayerList().isOp(player.nameAndId()));
-	}
-
-	/**
-	 * Gets all permissions that mods asked for since the start
-	 * @return The names
-	 */
-	Map<String, String> getKnown() {
-		Map<String, String> names = new TreeMap<>();
-		known.keySet().forEach(name -> names.put(name, ""));
-		names.put(getName(ADMIN), "Gives access to all the MyPermissions Commands");
-		return names;
+		return key == null ? TriState.DEFAULT : player.checkPermission(key);
 	}
 }

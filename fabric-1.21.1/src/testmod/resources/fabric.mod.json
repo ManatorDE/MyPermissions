@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "testmod",
+  "version": "1.0.0",
+  "name": "Test mod",
+  "description": "Asks for permissions like any other mod, for the tests with real servers",
+  "environment": "server",
+  "entrypoints": {
+    "server": ["testmod.TestMod"]
+  },
+  "depends": {
+  }
+}

@@ -17,7 +17,7 @@ This README describes version 2.0.0.
 ## Requirements
 
 - A Spigot or Paper server for Minecraft 1.21 or newer, or a Folia server for Minecraft 1.21.11 or newer
-- For Fabric: a server for Minecraft 26.1.2 to 26.4.1 with the [Fabric API](https://modrinth.com/mod/fabric-api), see [Fabric](#fabric)
+- For Fabric: a server for Minecraft 1.21.1 to 1.21.11 or 26.1.2 to 26.4.1 with the [Fabric API](https://modrinth.com/mod/fabric-api), see [Fabric](#fabric)
 - For the proxy: Velocity 3.4.0 or newer, see [Velocity](#velocity)
 - Java 21 or newer, Java 25 for Minecraft 26.1 or newer
 - Optional: [EssentialsX](https://essentialsx.net/), see [EssentialsX](#essentialsx)
@@ -167,13 +167,22 @@ EssentialsX sets its own display names, which would hide the prefixes of MyPermi
 
 ### Fabric
 
-Put `MyPermissions-Fabric-<version>.jar` and the [Fabric API](https://modrinth.com/mod/fabric-api) into the `mods` folder of the server and restart it. The files are in `config/mypermissions`. Players don't need the mod.
+There are three files, because Minecraft changed too much for a single one:
+
+| Minecraft | File |
+| --- | --- |
+| 26.1.2 to 26.4.1 | `MyPermissions-Fabric-<version>.jar` |
+| 1.21.9 to 1.21.11 | `MyPermissions-Fabric-mc1.21.9-1.21.11-<version>.jar` |
+| 1.21.1 to 1.21.8 | `MyPermissions-Fabric-mc1.21.1-1.21.8-<version>.jar` |
+
+Put the right one and the [Fabric API](https://modrinth.com/mod/fabric-api) into the `mods` folder of the server and restart it. The files are in `config/mypermissions`. Players don't need the mod.
 
 The commands, the web interface, the database, prefixes, suffixes and OP of groups work like on Paper. These things are different:
 
-- MyPermissions decides about everything that mods ask through the permission API of Fabric or the older [fabric-permissions-api](https://github.com/lucko/fabric-permissions-api). If nothing is set, the mod or another permissions mod decides, usually by OP.
+- MyPermissions decides about everything that mods ask through the permission API of Fabric or the older [fabric-permissions-api](https://github.com/lucko/fabric-permissions-api). Minecraft 1.21 only has the older one. If nothing is set, the mod or another permissions mod decides, usually by OP.
 - Fabric writes permissions like `mymod:command/home`. In MyPermissions, you can also write `mymod.command.home`, like on other servers. The older API only has names with dots. Suggestions only contain permissions that a mod already asked for.
 - The commands of Minecraft itself, for example `/gamemode`, don't ask for permissions. They still need OP.
+- On Minecraft 1.21, everybody who can use `/op` can also use the commands of MyPermissions, unless `mypermissions.admin` is negated.
 - The menu `/group config` doesn't exist. Use the commands or the [web interface](#web-interface).
 - The mod is only for servers, not for worlds in single-player.
 
@@ -284,7 +293,7 @@ cd MyPermissions
 ./gradlew assemble
 ```
 
-The finished plugin is `spigot/build/libs/MyPermissions-<version>.jar`, the one for Velocity is `velocity/build/libs/MyPermissions-Velocity-<version>.jar`, and the mod for Fabric is `fabric/build/libs/MyPermissions-Fabric-<version>.jar`.
+The finished plugin is `spigot/build/libs/MyPermissions-<version>.jar`, the one for Velocity is `velocity/build/libs/MyPermissions-Velocity-<version>.jar`, and the mods for Fabric are `MyPermissions-Fabric-….jar` in `build/libs` of `fabric`, `fabric-1.21.1` and `fabric-1.21.9`. Their other files there, for example `-dev.jar`, don't work on a server.
 
 ### Modules
 
@@ -293,7 +302,10 @@ The finished plugin is `spigot/build/libs/MyPermissions-<version>.jar`, the one 
 - `folia` has the scheduler for Folia, which needs the API of Paper. The rest of the plugin must not use that API, because Spigot doesn't have it.
 - `spigot` is the plugin for Spigot, Paper and Folia: menus and events. Its JAR contains `core`, `web` and `folia`.
 - `velocity` is the plugin for the proxy Velocity. Its JAR contains `core` and `web`.
-- `fabric` is the mod for Fabric servers. Its JAR contains `core` and `web`. It is built for the newest supported Minecraft version, but also has to run on the older ones, so only use what all of them have. `src/testmod` is a small mod for the end-to-end tests.
+- `fabric`, `fabric-1.21.1` and `fabric-1.21.9` are the mods for Fabric servers with Minecraft 26, 1.21.1 to 1.21.8 and 1.21.9 to 1.21.11. Their JARs contain `core` and `web`.
+  - Most of the code is in `fabric/src/shared` and gets built for each of them. What differs is in the class `Game` of each module, and both modules for 1.21 share `fabric-1.21.1/src/shared`. The tests in `sharedTest` work the same way.
+  - Every module is built for one Minecraft version, but also has to run on all others it supports, so only use what all of them have.
+  - `src/testmod` is a small mod for the end-to-end tests.
 
 Every module has a small `build.gradle`. What they have in common is in `buildSrc/src/main/groovy`, and the versions of all libraries are in `gradle/libs.versions.toml`.
 
@@ -322,7 +334,7 @@ PROXY_JAR=velocity.jar SERVER_JAR=paper.jar VELOCITY_PLUGIN_JAR=../velocity/buil
   PLUGIN_JAR=../spigot/build/libs/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm run test:velocity
 ```
 
-The tests for Fabric need the [launcher of a Fabric server](https://fabricmc.net/use/server/) and the Fabric API. `.github/scripts/download-fabric.sh` downloads both. Without `PLAYER_VERSION`, a simple player joins that works with every version, but can't type anything:
+The tests for Fabric need the [launcher of a Fabric server](https://fabricmc.net/use/server/) and the Fabric API. `.github/scripts/download-fabric.sh` downloads both. For Minecraft 1.21, they also need `LEGACY_API_JAR`, see `fabric.test.js`. Without `PLAYER_VERSION`, a simple player joins that works with every version, but can't type anything:
 
 ```
 SERVER_JAR=fabric-server.jar FABRIC_API_JAR=fabric-api.jar TEST_MOD_JAR=../fabric/build/libs/testmod.jar \
@@ -362,7 +374,7 @@ GitHub Actions publishes a new version on CurseForge and Modrinth when it is mer
 
 1. Raise the `version` in `gradle.properties` and the version in `spigot/src/main/resources/plugin.yml`.
 2. Add a section `## <version>` to `CHANGELOG.md`.
-3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`. For Fabric, these are the versions in `gradle/libs.versions.toml`, `fabric.mod.json` and the `e2e-fabric` job.
+3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`. For Fabric, these are the versions in `gradle/libs.versions.toml`, the `build.gradle` of the module and the `e2e-fabric` job.
 4. If features or commands changed, update `website/mypermissions.json`. It is the entry on dev.manator.org.
 5. Merge into `main`.
 

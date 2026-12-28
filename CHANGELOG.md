@@ -11,7 +11,7 @@ The section of a version is published as its changelog on CurseForge.
 
 **Fabric**
 
-- There is a separate JAR for Fabric servers for Minecraft 26.1.2 to 26.4.1. It needs the Fabric API, and players don't have to install anything.
+- There are separate JARs for Fabric servers: for Minecraft 26.1.2 to 26.4.1, for 1.21.9 to 1.21.11 and for 1.21.1 to 1.21.8. They need the Fabric API, and players don't have to install anything.
 - Other mods get the permissions through the permission API of Fabric or the older fabric-permissions-api. If nothing is set, they still decide themselves.
 - Commands, web interface, database, prefixes, suffixes and OP of groups work like on Paper. The menu `/group config` doesn't exist on Fabric.
 

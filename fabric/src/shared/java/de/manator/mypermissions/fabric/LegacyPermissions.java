@@ -8,6 +8,7 @@ import me.lucko.fabric.api.permissions.v0.OfflinePermissionCheckEvent;
 import me.lucko.fabric.api.permissions.v0.PermissionCheckEvent;
 import me.lucko.fabric.api.permissions.v0.Permissions;
 import net.fabricmc.fabric.api.util.TriState;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -30,8 +31,9 @@ final class LegacyPermissions {
 	 * @param mod Knows all players
 	 */
 	static void register(FabricMod mod) {
-		FabricPermissions permissions = mod.getPermissions();
-		PermissionCheckEvent.EVENT.register((source, permission) -> permissions.get(permissions.find(source.getPermissionContext()), permission));
+		ModPermissions permissions = mod.getPermissions();
+		PermissionCheckEvent.EVENT.register((source, permission) -> source instanceof CommandSourceStack stack
+				? permissions.get(permissions.find(stack), permission) : TriState.DEFAULT);
 		OfflinePermissionCheckEvent.EVENT.register((player, permission) -> checkOffline(mod, player, permission));
 	}
 

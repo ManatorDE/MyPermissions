@@ -21,11 +21,11 @@ abstract class PlayerListMixin {
 
 	@Inject(method = "op(Lnet/minecraft/server/players/NameAndId;Ljava/util/Optional;Ljava/util/Optional;)V", at = @At("TAIL"))
 	private void mypermissions$op(NameAndId player, Optional<LevelBasedPermissionSet> permissions, Optional<Boolean> bypass, CallbackInfo info) {
-		FabricMod.opChanged(player, true);
+		FabricMod.opChanged(player.id(), player.name(), true);
 	}
 
 	@Inject(method = "deop(Lnet/minecraft/server/players/NameAndId;)V", at = @At("TAIL"))
 	private void mypermissions$deop(NameAndId player, CallbackInfo info) {
-		FabricMod.opChanged(player, false);
+		FabricMod.opChanged(player.id(), player.name(), false);
 	}
 }

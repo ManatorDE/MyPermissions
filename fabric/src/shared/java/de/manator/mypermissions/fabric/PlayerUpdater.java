@@ -19,7 +19,6 @@ import de.manator.mypermissions.players.PermissionResolver;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 
@@ -142,7 +141,7 @@ class PlayerUpdater {
 		try {
 			update(player);
 		} catch (RuntimeException e) { // The others still have to be updated
-			platform.getLogger().log(Level.SEVERE, "Failed to update " + player.nameAndId().name(), e);
+			platform.getLogger().log(Level.SEVERE, "Failed to update " + player.getScoreboardName(), e);
 		}
 	}
 
@@ -150,7 +149,7 @@ class PlayerUpdater {
 	 * Works out what a player gets before the player is in the world, so everything is right from the start
 	 * @param id The player
 	 */
-	void prepare(NameAndId id) {
+	void prepare(PlayerId id) {
 		State state = new State();
 		if (core.canApply(id.id(), id.name())) {
 			List<Group> groups = core.getGroups(id.name());
@@ -170,12 +169,12 @@ class PlayerUpdater {
 		tryUpdate(player);
 	}
 
-	private Map<String, Boolean> resolve(NameAndId id, List<Group> groups) {
+	private Map<String, Boolean> resolve(PlayerId id, List<Group> groups) {
 		return PermissionResolver.resolve(groups, core.getPlayerHandler().getData(id.name()));
 	}
 
 	private void update(ServerPlayer player) {
-		NameAndId id = player.nameAndId();
+		PlayerId id = PlayerId.of(player);
 		State state = states.get(id.id());
 		if (state == null || state.player != player || !core.canApply(id.id(), id.name())) {
 			return;
@@ -193,7 +192,7 @@ class PlayerUpdater {
 	}
 
 	private void updateLook(State state, Look look) {
-		String player = state.player.nameAndId().name();
+		String player = state.player.getScoreboardName();
 		Scoreboard scoreboard = platform.getServer().getScoreboard();
 		if (look == null) {
 			removeTeam(state);
@@ -237,7 +236,7 @@ class PlayerUpdater {
 		if (state.team == null) {
 			return;
 		}
-		String player = state.player.nameAndId().name();
+		String player = state.player.getScoreboardName();
 		Scoreboard scoreboard = platform.getServer().getScoreboard();
 		PlayerTeam team = scoreboard.getPlayersTeam(player);
 		if (team != null && team.getName().equals(state.team)) {

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Downloads the launcher of a Fabric server, the Fabric API and the older fabric-permissions-api. The launcher downloads Minecraft at the first start.
-# Usage: download-fabric.sh <Minecraft version> <Fabric API version> <target folder>
+# Usage: download-fabric.sh <Minecraft version> <Fabric API version> <target folder> [fabric-permissions-api version]
 set -euo pipefail
 
 minecraft=$1
 api=$2
 target=$3
+legacy=${4-}
 
 installer=2.0.1
 loader=$(sed -n 's/^fabric-loader = "\(.*\)"$/\1/p' gradle/libs.versions.toml)
@@ -20,7 +21,9 @@ download --output "$target/server.jar" "https://meta.fabricmc.net/v2/versions/lo
 download --output "$target/fabric-api.jar" "$api_url"
 echo "$(download "$api_url.sha256")  $target/fabric-api.jar" | sha256sum --check
 
-legacy=$(sed -n 's/^fabric-permissions-legacy = ".*:\(.*\)"$/\1/p' gradle/libs.versions.toml)
+if [ -z "$legacy" ]; then
+  exit
+fi
 legacy_url="https://repo.maven.apache.org/maven2/me/lucko/fabric-permissions-api/$legacy/fabric-permissions-api-$legacy.jar"
 download --output "$target/legacy-api.jar" "$legacy_url"
 echo "$(download "$legacy_url.sha1")  $target/legacy-api.jar" | sha1sum --check

@@ -10,7 +10,8 @@ jacoco {
 }
 
 dependencies {
-	subprojects.each {
+	// JaCoCo can't combine different classes with the same name. The modules for Fabric share most of their code.
+	subprojects.findAll { !it.name.startsWith('fabric-') }.each {
 		// Only the modules themselves, without their libraries and Minecraft
 		jacocoAggregation(project(it.path)) {
 			transitive = false

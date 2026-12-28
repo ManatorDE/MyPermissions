@@ -5,10 +5,7 @@ import java.util.Map;
 import java.util.logging.Level;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.ArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
 import de.manator.mypermissions.MyPermissions;
@@ -17,14 +14,8 @@ import de.manator.mypermissions.commands.GroupCMD;
 import de.manator.mypermissions.commands.MP;
 import de.manator.mypermissions.commands.Permissions;
 import de.manator.mypermissions.commands.SubCommands;
-import de.manator.mypermissions.platform.Platform;
-import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.arguments.StringArgument;
-import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
-import net.minecraft.commands.suggestions.SuggestionProviders;
-import net.minecraft.server.permissions.PermissionLevel;
 
 /**
  * Registers the commands. Minecraft only gets the name and a single text, the core does the rest.
@@ -32,28 +23,9 @@ import net.minecraft.server.permissions.PermissionLevel;
  */
 class FabricCommands {
 
-	/**
-	 * How the version of Minecraft wants to have the text behind the command
-	 * @param type The type of the text
-	 * @param suggestions The tab completion
-	 */
-	private record Text(ArgumentType<String> type, SuggestionProvider<CommandSourceStack> suggestions) {
-	}
-
-	/**
-	 * Since Minecraft 26.4, commands can't use the types of Brigadier directly. The classes for it don't
-	 * exist before, so nothing else may use them.
-	 */
-	private static final class SinceMinecraft264 {
-		static Text create(FabricCommands commands, String name) {
-			ServerOnlyCustomSuggestion suggestions = (server, context, builder) -> commands.suggest(name, builder).buildFuture();
-			return new Text(StringArgument.greedyString(), SuggestionProviders.serverOnly(suggestions));
-		}
-	}
-
 	private static final String ARGUMENTS = "arguments";
 
-	private final Platform platform;
+	private final FabricPlatform platform;
 
 	/**
 	 * Empty until the groups are loaded. Minecraft wants to have the commands much earlier.
@@ -64,7 +36,7 @@ class FabricCommands {
 	 * The constructor of FabricCommands
 	 * @param platform The server
 	 */
-	FabricCommands(Platform platform) {
+	FabricCommands(FabricPlatform platform) {
 		this.platform = platform;
 	}
 
@@ -83,26 +55,11 @@ class FabricCommands {
 	 */
 	void register(CommandDispatcher<CommandSourceStack> dispatcher) {
 		for (String name : platform.getCommands().keySet()) {
-			Text text = createText(name);
 			dispatcher.register(Commands.literal(name)
-					.requires(PermissionPredicates.require(FabricPermissions.ADMIN, PermissionLevel.ADMINS))
+					.requires(Game.isAdmin(dispatcher, platform.getPermissions()))
 					.executes(context -> run(name, context, ""))
-					.then(Commands.argument(ARGUMENTS, text.type()).suggests(text.suggestions())
+					.then(Game.argument(ARGUMENTS, builder -> suggest(name, builder))
 							.executes(context -> run(name, context, context.getArgument(ARGUMENTS, String.class)))));
-		}
-	}
-
-	private Text createText(String name) {
-		return hasOwnTypes() ? SinceMinecraft264.create(this, name)
-				: new Text(StringArgumentType.greedyString(), (context, builder) -> suggest(name, builder).buildFuture());
-	}
-
-	private static boolean hasOwnTypes() {
-		try {
-			Class.forName("net.minecraft.commands.arguments.StringArgument", false, FabricCommands.class.getClassLoader());
-			return true;
-		} catch (ClassNotFoundException e) {
-			return false;
 		}
 	}
 
