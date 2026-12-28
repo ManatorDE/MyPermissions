@@ -9,7 +9,7 @@ import { AxeBuilder } from '@axe-core/playwright'
 import { chromium } from 'playwright'
 
 const { URL: url = 'http://localhost:8080', CHROMIUM: executablePath } = process.env
-const PAGES = ['/', '/groups', '/groups/Admin', '/create-group', '/players', '/players/Alex', '/manage', '/groups/Missing']
+const PAGES = ['/', '/groups', '/groups/Admin', '/create-group', '/players', '/players?q=guest&page=2', '/players/Alex', '/manage', '/groups/Missing']
 
 let browser
 let session
@@ -222,4 +222,38 @@ test('the prefix is previewed while typing', async () => {
   const prefix = page.locator('.preview name-tag span').first()
   assert.equal(await prefix.textContent(), 'VIP ')
   assert.equal(await prefix.evaluate(span => getComputedStyle(span).color), 'rgb(255, 170, 0)')
+})
+
+test('players are added to a group and removed again', async () => {
+  await page.goto('/groups/Moderator')
+  await page.locator('#player-name').pressSequentially('hero')
+  await page.waitForFunction(() => document.querySelector('datalist')?.options[0]?.value === 'Herobrine')
+  await page.fill('#player-name', 'Herobrine')
+  await page.click('text=Add player')
+  assert.equal(await page.textContent('.notice.success'), 'Herobrine is now in the group Moderator.')
+
+  await page.goto('/players/Herobrine')
+  assert.equal(await page.locator('.preview name-tag').textContent(), '[Mod]Herobrine')
+  await page.getByRole('button', { name: 'Remove Moderator' }).click()
+  assert.equal(await page.textContent('.notice.success'), 'Herobrine is no longer in the group Moderator.')
+})
+
+test('long lists of players have pages and a search', async () => {
+  await page.goto('/players')
+  assert.equal(await page.locator('.rows > li').count(), 50)
+  await page.click('text=Next')
+  assert.equal(await page.textContent('.pager span'), 'Page 2 of 3')
+
+  await page.selectOption('#group', 'Admin')
+  await page.click('main button')
+  await page.waitForURL(/group=Admin/)
+  assert.deepEqual(await page.locator('.row-name').allTextContents(), ['Steve'])
+})
+
+test('the name color is previewed', async () => {
+  await page.goto('/players/Alex')
+  await page.selectOption('#name-color', 'd')
+
+  const name = page.locator('.preview name-tag span', { hasText: 'Alex' })
+  assert.equal(await name.evaluate(span => getComputedStyle(span).color), 'rgb(255, 85, 255)')
 })
