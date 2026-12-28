@@ -1,0 +1,29 @@
+name: Update the Modrinth description
+
+# Sends website/summary.txt and website/description.md to Modrinth when they change on main.
+on:
+  push:
+    branches: [main]
+    paths: [website/summary.txt, website/description.md]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modrinth-description
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Update Modrinth
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT: mypermissions
+        run: .github/scripts/update-modrinth-description.sh website/summary.txt website/description.md

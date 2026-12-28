@@ -308,6 +308,10 @@ GitHub Actions publishes a new version on CurseForge and Modrinth when it is mer
 
 A version published on CurseForge gets the Git tag `v<version>`. Versions that a site already has are not published there again. After publishing, the version is announced on Discord if the repository secret `DISCORD_WEBHOOK_URL` is set.
 
+### Changing the plugin description
+
+The text on Modrinth comes from `website/summary.txt` and `website/description.md`. When they change on `main`, GitHub Actions updates Modrinth. CurseForge has no interface for descriptions, so paste the text there by hand. Only describe features that are already released.
+
 ## Ideas for additions
 
 - Permissions per world
