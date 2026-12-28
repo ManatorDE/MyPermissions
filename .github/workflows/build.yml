@@ -33,7 +33,7 @@ jobs:
           MARIADB_PASSWORD: test
           MARIADB_RANDOM_ROOT_PASSWORD: "1"
         ports: ["3306:3306"]
-        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+        options: --health-cmd="mariadb-admin --host=127.0.0.1 --user=test --password=test status" --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,7 +131,7 @@ jobs:
           MARIADB_PASSWORD: test
           MARIADB_RANDOM_ROOT_PASSWORD: "1"
         ports: ["3306:3306"]
-        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+        options: --health-cmd="mariadb-admin --host=127.0.0.1 --user=test --password=test status" --health-interval=5s --health-timeout=5s --health-retries=20
     strategy:
       fail-fast: false
       matrix:
@@ -278,7 +278,7 @@ jobs:
           MARIADB_PASSWORD: test
           MARIADB_RANDOM_ROOT_PASSWORD: "1"
         ports: ["3306:3306"]
-        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+        options: --health-cmd="mariadb-admin --host=127.0.0.1 --user=test --password=test status" --health-interval=5s --health-timeout=5s --health-retries=20
     strategy:
       fail-fast: false
       matrix:
