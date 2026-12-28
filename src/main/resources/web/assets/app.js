@@ -34,8 +34,9 @@ function setUpFilter (input) {
 /** Shows a changed prefix, suffix or name color immediately */
 function setUpPreview (input) {
   input.addEventListener('input', () => {
-    // A prefix of spaces is deleted when saving
-    document.querySelector('.preview name-tag').setAttribute(input.dataset.preview, input.value.trim() && input.value)
+    // A prefix of spaces is deleted when saving. Then the group shows the inherited one, which is the placeholder.
+    const shown = input.value.trim() ? input.value : input.placeholder ?? ''
+    document.querySelector('.preview name-tag').setAttribute(input.dataset.preview, shown)
   })
   if (input.type === 'text') addColorPicker(input)
 }

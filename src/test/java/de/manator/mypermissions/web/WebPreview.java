@@ -53,7 +53,8 @@ public final class WebPreview {
 				"group setprefix Admin &c&l[Admin]&r", "group setsuffix Admin &6*", "group setop Admin true",
 				"group add Player essentials.home", "group add Player essentials.sethome", "group add Player essentials.tpa",
 				"group add Builder worldedit.wand", "group add Builder worldedit.region.set", "group add Builder worldedit.history.undo",
-				"group add Builder essentials.gamemode", "group negate Builder worldedit.region.delete",
+				"group add Builder essentials.gamemode", "group negate Builder worldedit.region.delete", "group setparent Builder Player",
+				"group setparent Moderator Builder", "group create Vip", "group setparent Vip Builder",
 				"group add Moderator essentials.kick", "group add Moderator essentials.mute", "group add Admin mypermissions.admin" }) {
 			server.dispatchCommand(server.getConsoleSender(), command);
 		}
@@ -67,6 +68,9 @@ public final class WebPreview {
 		server.dispatchCommand(server.getConsoleSender(), "group addplayer Steve Admin");
 		server.dispatchCommand(server.getConsoleSender(), "group addplayer Alex Builder");
 		server.dispatchCommand(server.getConsoleSender(), "group addplayer Alex Moderator");
+		server.dispatchCommand(server.getConsoleSender(), "group addplayer Notch_Fan Vip 30d");
+		server.dispatchCommand(server.getConsoleSender(), "permissions add Notch_Fan essentials.fly 12h");
+		server.dispatchCommand(server.getConsoleSender(), "permissions add Notch_Fan essentials.hat");
 		plugin.getPlayerHandler().setPlayerNameColor("Alex", ChatColor.AQUA);
 	}
 }
