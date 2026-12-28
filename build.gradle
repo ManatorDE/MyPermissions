@@ -11,7 +11,10 @@ jacoco {
 
 dependencies {
 	subprojects.each {
-		jacocoAggregation project(it.path)
+		// Only the modules themselves, without their libraries and Minecraft
+		jacocoAggregation(project(it.path)) {
+			transitive = false
+		}
 	}
 }
 
