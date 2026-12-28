@@ -215,7 +215,7 @@ class CommandsTest extends PluginTest {
 		server.addPlayer("Steve");
 		console("group create Admin");
 
-		assertEquals(List.of("setprefix"), complete("group setp"));
+		assertEquals(List.of("setprefix"), complete("group setpre"));
 		assertEquals(List.of("Admin"), complete("group delete A"));
 		assertEquals(List.of("Steve"), complete("group addplayer S"));
 		assertEquals(List.of("setprefixspace"), complete("mp setp"));

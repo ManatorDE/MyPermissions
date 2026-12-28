@@ -130,4 +130,33 @@ class CheckAndMigrateTest extends PluginTest {
 		assertTrue(answer("mp check Steve x.y").contains("Nothing is set about x.y for Steve."));
 		assertTrue(answer("mp check Steve a.b").contains("Steve has the permission a.b."));
 	}
+
+	@Test
+	void groupsInheritFromEachOther() {
+		createConflict();
+		console("group add Player inherited.x");
+		console("group removeplayer Steve Player");
+		assertFalse(steve.hasPermission("inherited.x"));
+
+		assertTrue(answer("group setparent Admin Player").contains("The group Admin inherits from Player now!"));
+
+		assertTrue(steve.hasPermission("inherited.x"));
+		assertTrue(steve.hasPermission("a.b"));
+		assertTrue(answer("mp check Steve inherited.x").contains("- The group Player (inherited by Admin, rank 10) has inherited.x (decides)"));
+		assertTrue(answer("group info Admin").contains("- Inherits from: Player"));
+		assertTrue(answer("group setparent Player Admin").contains("Admin already inherits from Player"));
+		assertTrue(answer("group setparent Admin Admin").contains("A group can't inherit from itself!"));
+
+		console("group removeparent Admin");
+		assertFalse(steve.hasPermission("inherited.x"));
+		assertTrue(answer("group removeparent Admin").contains("doesn't inherit from another group"));
+	}
+
+	@Test
+	void deletingAParentTellsWhichGroupsAreAffected() {
+		createConflict();
+		console("group setparent Admin Player");
+
+		assertTrue(answer("group delete Player").contains("These groups no longer inherit from it: Admin"));
+	}
 }

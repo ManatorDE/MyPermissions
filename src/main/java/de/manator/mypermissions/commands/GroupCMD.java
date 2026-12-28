@@ -34,6 +34,7 @@ public class GroupCMD extends SubCommands {
 
 	private final Argument<Group> group;
 	private final Argument<Group> source;
+	private final Argument<Group> parent;
 	private final Argument<Group> newGroupOfPlayer;
 	private final Argument<Group> groupOfPlayer;
 	private final Argument<String> player;
@@ -51,6 +52,7 @@ public class GroupCMD extends SubCommands {
 		group = arguments.group;
 		player = arguments.player;
 		source = arguments.group("group to copy", before -> arguments.groupNames());
+		parent = arguments.group("parent", before -> arguments.groupNames());
 		newGroupOfPlayer = arguments.group("group",
 				before -> arguments.groupNames().stream().filter(name -> !groupsOf(before).contains(name)).toList());
 		groupOfPlayer = arguments.group("group", this::groupsOf);
@@ -82,6 +84,9 @@ public class GroupCMD extends SubCommands {
 			check(gh.deleteSuffix(in.get(group)));
 			CMD.success(in.sender(), "The suffix of the group %s was deleted!", in.get(group).getName());
 		}, group);
+		add("setparent", "Lets a group inherit everything from another one, except rank and OP", this::setParent, group, parent);
+		add("removeparent", "Stops a group from inheriting", this::removeParent, group);
+		add("info", "Shows all settings of a group", this::info, group);
 		add("setrank", "Sets the rank, higher numbers are more important", this::setRank, group, Arguments.NUMBER);
 		add("setop", "Gives OP to all players of a group or takes it away", this::setOp, group, Arguments.BOOLEAN);
 	}
@@ -113,9 +118,13 @@ public class GroupCMD extends SubCommands {
 
 	private void delete(Input in) throws CommandFailedException {
 		Group g = in.get(group);
+		List<Group> children = gh.getChildren(g);
 		check(gh.deleteGroup(g));
 		main.groupDeleted(g);
 		CMD.success(in.sender(), "The group %s was deleted!", g.getName());
+		if (!children.isEmpty()) {
+			CMD.error(in.sender(), "These groups no longer inherit from it: %s", String.join(", ", children.stream().map(Group::getName).toList()));
+		}
 	}
 
 	private void config(Input in) throws CommandFailedException {
@@ -247,6 +256,47 @@ public class GroupCMD extends SubCommands {
 		}
 		CMD.sendMessage(in.sender(), CMD.highlight(ChatColor.GREEN, "The " + setting + " of the group %s is: ", in.get(group).getName())
 				+ ChatColor.RESET + value);
+	}
+
+	private void setParent(Input in) throws CommandFailedException {
+		Group g = in.get(group);
+		Group other = in.get(parent);
+		if (g == other) {
+			throw new CommandFailedException("A group can't inherit from itself!");
+		}
+		if (other.getLineage().contains(g)) {
+			throw new CommandFailedException("%s already inherits from %s, so it can't be the other way round!", other.getName(), g.getName());
+		}
+		check(gh.setParent(g, other));
+		CMD.success(in.sender(), "The group %s inherits from %s now!", g.getName(), other.getName());
+	}
+
+	private void removeParent(Input in) throws CommandFailedException {
+		Group g = in.get(group);
+		if (g.getParent() == null) {
+			throw new CommandFailedException("The group %s doesn't inherit from another group!", g.getName());
+		}
+		check(gh.setParent(g, null));
+		CMD.success(in.sender(), "The group %s no longer inherits from another group!", g.getName());
+	}
+
+	private void info(Input in) {
+		Group g = in.get(group);
+		CMD.success(in.sender(), "The group %s:", g.getName());
+		List<String> ancestors = g.getLineage().reversed().stream().skip(1).map(Group::getName).toList();
+		detail(in, "Rank", g.getRank());
+		detail(in, "OP", g.isOp() ? "yes" : "no");
+		detail(in, "Default group", g.equals(gh.getDefault()) ? "yes" : "no");
+		detail(in, "Inherits from", ancestors.isEmpty() ? "-" : String.join(" > ", ancestors));
+		detail(in, "Looks like", (g.getShownPrefix() == null ? "" : g.getShownPrefix()) + ChatColor.WHITE + "Player"
+				+ (g.getShownSuffix() == null ? "" : g.getShownSuffix()));
+		detail(in, "Players", ph.getPlayers(g).size());
+		detail(in, "Permissions", g.getPermissions().isEmpty() ? "-" : String.join(", ", g.getPermissions()));
+		detail(in, "Negated", g.getNegatedPermissions().isEmpty() ? "-" : String.join(", ", g.getNegatedPermissions()));
+	}
+
+	private static void detail(Input in, String name, Object value) {
+		CMD.sendMessage(in.sender(), ChatColor.GRAY + "- " + name + ": " + ChatColor.WHITE + value);
 	}
 
 	private void setRank(Input in) throws CommandFailedException {

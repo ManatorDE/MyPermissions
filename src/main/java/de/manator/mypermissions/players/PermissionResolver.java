@@ -29,10 +29,11 @@ public final class PermissionResolver {
 	/**
 	 * A permission or negation that somebody set
 	 * @param group The group that contains it, or null if it is set for the player directly
+	 * @param member The group of the player that is this group or inherits from it, or null
 	 * @param node The permission as it was typed
 	 * @param value True if it is granted, false if it is negated
 	 */
-	public record Setting(Group group, String node, boolean value) {
+	public record Setting(Group group, Group member, String node, boolean value) {
 	}
 
 	/**
@@ -48,26 +49,28 @@ public final class PermissionResolver {
 
 	/**
 	 * Lists all permissions and negations of a player. Later ones beat earlier ones: the player beats the
-	 * groups, a later group beats an earlier one, and inside of each of them a negation beats a permission.
+	 * groups, a later group beats an earlier one and also what it inherits, and inside of each of them a negation beats a permission.
 	 * @param groups The sorted groups of the player
 	 * @param player The data of the player
 	 * @return All settings in the order in which they have to be applied
 	 */
 	public static List<Setting> settings(List<Group> groups, PlayerData player) {
 		List<Setting> settings = new ArrayList<>();
-		for (Group group : groups) {
-			add(settings, group, group.getPermissions(), true);
-			add(settings, group, group.getNegatedPermissions(), false);
+		for (Group member : groups) {
+			for (Group group : member.getLineage()) {
+				add(settings, group, member, group.getPermissions(), true);
+				add(settings, group, member, group.getNegatedPermissions(), false);
+			}
 		}
-		add(settings, null, player.permissions(), true);
-		add(settings, null, player.negatedPermissions(), false);
+		add(settings, null, null, player.permissions(), true);
+		add(settings, null, null, player.negatedPermissions(), false);
 		return settings;
 	}
 
-	private static void add(List<Setting> settings, Group group, List<String> nodes, boolean value) {
+	private static void add(List<Setting> settings, Group group, Group member, List<String> nodes, boolean value) {
 		for (String node : nodes) {
 			if (!key(node).startsWith(PLAYER_PERMISSION)) { // It would contain itself
-				settings.add(new Setting(group, node, value));
+				settings.add(new Setting(group, member, node, value));
 			}
 		}
 	}
