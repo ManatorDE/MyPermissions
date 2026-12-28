@@ -12,7 +12,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
 import com.earth2me.essentials.Essentials;
@@ -27,6 +26,7 @@ import de.manator.mypermissions.commands.SubCommands;
 import de.manator.mypermissions.config.ConfigFile;
 import de.manator.mypermissions.events.ConfigEvents;
 import de.manator.mypermissions.events.OpCommands;
+import de.manator.mypermissions.events.PlayerEarlyJoin;
 import de.manator.mypermissions.events.PlayerJoin;
 import de.manator.mypermissions.events.PlayerLogin;
 import de.manator.mypermissions.groups.Group;
@@ -34,6 +34,9 @@ import de.manator.mypermissions.groups.GroupHandler;
 import de.manator.mypermissions.platform.CommandSource;
 import de.manator.mypermissions.players.PlayerHandler;
 import de.manator.mypermissions.players.PlayerUpdater;
+import de.manator.mypermissions.scheduler.FoliaScheduler;
+import de.manator.mypermissions.scheduler.MainThreadScheduler;
+import de.manator.mypermissions.scheduler.Scheduler;
 
 /**
  * The main class of MyPermissions
@@ -55,6 +58,11 @@ public class Main extends JavaPlugin {
 	private MyPermissions core;
 
 	/**
+	 * Runs tasks on the right thread
+	 */
+	private Scheduler scheduler;
+
+	/**
 	 * Applies all changes to the online players
 	 */
 	private PlayerUpdater updater;
@@ -74,9 +82,11 @@ public class Main extends JavaPlugin {
 	 */
 	@Override
 	public void onEnable() {
+		scheduler = createScheduler();
+
 		getLogger().info("Initializing bStats...");
 		int pluginID = 16698;
-		Metrics m = new Metrics(this, pluginID);
+		Metrics m = new Metrics(this, pluginID, scheduler::run);
 		// Getting rid of the annoying warning
 		m.toString();
 		getLogger().info("Metrics initialized!");
@@ -85,12 +95,7 @@ public class Main extends JavaPlugin {
 		core.start();
 
 		getLogger().info("Resetting scoreboard...");
-		Scoreboard sb = Bukkit.getScoreboardManager().getMainScoreboard();
-		for (Group g : getGroupHandler().getGroups()) {
-			if (g != null && sb.getTeam(g.getName()) != null) {
-				sb.getTeam(g.getName()).unregister();
-			}
-		}
+		getGroupHandler().getGroups().forEach(group -> removeTeam(group.getName()));
 		getLogger().info("Scoreboard reset!");
 
 		getLogger().info("Loading commands...");
@@ -102,7 +107,7 @@ public class Main extends JavaPlugin {
 		getLogger().info("Registering listeners...");
 		registerListeners();
 		getLogger().info("Listeners registered!");
-		Bukkit.getScheduler().runTaskTimer(this, () -> removeExpired(Instant.now()), 20, 20);
+		scheduler.runTimer(() -> removeExpired(Instant.now()), 20);
 		
 		getLogger().info("Initializing webserver...");
 		if(server == null) {
@@ -113,6 +118,29 @@ public class Main extends JavaPlugin {
 		getLogger().info("Webserver initialized!");
 		
 		essentialsFix();
+	}
+
+	/**
+	 * Finds the scheduler for this server. The tests replace it to behave like Folia.
+	 * 
+	 * @return The scheduler
+	 */
+	protected Scheduler createScheduler() {
+		try {
+			Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
+			return new FoliaScheduler(this);
+		} catch (ClassNotFoundException e) {
+			return new MainThreadScheduler(this);
+		}
+	}
+
+	/**
+	 * Gets the scheduler of this server
+	 * 
+	 * @return The scheduler for all tasks of MyPermissions
+	 */
+	public Scheduler getScheduler() {
+		return scheduler;
 	}
 
 	/**
@@ -127,12 +155,7 @@ public class Main extends JavaPlugin {
 			updater.stop();
 		}
 		getLogger().info("Resetting scoreboard...");
-		Scoreboard sb = Bukkit.getScoreboardManager().getMainScoreboard();
-		for (Group g : getGroupHandler().getGroups()) {
-			if (g != null && sb.getTeam(g.getName()) != null) {
-				sb.getTeam(g.getName()).unregister();
-			}
-		}
+		getGroupHandler().getGroups().forEach(group -> removeTeam(group.getName()));
 		getLogger().info("Scoreboard reset!");
 		if(server != null) {
 		    server.stop();
@@ -155,7 +178,7 @@ public class Main extends JavaPlugin {
 	 */
 	private void registerListeners() {
 		Bukkit.getPluginManager().registerEvents(new PlayerJoin(this), this);
-		Bukkit.getPluginManager().registerEvents(new PlayerLogin(this), this);
+		Bukkit.getPluginManager().registerEvents(scheduler.hasRegions() ? new PlayerEarlyJoin(this) : new PlayerLogin(this), this);
 		Bukkit.getPluginManager().registerEvents(new OpCommands(this), this);
 
 		configs = new ConfigEvents(this);
@@ -205,7 +228,7 @@ public class Main extends JavaPlugin {
 					}
 					getLogger().info("Essentials custom nickname disabled!");
 				} else {
-					Bukkit.getScheduler().runTaskLater(this, new Runnable() {
+					scheduler.runLater(new Runnable() {
 
 						@Override
 						public void run() {
@@ -362,7 +385,15 @@ public class Main extends JavaPlugin {
 		core.groupDeleted(g);
 	}
 
-	static void removeTeam(String group) {
+	/**
+	 * Removes the scoreboard team of a group. Folia has no teams for plugins.
+	 * 
+	 * @param group The name of the group
+	 */
+	void removeTeam(String group) {
+		if (scheduler.hasRegions()) {
+			return;
+		}
 		Team t = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(group);
 		if (t != null) {
 			t.unregister();

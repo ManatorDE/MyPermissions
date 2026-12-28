@@ -99,9 +99,9 @@ jobs:
           path: spigot/target/MyPermissions-${{ steps.version.outputs.version }}.jar
           if-no-files-found: error
 
-  # Installs the plugin on real Paper servers and uses it with a player and a browser
+  # Installs the plugin on real Paper and Folia servers and uses it with a player and a browser
   e2e:
-    name: e2e (${{ matrix.minecraft }})
+    name: e2e (${{ matrix.server }} ${{ matrix.minecraft }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -121,10 +121,14 @@ jobs:
         include:
           # "player" is the version for the simulated player. Mineflayer supports new Minecraft
           # versions later than Paper, without it only console and web interface are tested.
-          - { minecraft: 1.21.1, java: 21, player: 1.21.1 }
-          - { minecraft: 1.21.11, java: 21, player: 1.21.11 }
-          - { minecraft: 26.1.2, java: 25, player: 26.1.2 }
-          - { minecraft: 26.4.1, java: 25, player: "" }
+          - { server: paper, minecraft: 1.21.1, java: 21, player: 1.21.1 }
+          - { server: paper, minecraft: 1.21.11, java: 21, player: 1.21.11 }
+          - { server: paper, minecraft: 26.1.2, java: 25, player: 26.1.2 }
+          - { server: paper, minecraft: 26.4.1, java: 25, player: "" }
+          # Folia only exists for some Minecraft versions, and gets new ones later than Paper
+          - { server: folia, minecraft: 1.21.11, java: 21, player: 1.21.11 }
+          - { server: folia, minecraft: 26.1.2, java: 25, player: 26.1.2 }
+          - { server: folia, minecraft: "26.3", java: 25, player: "" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -146,10 +150,11 @@ jobs:
           name: plugin
           path: dist
 
-      - name: Download Paper
+      - name: Download the server
         env:
+          SERVER: ${{ matrix.server }}
           MINECRAFT: ${{ matrix.minecraft }}
-        run: .github/scripts/download-paper.sh "$MINECRAFT" "$RUNNER_TEMP/paper.jar"
+        run: .github/scripts/download-server.sh "$SERVER" "$MINECRAFT" "$RUNNER_TEMP/server.jar"
 
       - name: Install the test tools
         working-directory: e2e
@@ -161,17 +166,18 @@ jobs:
         working-directory: e2e
         env:
           PLAYER_VERSION: ${{ matrix.player }}
+          SERVER_TYPE: ${{ matrix.server }}
           VERSION: ${{ needs.build.outputs.version }}
           DATABASE: 127.0.0.1:3306/test
           DATABASE_USER: test
           DATABASE_PASSWORD: test
-        run: SERVER_JAR="$RUNNER_TEMP/paper.jar" PLUGIN_JAR="../dist/MyPermissions-$VERSION.jar" npm test
+        run: SERVER_JAR="$RUNNER_TEMP/server.jar" PLUGIN_JAR="../dist/MyPermissions-$VERSION.jar" npm test
 
       # Server log and a screenshot of the web interface
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() }}
         with:
-          name: e2e-${{ matrix.minecraft }}
+          name: e2e-${{ matrix.server }}-${{ matrix.minecraft }}
           path: e2e/results/
           if-no-files-found: ignore
 
@@ -249,7 +255,7 @@ jobs:
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           MODRINTH_PROJECT: mypermissions
-          LOADERS: paper spigot
+          LOADERS: paper spigot folia
           VERSION: ${{ needs.build.outputs.version }}
         run: .github/scripts/publish-modrinth.sh "$VERSION" "dist/MyPermissions-$VERSION.jar"
 

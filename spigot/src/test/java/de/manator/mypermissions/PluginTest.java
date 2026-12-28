@@ -22,7 +22,13 @@ public abstract class PluginTest {
 	@BeforeEach
 	void startServer() {
 		server = MockBukkit.mock();
-		plugin = MockBukkit.load(Main.class);
+		// MockBukkit only finds this file by itself for the class that is named in it
+		plugin = MockBukkit.loadWith(getPluginClass(), Main.class.getResourceAsStream("/plugin.yml"));
+	}
+
+	/** Tests for Folia use {@link FoliaMain} instead */
+	protected Class<? extends Main> getPluginClass() {
+		return Main.class;
 	}
 
 	@AfterEach

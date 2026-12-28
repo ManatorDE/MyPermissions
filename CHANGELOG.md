@@ -2,6 +2,13 @@
 
 The section of a version is published as its changelog on CurseForge.
 
+## Unreleased
+
+**Folia**
+
+- MyPermissions now runs on Folia servers for Minecraft 1.21.11 or newer, with the same JAR
+- Folia doesn't let plugins use teams. Prefixes and suffixes are shown in the chat and the player list there, but not above the heads of players.
+
 ## 2.0.0
 
 **Before you update**

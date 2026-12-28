@@ -1,0 +1,33 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>de.manator</groupId>
+		<artifactId>mypermissions</artifactId>
+		<version>${revision}</version>
+	</parent>
+	<artifactId>mypermissions-folia</artifactId>
+	<!-- What needs the API of Paper and Folia. The module spigot can't use it by accident this way. -->
+	<repositories>
+		<repository>
+			<id>papermc</id>
+			<url>https://repo.papermc.io/repository/maven-public/</url>
+		</repository>
+	</repositories>
+	<dependencies>
+		<!-- It has the schedulers of Folia, too -->
+		<dependency>
+			<groupId>io.papermc.paper</groupId>
+			<artifactId>paper-api</artifactId>
+			<version>1.21.11-R0.1-SNAPSHOT</version>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.mockbukkit.mockbukkit</groupId>
+			<artifactId>mockbukkit-v1.21</artifactId>
+			<version>4.116.3</version>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+</project>

@@ -1,6 +1,7 @@
-// Tests the finished plugin on a real Paper server, with a real player and a real browser.
+// Tests the finished plugin on a real Paper or Folia server, with a real player and a real browser.
 // Environment:
-//   SERVER_JAR   the Paper server
+//   SERVER_JAR   the Paper or Folia server
+//   SERVER_TYPE   folia for a Folia server. Without it, the server is expected to be Paper.
 //   PLUGIN_JAR   the built plugin
 //   DATABASE     the address of an empty MariaDB or MySQL database, for example localhost:3306/test, with
 //                DATABASE_USER and DATABASE_PASSWORD. Without it, the tests with a database are skipped.
@@ -15,7 +16,7 @@ import { chromium } from 'playwright'
 
 import { eventually, PaperServer, WEB_PASSWORD, WEB_USER } from './server.js'
 
-const { SERVER_JAR, PLUGIN_JAR, PLAYER_VERSION, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
+const { SERVER_JAR, SERVER_TYPE, PLUGIN_JAR, PLAYER_VERSION, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
 assert.ok(SERVER_JAR && PLUGIN_JAR, 'SERVER_JAR and PLUGIN_JAR have to be set')
 
 const results = resolve('results')
@@ -37,6 +38,13 @@ async function join (username) {
 async function leave (bot) {
   bot.quit()
   await eventually(`${bot.username} to leave`, () => server.lines.some(line => line.includes(`${bot.username} left the game`)))
+}
+
+/** Checks what others see in front of the name. Folia has no teams for plugins, so there it is only in the player list. */
+function hasPrefix (bot, prefix) {
+  return SERVER_TYPE === 'folia'
+    ? bot.players.Steve?.displayName?.toString().startsWith(prefix)
+    : bot.teamMap.Steve?.prefix?.toString() === prefix
 }
 
 /** Sends the form with the given action and waits for the next page */
@@ -108,7 +116,9 @@ describe('player', withPlayer, () => {
   })
 
   test('sees the prefix of the group', async () => {
-    await eventually('the team with the prefix', () => steve.teamMap.Steve?.prefix?.toString() === '[Admin]')
+    await eventually('the prefix', () => hasPrefix(steve, '[Admin]'))
+    steve.chat('hello')
+    await eventually('the prefix in the chat', () => server.lines.some(line => /<\[Admin\] ?Steve> hello/.test(line)))
   })
 
   test('changes the group in the menu', async () => {
@@ -128,7 +138,7 @@ describe('player', withPlayer, () => {
     await click('Prefix', 0)
     await eventually('the menu to close', () => !steve.currentWindow)
     steve.chat('"&c[Boss] "')
-    await eventually('the new prefix', () => steve.teamMap.Steve?.prefix?.toString() === '[Boss] ')
+    await eventually('the new prefix', () => hasPrefix(steve, '[Boss] '))
     assert.ok(!server.lines.some(line => line.includes('<') && line.includes('[Boss]')), 'the text must not appear in the chat')
     await eventually('the menu to open again', () => steve.currentWindow)
     steve.closeWindow(steve.currentWindow)
@@ -214,7 +224,7 @@ describe('web interface', () => {
     await page.fill('#player-name', 'Steve')
     await submit(page, '/groups/Web/add-player')
 
-    await eventually('the new prefix in the game', () => steve.teamMap.Steve?.prefix?.toString() === '[Web] ')
+    await eventually('the new prefix in the game', () => hasPrefix(steve, '[Web] '))
   })
 })
 
@@ -242,7 +252,7 @@ describe('restart', () => {
     if (PLAYER_VERSION) {
       await server.command('group getgroups Steve', '-Web')
       const steve = await join('Steve')
-      await eventually('the prefix from the database', () => steve.teamMap.Steve?.prefix?.toString() === '[Web] ')
+      await eventually('the prefix from the database', () => hasPrefix(steve, '[Web] '))
     }
     await server.command('group setprefix Web [Database]', 'was set to [Database]')
     await server.stop()

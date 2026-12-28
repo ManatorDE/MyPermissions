@@ -94,7 +94,7 @@ public abstract class ConfigMenu implements InventoryHolder {
 	 * @param p The player
 	 */
 	public void open(Player p) {
-		Bukkit.getScheduler().runTask(main, () -> {
+		main.getScheduler().run(p, () -> {
 			if (p.isOnline() && getGroup() != null) {
 				render();
 				p.openInventory(inv);

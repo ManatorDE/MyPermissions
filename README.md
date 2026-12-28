@@ -1,6 +1,6 @@
 # MyPermissions
 
-MyPermissions is a permissions plugin for Spigot and Paper servers. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
+MyPermissions is a permissions plugin for Spigot, Paper and Folia servers. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
 
 This README describes version 2.0.0.
 
@@ -16,7 +16,7 @@ This README describes version 2.0.0.
 
 ## Requirements
 
-- A Spigot or Paper server for Minecraft 1.21 or newer
+- A Spigot or Paper server for Minecraft 1.21 or newer, or a Folia server for Minecraft 1.21.11 or newer
 - Java 21 or newer
 - Optional: [EssentialsX](https://essentialsx.net/), see [EssentialsX](#essentialsx)
 
@@ -137,7 +137,7 @@ Behind a proxy, set up IP forwarding, so that the server gets the real UUIDs. If
 
 ### Prefix, suffix and rank
 
-If a player is in several groups, the group with the highest rank provides the prefix and suffix. The commands and the in-game menu accept color codes with `&`, for example `&c` for red.
+If a player is in several groups, the group with the highest rank provides the prefix and suffix. The commands and the in-game menu accept color codes with `&`, for example `&c` for red. On Folia, prefix and suffix are in the chat and the player list, but not above the heads of players, because Folia doesn't let plugins use teams.
 
 Put a prefix in quotes to keep spaces at the start or end, for example `"&c[Admin] "`, or turn on `Prefix-Space` if you only need a space before the name.
 
@@ -255,7 +255,8 @@ The finished plugin is `spigot/target/MyPermissions-<version>.jar`.
 
 - `core` has everything that works without a Minecraft server: groups, players, permissions, commands, files, database and the `config.yml`. It must never depend on Bukkit, so that other platforms can use it. What it needs from the server is in the interface `Platform`, which every platform implements.
 - `web` is the web interface. It only needs the `core`.
-- `spigot` is the plugin for Spigot and Paper: menus and events. Its JAR contains the other modules.
+- `folia` has the scheduler for Folia, which needs the API of Paper. The rest of the plugin must not use that API, because Spigot doesn't have it.
+- `spigot` is the plugin for Spigot, Paper and Folia: menus and events. Its JAR contains the other modules.
 
 ### Tests
 
@@ -266,7 +267,7 @@ The finished plugin is `spigot/target/MyPermissions-<version>.jar`.
 - [SpotBugs](https://spotbugs.github.io/) with rules for security problems. Accepted findings are in `spotbugs-exclude.xml`.
 - a check that the test coverage doesn't drop below the limit in the `pom.xml`. Every module has to reach it with its own tests. The report for all modules together is `spigot/target/site/jacoco-aggregate/index.html`.
 
-The end-to-end tests in `e2e` install the finished plugin on a real Paper server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
+The end-to-end tests in `e2e` install the finished plugin on a real Paper or Folia server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR, or a [Folia](https://papermc.io/downloads/folia) JAR together with `SERVER_TYPE=folia`. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
 
 ```
 cd e2e
