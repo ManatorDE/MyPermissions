@@ -79,7 +79,7 @@ class CommandsTest extends PluginTest {
 	@CsvSource(delimiterString = "=>", textBlock = """
 			group creat X                    => /group creat doesn't exist! Did you mean /group create <group> [group to copy]?
 			group nonsense                   => /group nonsense doesn't exist! Use /group help for a list of all commands.
-			group addplayer Steve            => Usage: /group addplayer <player> <group>
+			group addplayer Steve            => Usage: /group addplayer <player> <group> [duration]
 			group create A B C               => Usage: /group create <group> [group to copy]
 			group add Admn a.b               => There is no group Admn! Did you mean Admin?
 			group create New Nothing         => There is no group Nothing!
@@ -99,11 +99,14 @@ class CommandsTest extends PluginTest {
 			permissions add Nobody a.b       => The player Nobody doesn't exist or was never on this server!
 			permissions add Steve p.q        => The player Steve already has the permission p.q!
 			permissions remove Steve x       => The player Steve doesn't have the permission x directly, it can still come from a group!
-			permissions negate Steve n.m     => The permission n.m is already negated for the player Steve!
+			permissions negate Steve n.m     => The player Steve already has the negated permission n.m!
 			permissions removenegation Steve x => The permission x isn't negated for the player Steve!
-			permissions add Steve            => Usage: /permissions add <player> <permission>
+			permissions add Steve            => Usage: /permissions add <player> <permission> [duration]
 			excludefromdefault Steve         => Usage: /excludefromdefault <player> <true|false>
 			excludefromdefault Steve maybe   => maybe is not possible here, use true or false!
+			group addplayer Alex Admin 5     => 5 is not a duration! Use for example 30m, 12h, 30d or 1d12h.
+			group addplayer Alex Admin 0d    => 0d is not a duration! Use for example 30m, 12h, 30d or 1d12h.
+			group addplayer Alex Admin 1dx2h => 1dx2h is not a duration! Use for example 30m, 12h, 30d or 1d12h.
 			mp setprefixspace                => Usage: /mp setprefixspace <true|false>
 			mp setnamecolor Steve &l         => The color code must be a valid minecraft color code, for example &b!
 			""", quoteCharacter = '\'')
@@ -157,10 +160,10 @@ class CommandsTest extends PluginTest {
 
 	@Test
 	void commandsWithoutArgumentsShowTheHelp() {
-		assertTrue(answer("group").contains("/group addplayer <player> <group> - "));
+		assertTrue(answer("group").contains("/group addplayer <player> <group> [duration] - "));
 		assertEquals(answer("group"), answer("group help"));
 		assertTrue(answer("mp").contains("/mp reload - "));
-		assertTrue(answer("permissions help").contains("/permissions add <player> <permission> - "));
+		assertTrue(answer("permissions help").contains("/permissions add <player> <permission> [duration] - "));
 		assertTrue(answer("excludefromdefault").contains("/excludefromdefault <player> <true|false> - "));
 	}
 

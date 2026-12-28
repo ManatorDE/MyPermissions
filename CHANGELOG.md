@@ -30,6 +30,12 @@ The section of a version is published as its changelog on CurseForge.
 - `/group info <group>` shows all settings of a group
 - `/group create <group> <group to copy>` also copies negated permissions
 
+**Temporary groups and permissions**
+
+- `/group addplayer Steve Vip 30d` adds a player for some time. This also works with `/permissions add` and `/permissions negate`. Doing it again extends the time.
+- It ends within a second, also if the player is offline. The time goes on while the server is stopped.
+- `/permissions info <player>` shows everything that is saved about a player, including when it ends
+
 **Commands**
 
 - `/mp check <player> <permission>` shows if a player has a permission, and which group or setting decides that

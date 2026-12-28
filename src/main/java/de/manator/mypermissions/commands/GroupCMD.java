@@ -10,6 +10,8 @@ import org.bukkit.entity.Player;
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.players.PlayerData;
+import de.manator.mypermissions.players.PlayerData.Kind;
 import de.manator.mypermissions.players.PlayerHandler;
 
 /**
@@ -66,7 +68,7 @@ public class GroupCMD extends SubCommands {
 		add("remove", "Removes a permission", this::removePermission, group, granted);
 		add("negate", "Forbids a permission", this::negate, group, Arguments.PERMISSION);
 		add("removenegation", "Removes a negated permission", this::removeNegation, group, negated);
-		add("addplayer", "Adds a player to a group", this::addPlayer, player, newGroupOfPlayer);
+		add("addplayer", "Adds a player to a group, optionally only for some time", 2, this::addPlayer, player, newGroupOfPlayer, Arguments.DURATION);
 		add("removeplayer", "Removes a player from a group", this::removePlayer, player, groupOfPlayer);
 		add("getplayers", "Lists the players of a group", this::getPlayers, group);
 		add("getgroups", "Lists the groups of a player", this::getGroups, player);
@@ -181,11 +183,8 @@ public class GroupCMD extends SubCommands {
 	private void addPlayer(Input in) throws CommandFailedException {
 		Group g = in.get(newGroupOfPlayer);
 		String name = in.get(player);
-		if (ph.isInGroup(name, g)) {
-			throw new CommandFailedException("%s is already in the group %s!", name, g.getName());
-		}
-		check(ph.addGroup(g, name));
-		CMD.success(in.sender(), "Added %s to the group %s!", name, g.getName());
+		String end = give(in, name, Kind.GROUP, g.getName());
+		CMD.success(in.sender(), "Added %s to the group %s!" + end, name, g.getName());
 	}
 
 	private void removePlayer(Input in) throws CommandFailedException {
@@ -221,7 +220,8 @@ public class GroupCMD extends SubCommands {
 			return;
 		}
 		CMD.success(in.sender(), "The player %s is in these groups:", name);
-		groups.forEach(g -> CMD.sendMessage(in.sender(), "-" + g));
+		PlayerData data = ph.getData(name);
+		groups.forEach(g -> CMD.sendMessage(in.sender(), "-" + g + Arguments.describeEnd(data.getExpiry(Kind.GROUP, g))));
 	}
 
 	private void setDefault(Input in) throws CommandFailedException {
@@ -293,10 +293,6 @@ public class GroupCMD extends SubCommands {
 		detail(in, "Players", ph.getPlayers(g).size());
 		detail(in, "Permissions", g.getPermissions().isEmpty() ? "-" : String.join(", ", g.getPermissions()));
 		detail(in, "Negated", g.getNegatedPermissions().isEmpty() ? "-" : String.join(", ", g.getNegatedPermissions()));
-	}
-
-	private static void detail(Input in, String name, Object value) {
-		CMD.sendMessage(in.sender(), ChatColor.GRAY + "- " + name + ": " + ChatColor.WHITE + value);
 	}
 
 	private void setRank(Input in) throws CommandFailedException {

@@ -14,6 +14,8 @@ import org.bukkit.command.TabExecutor;
 import org.jetbrains.annotations.NotNull;
 
 import de.manator.mypermissions.Main;
+import de.manator.mypermissions.players.PlayerData;
+import de.manator.mypermissions.players.PlayerData.Kind;
 
 /**
  * A command with subcommands. It checks the arguments, explains mistakes, and creates the help and
@@ -150,6 +152,38 @@ public abstract class SubCommands implements TabExecutor {
 		if (!saved) {
 			throw new CommandFailedException("The change couldn't be saved! The console shows the reason.");
 		}
+	}
+
+	/**
+	 * Sends one line of a list of settings
+	 * @param in The input
+	 * @param name The name of the setting
+	 * @param value The value
+	 */
+	protected static void detail(Input in, String name, Object value) {
+		CMD.sendMessage(in.sender(), ChatColor.GRAY + "- " + name + ": " + ChatColor.WHITE + value);
+	}
+
+	/**
+	 * Gives something to a player for the optional time in {@link Arguments#DURATION}
+	 * @param in The input
+	 * @param player The name of the player
+	 * @param kind What the player gets
+	 * @param value The name of the group or permission
+	 * @return When it ends as text for the answer, empty if it is permanent
+	 * @throws CommandFailedException If the player already has it permanently or it couldn't be saved
+	 */
+	protected final String give(Input in, String player, Kind kind, String value) throws CommandFailedException {
+		PlayerData data = main.getPlayerHandler().getData(player);
+		if (data.get(kind).contains(value) && data.getExpiry(kind, value) == null) {
+			throw new CommandFailedException(switch (kind) {
+				case GROUP -> "%s is already in the group %s!";
+				case PERMISSION -> "The player %s already has the permission %s!";
+				case NEGATION -> "The player %s already has the negated permission %s!";
+			}, player, value);
+		}
+		check(main.getPlayerHandler().give(player, kind, value, in.get(Arguments.DURATION)));
+		return Arguments.describeEnd(main.getPlayerHandler().getData(player).getExpiry(kind, value));
 	}
 
 	/**
