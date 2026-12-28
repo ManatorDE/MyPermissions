@@ -7,7 +7,8 @@
   },
   "scripts": {
     "test": "node --test --test-timeout=300000 plugin.test.js",
-    "test:velocity": "node --test --test-timeout=300000 velocity.test.js"
+    "test:velocity": "node --test --test-timeout=300000 velocity.test.js",
+    "test:fabric": "node --test --test-timeout=300000 fabric.test.js"
   },
   "devDependencies": {
     "mineflayer": "4.39.1",

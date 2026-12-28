@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "mypermissions",
+  "version": "${version}",
+  "name": "MyPermissions",
+  "description": "Permissions, groups, prefixes and suffixes with commands and a web interface",
+  "authors": ["ManatorDE"],
+  "contact": {
+    "homepage": "https://github.com/ManatorDE/MyPermissions",
+    "sources": "https://github.com/ManatorDE/MyPermissions",
+    "issues": "https://github.com/ManatorDE/MyPermissions/issues"
+  },
+  "license": "Apache-2.0",
+  "environment": "server",
+  "entrypoints": {
+    "server": ["de.manator.mypermissions.fabric.FabricMod"]
+  },
+  "mixins": ["mypermissions.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "fabric-api": "*",
+    "fabric-permission-api-v1": "*",
+    "java": ">=25",
+    "minecraft": ">=26.1.2 <=26.4.1"
+  }
+}

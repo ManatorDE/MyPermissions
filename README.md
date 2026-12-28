@@ -1,6 +1,6 @@
 # MyPermissions
 
-MyPermissions is a permissions plugin for Spigot, Paper and Folia servers, and for the proxy Velocity. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
+MyPermissions is a permissions plugin for Spigot, Paper and Folia servers, for Fabric servers, and for the proxy Velocity. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
 
 This README describes version 2.0.0.
 
@@ -17,8 +17,9 @@ This README describes version 2.0.0.
 ## Requirements
 
 - A Spigot or Paper server for Minecraft 1.21 or newer, or a Folia server for Minecraft 1.21.11 or newer
+- For Fabric: a server for Minecraft 26.1.2 to 26.4.1 with the [Fabric API](https://modrinth.com/mod/fabric-api), see [Fabric](#fabric)
 - For the proxy: Velocity 3.4.0 or newer, see [Velocity](#velocity)
-- Java 21 or newer
+- Java 21 or newer, Java 25 for Minecraft 26.1 or newer
 - Optional: [EssentialsX](https://essentialsx.net/), see [EssentialsX](#essentialsx)
 
 ## Installation
@@ -164,6 +165,18 @@ Weights become ranks, and temporary groups and permissions of players keep their
 
 EssentialsX sets its own display names, which would hide the prefixes of MyPermissions. MyPermissions therefore sets `change-displayname: false` in the EssentialsX configuration. Use `/mp disableEssentialsFix` if you don't want that.
 
+### Fabric
+
+Put `MyPermissions-Fabric-<version>.jar` and the [Fabric API](https://modrinth.com/mod/fabric-api) into the `mods` folder of the server and restart it. The files are in `config/mypermissions`. Players don't need the mod.
+
+The commands, the web interface, the database, prefixes, suffixes and OP of groups work like on Paper. These things are different:
+
+- MyPermissions decides about everything that mods ask through the permission API of Fabric. If nothing is set, the mod or another permissions mod decides, usually by OP.
+- Fabric writes permissions like `mymod:command/home`. In MyPermissions, you can also write `mymod.command.home`, like on other servers. Suggestions only contain permissions that a mod already asked for.
+- The commands of Minecraft itself, for example `/gamemode`, don't ask for permissions. They still need OP.
+- The menu `/group config` doesn't exist. Use the commands or the [web interface](#web-interface).
+- The mod is only for servers, not for worlds in single-player.
+
 ### Velocity
 
 A proxy has commands of its own, for example `/server`, `/glist` and `/send`. To manage who can use them, put `MyPermissions-Velocity-<version>.jar` into the `plugins` folder of Velocity and restart it. The files are in `plugins/mypermissions`.
@@ -263,7 +276,7 @@ MyPermissions sends anonymous usage statistics to [bStats](https://bstats.org/pl
 
 ## Building from source
 
-You need JDK 21 or newer. [Gradle](https://gradle.org/) is downloaded automatically. On Windows, use `gradlew` instead of `./gradlew`.
+You need JDK 25 or newer, because Fabric needs it to build. The plugins for the other servers still run on Java 21. [Gradle](https://gradle.org/) is downloaded automatically. On Windows, use `gradlew` instead of `./gradlew`.
 
 ```
 git clone https://github.com/ManatorDE/MyPermissions.git
@@ -271,7 +284,7 @@ cd MyPermissions
 ./gradlew assemble
 ```
 
-The finished plugin is `spigot/build/libs/MyPermissions-<version>.jar`, the one for Velocity is `velocity/build/libs/MyPermissions-Velocity-<version>.jar`.
+The finished plugin is `spigot/build/libs/MyPermissions-<version>.jar`, the one for Velocity is `velocity/build/libs/MyPermissions-Velocity-<version>.jar`, and the mod for Fabric is `fabric/build/libs/MyPermissions-Fabric-<version>.jar`.
 
 ### Modules
 
@@ -280,6 +293,7 @@ The finished plugin is `spigot/build/libs/MyPermissions-<version>.jar`, the one 
 - `folia` has the scheduler for Folia, which needs the API of Paper. The rest of the plugin must not use that API, because Spigot doesn't have it.
 - `spigot` is the plugin for Spigot, Paper and Folia: menus and events. Its JAR contains `core`, `web` and `folia`.
 - `velocity` is the plugin for the proxy Velocity. Its JAR contains `core` and `web`.
+- `fabric` is the mod for Fabric servers. Its JAR contains `core` and `web`. It is built for the newest supported Minecraft version, but also has to run on the older ones, so only use what all of them have. `src/testmod` is a small mod for the end-to-end tests.
 
 Every module has a small `build.gradle`. What they have in common is in `buildSrc/src/main/groovy`, and the versions of all libraries are in `gradle/libs.versions.toml`.
 
@@ -306,6 +320,13 @@ The tests for Velocity also need a [Velocity](https://papermc.io/downloads/veloc
 ```
 PROXY_JAR=velocity.jar SERVER_JAR=paper.jar VELOCITY_PLUGIN_JAR=../velocity/build/libs/MyPermissions-Velocity-<version>.jar \
   PLUGIN_JAR=../spigot/build/libs/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm run test:velocity
+```
+
+The tests for Fabric need the [launcher of a Fabric server](https://fabricmc.net/use/server/) and the Fabric API. `.github/scripts/download-fabric.sh` downloads both. Without `PLAYER_VERSION`, a simple player joins that works with every version, but can't type anything:
+
+```
+SERVER_JAR=fabric-server.jar FABRIC_API_JAR=fabric-api.jar TEST_MOD_JAR=../fabric/build/libs/testmod.jar \
+  FABRIC_MOD_JAR=../fabric/build/libs/MyPermissions-Fabric-<version>.jar npm run test:fabric
 ```
 
 The tests in `web/src/test/web` open every page of the web interface in a browser and search for accessibility problems. They use a simulated server with example data, which is also handy to look at the web interface while you change it. It runs on `http://localhost:8080`, log in with `admin` and `preview`:
@@ -337,11 +358,11 @@ A placeholder looks like `{{name}}`. Values are escaped automatically, and a mis
 
 ### Publishing a version
 
-GitHub Actions publishes a new version on CurseForge and Modrinth when it is merged into `main` and all tests succeed. The JAR for Velocity is only built, not published yet. The steps are:
+GitHub Actions publishes a new version on CurseForge and Modrinth when it is merged into `main` and all tests succeed. The JARs for Fabric and Velocity are only built, not published yet. The steps are:
 
 1. Raise the `version` in `gradle.properties` and the version in `spigot/src/main/resources/plugin.yml`.
 2. Add a section `## <version>` to `CHANGELOG.md`.
-3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`.
+3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`. For Fabric, these are the versions in `gradle/libs.versions.toml`, `fabric.mod.json` and the `e2e-fabric` job.
 4. If features or commands changed, update `website/mypermissions.json`. It is the entry on dev.manator.org.
 5. Merge into `main`.
 

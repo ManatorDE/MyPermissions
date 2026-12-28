@@ -16,6 +16,8 @@ updates:
       - dependency-name: org.spigotmc:spigot-api
       - dependency-name: io.papermc.paper:paper-api
       - dependency-name: com.velocitypowered:velocity-api
+      - dependency-name: com.mojang:minecraft
+      - dependency-name: net.fabricmc.fabric-api:fabric-api
 
   - package-ecosystem: npm
     directories: [/e2e, /web/src/test/web]

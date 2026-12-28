@@ -9,6 +9,12 @@ The section of a version is published as its changelog on CurseForge.
 - MyPermissions now runs on Folia servers for Minecraft 1.21.11 or newer, with the same JAR
 - Folia doesn't let plugins use teams. Prefixes and suffixes are shown in the chat and the player list there, but not above the heads of players.
 
+**Fabric**
+
+- There is a separate JAR for Fabric servers for Minecraft 26.1.2 to 26.4.1. It needs the Fabric API, and players don't have to install anything.
+- Other mods get the permissions through the permission API of Fabric. If nothing is set, they still decide themselves.
+- Commands, web interface, database, prefixes, suffixes and OP of groups work like on Paper. The menu `/group config` doesn't exist on Fabric.
+
 **Velocity**
 
 - There is a separate JAR for the proxy Velocity, version 3.4.0 or newer. It decides about the commands and plugins of the proxy, for example `/server` and `/glist`.

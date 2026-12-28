@@ -4,7 +4,6 @@ import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,7 +22,6 @@ import org.bukkit.scoreboard.Team;
 
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.groups.Group;
-import de.manator.mypermissions.text.ChatColor;
 
 /**
  * Gives the online players their permissions, prefixes and suffixes. It remembers what every player
@@ -38,16 +36,6 @@ public class PlayerUpdater {
 	 * How long an update may block the server in one tick
 	 */
 	private static final long TICK_BUDGET = TimeUnit.MILLISECONDS.toNanos(10);
-
-	/**
-	 * How a player is shown
-	 * @param team The name of the group and its scoreboard team
-	 * @param prefix The prefix of the group, never null
-	 * @param suffix The suffix of the group, never null
-	 * @param name The whole name for the chat and the player list
-	 */
-	private record Look(String team, String prefix, String suffix, String name) {
-	}
 
 	/**
 	 * What a player got from MyPermissions
@@ -174,7 +162,7 @@ public class PlayerUpdater {
 
 		boolean changed = updatePermissions(state, PermissionResolver.resolve(groups, ph.getData(p.getName())));
 		main.updateOp(p);
-		updateLook(state, getLook(p, groups));
+		updateLook(state, Look.of(main.getCore(), p.getName(), groups));
 		if (changed) {
 			p.updateCommands();
 		}
@@ -201,28 +189,6 @@ public class PlayerUpdater {
 		}
 		state.attachment.setPermission(name, true);
 		return true;
-	}
-
-	/**
-	 * Works out how a player is shown
-	 * @return The look or null if the player has no group
-	 */
-	private Look getLook(Player p, List<Group> groups) {
-		Group shown = null;
-		for (Group g : groups) {
-			if (shown == null || shown.getRank() < g.getRank()) {
-				shown = g;
-			}
-		}
-		if (shown == null) {
-			return null;
-		}
-		String prefix = Objects.requireNonNullElse(shown.getShownPrefix(), "");
-		String suffix = Objects.requireNonNullElse(shown.getShownSuffix(), "");
-		String name = prefix + (!prefix.isEmpty() && main.getConfigFile().isPrefixSpaceEnabled() ? " " : "")
-				+ main.getPlayerHandler().getPlayerNameColor(p.getName()) + p.getName() + ChatColor.WHITE
-				+ (!suffix.isEmpty() && main.getConfigFile().isSuffixSpaceEnabled() ? " " : "") + suffix;
-		return new Look(shown.getName(), prefix, suffix, name);
 	}
 
 	private void updateLook(State state, Look look) {
