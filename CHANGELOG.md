@@ -36,6 +36,10 @@ The section of a version is published as its changelog on CurseForge.
 - It ends within a second, also if the player is offline. The time goes on while the server is stopped.
 - `/permissions info <player>` shows everything that is saved about a player, including when it ends
 
+**Moving from LuckPerms**
+
+- `/mp import <export>` shows what an export of LuckPerms contains and what isn't supported, and imports groups and players with `confirm`. The README has the steps.
+
 **Database for several servers**
 
 - Groups and players can be saved in a MariaDB or MySQL database instead of files, and several servers can share them. Changes reach all servers within about a second.

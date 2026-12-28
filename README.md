@@ -103,6 +103,7 @@ A duration is for example `30m`, `12h`, `30d` or `1d12h`. The units are `s`, `m`
 | `/mp help` | Lists the commands |
 | `/mp check <player> <permission>` | Shows if a player has a permission and why |
 | `/mp migrate [confirm\|database\|files]` | Shows what changes with the rules of version 2.0.0. With `confirm`, it applies them. With `database` or `files`, it moves all groups and players, see [Database](#database). |
+| `/mp import <export> [confirm]` | Shows what an export of LuckPerms contains. With `confirm`, it imports it, see [Moving from LuckPerms](#moving-from-luckperms). |
 | `/mp reload` | Reads the config, groups and players again. `/mp rl` does the same. |
 | `/mp setnamecolor <player> <color>` | Sets the name color of a player, for example `&b` |
 | `/mp setprefixspace <true\|false>` | Adds a space between prefix and name |
@@ -148,6 +149,15 @@ OP that you give with `/op` is kept. MyPermissions marks it with `ManualOp: true
 
 - **Updating from a version before 1.3.7:** On start, operators who are not in a group with OP are marked automatically. Operators who are in such a group are not marked. If they should stay OP without the group, run `/op <player>` once more.
 - **Other plugins:** OP that another plugin or `/execute` gives is not marked. The player loses it at the next reload unless one of their groups has OP.
+
+### Moving from LuckPerms
+
+1. Run `/lp export backup` while LuckPerms is still installed. This works with every storage of LuckPerms.
+2. Install MyPermissions and run `/mp import backup`. It only shows what would be imported and what isn't supported.
+3. Run `/mp import backup confirm`.
+4. Remove LuckPerms and restart the server.
+
+Weights become ranks, and temporary groups and permissions of players keep their end. Existing groups stay as they are, and existing players keep what they have. These things don't exist in MyPermissions and are left out: entries for single servers or worlds, meta values, tracks, prefixes of single players, temporary entries of groups, and entries for several permissions at once. `*` only works for plugins that support it.
 
 ### EssentialsX
 

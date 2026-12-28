@@ -15,6 +15,7 @@ import org.bukkit.permissions.Permission;
 import com.earth2me.essentials.Essentials;
 
 import de.manator.mypermissions.Main;
+import de.manator.mypermissions.luckperms.LuckPermsImport;
 import de.manator.mypermissions.players.Migration;
 import de.manator.mypermissions.players.PermissionResolver;
 import de.manator.mypermissions.players.PermissionResolver.Setting;
@@ -37,6 +38,15 @@ public class MP extends SubCommands {
 		return migration;
 	}, before -> MIGRATIONS);
 
+	private static final Argument<Boolean> CONFIRM = new Argument<>("confirm", text -> {
+		if (!text.equalsIgnoreCase("confirm")) {
+			throw new CommandFailedException("Usage: %s", "/mp import <export> [confirm]");
+		}
+		return true;
+	}, before -> List.of("confirm"));
+
+	private final LuckPermsImport luckPerms;
+
 	/**
 	 * The constructor of MP
 	 * @param main A reference to the Main object of MyPermissions
@@ -49,6 +59,10 @@ public class MP extends SubCommands {
 		add("check", "Shows why a player has a permission or not", this::checkPermission, arguments.player, Arguments.PERMISSION);
 		add("migrate", "Shows what changes with the rules of version 2.0.0, applies them with confirm, or moves everything to a database or back to files", 0,
 				this::migrate, MIGRATION);
+		luckPerms = new LuckPermsImport(main);
+		Argument<File> export = new Argument<>("export", this::parseExport,
+				before -> luckPerms.getFiles().stream().map(LuckPermsImport::getName).toList());
+		add("import", "Shows what an export of LuckPerms contains, and imports it with confirm", 1, in -> importLuckPerms(in, export), export, CONFIRM);
 		add("setnamecolor", "Sets the name color of a player", this::setNameColor, arguments.player, Arguments.COLOR);
 		add("setprefixspace", "Adds a space between prefix and name", in -> {
 			main.getConfigFile().setPrefixSpaceEnabled(in.get(Arguments.BOOLEAN));
@@ -138,6 +152,23 @@ public class MP extends SubCommands {
 		boolean confirmed = migration != null;
 		CMD.success(sender, "Checking all players...");
 		new Migration(main).run(confirmed, report -> report.forEach(line -> CMD.sendMessage(sender, line)));
+	}
+
+	private File parseExport(String name) throws CommandFailedException {
+		List<File> files = luckPerms.getFiles();
+		if (files.isEmpty()) {
+			throw new CommandFailedException("There is no export of LuckPerms. Create one with %s while LuckPerms is installed.", "/lp export backup");
+		}
+		return files.stream().filter(file -> LuckPermsImport.getName(file).equalsIgnoreCase(name) || file.getName().equalsIgnoreCase(name))
+				.findFirst().orElseThrow(() -> new CommandFailedException("The export %s doesn't exist! Possible are: %s", name,
+						String.join(", ", files.stream().map(LuckPermsImport::getName).toList())));
+	}
+
+	private void importLuckPerms(Input in, Argument<File> export) {
+		CommandSender sender = in.sender();
+		boolean confirmed = in.get(CONFIRM) != null;
+		CMD.success(sender, "Reading the export of LuckPerms...");
+		luckPerms.run(in.get(export), confirmed, report -> report.forEach(line -> CMD.sendMessage(sender, line)));
 	}
 
 	private void setNameColor(Input in) throws CommandFailedException {

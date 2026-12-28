@@ -413,6 +413,38 @@ public class PlayerHandler {
 	}
 
 	/**
+	 * Adds groups and permissions from another plugin to a player. What the player already has stays.
+	 * @param uuid The UUID of the player
+	 * @param name The last known name of the player or null
+	 * @param data The groups and permissions
+	 * @return True if it worked
+	 */
+	public synchronized boolean importPlayer(UUID uuid, String name, PlayerData data) {
+		String stored = names.get(uuid);
+		if (stored == null) {
+			// Without a free name, the player gets the files with the next join, like in connect
+			stored = name == null || belongsToOther(uuid, name) ? uuid.toString() : name;
+			if (!isKnown(stored) && !addPlayer(stored) && !isKnown(stored)) {
+				return false;
+			}
+		}
+		change(stored, old -> {
+			PlayerData merged = old.withSetting(UUID_KEY, uuid.toString());
+			for (Kind kind : Kind.values()) {
+				for (String value : data.get(kind)) {
+					Instant end = old.getExpiry(kind, value);
+					Instant newEnd = data.getExpiry(kind, value);
+					if (!old.get(kind).contains(value) || end != null && (newEnd == null || newEnd.isAfter(end))) {
+						merged = merged.with(kind, value, newEnd);
+					}
+				}
+			}
+			return merged;
+		});
+		return uuid.equals(index.getOrDefault(stored, UNKNOWN).uuid());
+	}
+
+	/**
 	 * Gets all players whose files are not bound to a UUID yet
 	 * @return Their names
 	 */
