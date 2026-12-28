@@ -24,6 +24,12 @@ The section of a version is published as its changelog on CurseForge.
 - Groups and permissions now belong to the UUID of a player. Players keep them after changing their name, and nobody gets the rights of an admin by taking over an old name.
 - Existing players are bound at their next join. You can turn this off with `UUID-Check: false` in the `config.yml`.
 
+**Inheritance**
+
+- Groups can inherit from each other: `/group setparent Admin Moderator`, or in the menu of `/group config`. The group gets the permissions of the other one, and its prefix and suffix if it has none itself. Rank and OP are not inherited.
+- `/group info <group>` shows all settings of a group
+- `/group create <group> <group to copy>` also copies negated permissions
+
 **Commands**
 
 - `/mp check <player> <permission>` shows if a player has a permission, and which group or setting decides that

@@ -7,6 +7,7 @@
         "Prefixes and Suffixes",
         "Permissions and Negations",
         "Group ranks",
+        "Inheritance between groups",
         "Default group - everyone that joins is added",
         "Ingame-GUI to configure groups"
       ]
@@ -186,6 +187,21 @@
         {
           "command": "removenegation <group> <permission>",
           "description": "Removes the negation for the permission from the group!",
+          "aliases": []
+        },
+        {
+          "command": "info <group>",
+          "description": "Shows all settings of a group!",
+          "aliases": []
+        },
+        {
+          "command": "setparent <group> <parent>",
+          "description": "Lets a group inherit from another one!",
+          "aliases": []
+        },
+        {
+          "command": "removeparent <group>",
+          "description": "Stops a group from inheriting!",
           "aliases": []
         },
         {

@@ -131,13 +131,13 @@ public class GroupHandler {
 			return false;
 		} else {
 			LinkedList<String> permissions = getPermissions(sg);
+			LinkedList<String> negatedPermissions = getNegatedPermissions(sg);
 			g.setRank(sg.getRank());
 			if (!createGroupFile(g)) {
 				return false;
 			}
 			groups.add(g);
-			setPermissions(permissions, g);
-			return true;
+			return setPermissions(permissions, g) && setNegatedPermissions(negatedPermissions, g);
 		}
 	}
 
@@ -155,6 +155,9 @@ public class GroupHandler {
 			}
 			File folder = new File(groupFolder.getAbsolutePath() + "/" + g.getName());
 			deleteFiles(folder);
+			for (Group child : getChildren(g)) {
+				setParent(child, null);
+			}
 			groups.remove(getGroup(g.getName()));
 			return true;
 		}
@@ -196,6 +199,8 @@ public class GroupHandler {
 			}
 		}
 
+		linkParents(read, errors);
+
 		loadErrors = List.copyOf(errors);
 		brokenGroups = Set.copyOf(broken);
 		if (errors.isEmpty() || !loaded) {
@@ -205,6 +210,27 @@ public class GroupHandler {
 			loaded = true;
 		}
 		return errors.isEmpty();
+	}
+
+	/**
+	 * Replaces the names of the parents by the groups
+	 */
+	private static void linkParents(List<Group> read, List<String> errors) {
+		for (Group g : read) {
+			String name = g.getParentName();
+			if (name == null) {
+				continue;
+			}
+			Group parent = read.stream().filter(other -> other.getName().equalsIgnoreCase(name)).findFirst().orElse(null);
+			if (parent == null) {
+				errors.add("groups/" + g.getName() + "/data.yml: The parent " + name + " doesn't exist or has a mistake.");
+			} else if (parent.getLineage().contains(g)) {
+				errors.add("groups/" + g.getName() + "/data.yml: The group can't inherit from " + name + ", because " + name
+						+ " already inherits from it.");
+			} else {
+				g.setParent(parent);
+			}
+		}
 	}
 
 	/**
@@ -248,6 +274,8 @@ public class GroupHandler {
 		}
 		g.setPrefix(data.get("Prefix"));
 		g.setSuffix(data.get("Suffix"));
+		String parent = data.get("Parent");
+		g.setMissingParent(parent == null ? null : parent.trim());
 		String op = data.get("OP");
 		g.setOp(op != null && Boolean.parseBoolean(op.trim()));
 		g.setPermissions(readPermissions(new File(folder, PERMISSIONS)));
@@ -314,7 +342,8 @@ public class GroupHandler {
 				"Rank: " + g.getRank(),
 				"Prefix: " + (g.getPrefix() == null ? "" : g.getPrefix()),
 				"Suffix: " + (g.getSuffix() == null ? "" : g.getSuffix()),
-				"OP: " + g.isOp()), getFile(g, DATA));
+				"OP: " + g.isOp(),
+				"Parent: " + (g.getParentName() == null ? "" : g.getParentName())), getFile(g, DATA));
 	}
 
 	private synchronized boolean savePermissions(Group g, List<String> permissions) {
@@ -426,6 +455,32 @@ public class GroupHandler {
 	 */
 	public boolean setRank(Group g, int rank) {
 		return change(g, group -> group.setRank(rank));
+	}
+
+	/**
+	 * Sets the group from which a group inherits permissions, prefix and suffix. Rank and OP are not inherited.
+	 * 
+	 * @param g      The group
+	 * @param parent The other group or null
+	 * @return True if it worked, false if the parent doesn't exist or already inherits from the group
+	 */
+	public synchronized boolean setParent(Group g, Group parent) {
+		Group other = parent == null ? null : getGroup(parent.getName());
+		if (parent != null && (other == null || !groupExists(g) || other.getLineage().contains(getGroup(g.getName())))) {
+			return false;
+		}
+		return change(g, group -> group.setParent(other));
+	}
+
+	/**
+	 * Gets all groups that inherit directly from a group
+	 * 
+	 * @param g The group
+	 * @return The groups
+	 */
+	public List<Group> getChildren(Group g) {
+		return groups.stream().filter(other -> g != null && other.getParent() != null
+				&& other.getParent().getName().equalsIgnoreCase(g.getName())).toList();
 	}
 
 	/**

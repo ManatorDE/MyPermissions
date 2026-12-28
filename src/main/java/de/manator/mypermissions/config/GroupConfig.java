@@ -29,6 +29,7 @@ public class GroupConfig extends ConfigMenu {
 	private static final int PERMISSIONS = 30;
 	private static final int OP = 32;
 	private static final int DEFAULT = 34;
+	private static final int PARENT = 40;
 	private static final int CLOSE = 49;
 
 	/**
@@ -56,7 +57,7 @@ public class GroupConfig extends ConfigMenu {
 		fill(0, inv.getSize());
 		inv.setItem(INFO, item(Material.BOOK, ChatColor.AQUA + g.getName(),
 				ChatColor.GRAY + "Players of this group look like this:",
-				text(g.getPrefix()) + ChatColor.WHITE + "Player" + text(g.getSuffix()),
+				text(g.getShownPrefix()) + ChatColor.WHITE + "Player" + text(g.getShownSuffix()),
 				"",
 				value("Rank", g.getRank()),
 				value("Players", players),
@@ -98,6 +99,14 @@ public class GroupConfig extends ConfigMenu {
 				value("Negated", negated),
 				"",
 				hint("Click", "change permissions")));
+		inv.setItem(PARENT, item(Material.BOOKSHELF, ChatColor.AQUA + "Inheritance",
+				value("Inherits from", g.getParent() == null ? "nobody" : g.getParent().getName()),
+				"",
+				ChatColor.GRAY + "The group gets all permissions of the other one",
+				ChatColor.GRAY + "and its prefix and suffix, if it has none itself.",
+				ChatColor.GRAY + "Rank and OP are not inherited.",
+				"",
+				hint("Click", "choose a group")));
 		inv.setItem(CLOSE, item(Material.BARRIER, ChatColor.RED + "Close"));
 	}
 
@@ -145,6 +154,7 @@ public class GroupConfig extends ConfigMenu {
 			}
 			case PLAYERS -> new PlayerMenu(main, g).open(p);
 			case PERMISSIONS -> new PermissionMenu(main, g).open(p);
+			case PARENT -> new ParentMenu(main, g).open(p);
 			case CLOSE -> main.getConfigs().close(p);
 			default -> {
 				// The other slots have no function

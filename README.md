@@ -54,7 +54,7 @@ All commands need the permission `mypermissions.admin`. Operators have it automa
 
 | Command | Description |
 | --- | --- |
-| `/group create <group> [group to copy]` | Creates a group. With a second group, its permissions and rank are copied once. |
+| `/group create <group> [group to copy]` | Creates a group. With a second group, its permissions, negations and rank are copied once. |
 | `/group delete <group>` | Deletes a group |
 | `/group config <group>` | Opens the in-game menu for a group (players only) |
 | `/group add <group> <permission>` | Adds a permission |
@@ -73,6 +73,9 @@ All commands need the permission `mypermissions.admin`. Operators have it automa
 | `/group setsuffix <group> <suffix>` | Sets the suffix |
 | `/group getsuffix <group>` | Shows the suffix |
 | `/group deletesuffix <group>` | Deletes the suffix |
+| `/group info <group>` | Shows all settings of a group |
+| `/group setparent <group> <parent>` | Lets a group inherit from another one, see [Permissions](#permissions) |
+| `/group removeparent <group>` | Stops a group from inheriting |
 | `/group setrank <group> <number>` | Sets the rank |
 | `/group setop <group> <true\|false>` | Gives OP to all players of the group or takes it away |
 
@@ -111,6 +114,7 @@ Names of new groups may only contain letters, digits, `_` and `-`.
 - A player gets the permissions of all their groups.
 - Permissions and negations set for the player directly override those of the groups.
 - If the same permission is both added and negated in one place, the negation wins.
+- A group can inherit from another one with `/group setparent Admin Moderator`. It gets all permissions and negations of the parent, including those that the parent inherits. Its own settings override them. Prefix and suffix are inherited if the group has none. Rank and OP are not inherited.
 - If two groups disagree about a permission, the group with the higher rank wins. If both have the same rank, the one listed last in the player's `groups.yml` wins.
 - **Updating from a version before 2.0.0:** The rank doesn't decide until you run `/mp migrate confirm`, so that no permissions change by surprise. `/mp migrate` shows what would change.
 - `/mp check <player> <permission>` shows which group or setting decides.
@@ -185,7 +189,7 @@ plugins/MyPermissions/
 ├── groups/
 │   ├── default.yml                  name of the default group
 │   └── <group>/
-│       ├── data.yml                 name, rank, prefix, suffix, OP
+│       ├── data.yml                 name, rank, prefix, suffix, OP, parent
 │       ├── permissions.yml          one permission per line
 │       └── negated_permissions.yml
 └── players/

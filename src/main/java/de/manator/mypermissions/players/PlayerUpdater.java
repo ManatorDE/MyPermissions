@@ -200,8 +200,8 @@ public class PlayerUpdater {
 		if (shown == null) {
 			return null;
 		}
-		String prefix = Objects.requireNonNullElse(shown.getPrefix(), "");
-		String suffix = Objects.requireNonNullElse(shown.getSuffix(), "");
+		String prefix = Objects.requireNonNullElse(shown.getShownPrefix(), "");
+		String suffix = Objects.requireNonNullElse(shown.getShownSuffix(), "");
 		String name = prefix + (!prefix.isEmpty() && main.getConfigFile().isPrefixSpaceEnabled() ? " " : "")
 				+ main.getPlayerHandler().getPlayerNameColor(p.getName()) + p.getName() + ChatColor.WHITE
 				+ (!suffix.isEmpty() && main.getConfigFile().isSuffixSpaceEnabled() ? " " : "") + suffix;

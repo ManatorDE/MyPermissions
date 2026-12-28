@@ -110,8 +110,8 @@ class PermissionResolverTest {
 				"shop.*", Map.of("shop.user", true, "shop.closed", false),
 				"shop.user", Map.of("shop.buy", true, "shop.*", true)); // The loop must not hang
 
-		Setting granted = new Setting(null, "Shop.*", true);
-		Setting negated = new Setting(null, "shop.*", false);
+		Setting granted = new Setting(null, null, "Shop.*", true);
+		Setting negated = new Setting(null, null, "shop.*", false);
 
 		assertEquals(true, effect(granted, "shop.buy", registered));
 		assertEquals(false, effect(granted, "shop.closed", registered));
@@ -122,5 +122,14 @@ class PermissionResolverTest {
 
 	private static Boolean effect(Setting setting, String permission, Map<String, Map<String, Boolean>> registered) {
 		return PermissionResolver.effect(setting, permission, node -> registered.getOrDefault(node, Map.of()));
+	}
+
+	@Test
+	void ownSettingsBeatInheritedOnes() {
+		Group player = group("Player", List.of("a", "b"), List.of("c"));
+		Group admin = group("Admin", List.of("c"), List.of("a"));
+		groups.setParent(admin, player);
+
+		assertEquals(Map.of("a", false, "b", true, "c", true), PermissionResolver.resolve(List.of(admin), PlayerData.EMPTY));
 	}
 }

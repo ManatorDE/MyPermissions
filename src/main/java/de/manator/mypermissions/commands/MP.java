@@ -107,7 +107,8 @@ public class MP extends SubCommands {
 	}
 
 	private static String describe(Setting setting, String permission) {
-		String origin = setting.group() == null ? "The player" : "The group " + setting.group().getName() + " (rank " + setting.group().getRank() + ")";
+		String origin = setting.group() == null ? "The player" : "The group " + setting.group().getName() + " (" + (setting.group() == setting.member() ? "" : "inherited by " + setting.member().getName() + ", ") + "rank "
+				+ setting.member().getRank() + ")";
 		String part = setting.node().equalsIgnoreCase(permission) ? "" : ", which contains it";
 		return origin + " has " + (setting.value() ? "" : "negated ") + setting.node() + part;
 	}
