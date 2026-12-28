@@ -87,6 +87,7 @@ The section of a version is published as its changelog on CurseForge.
 - Players show the prefix, suffix and name color they have in the game
 - You choose from which group another one inherits, and see what it gets
 - You add groups and permissions for some time, and see when they end
+- If the database can't be reached when the server starts, every page tells the reason
 - Long lists of players have pages, a search and a filter by group, so the web interface stays fast on large servers
 - Every change is confirmed, and errors say what went wrong
 - You can log out. You stay logged in as long as you use the web interface, and are logged out after 30 minutes without a click.
