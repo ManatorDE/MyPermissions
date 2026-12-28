@@ -18,6 +18,7 @@ import org.bukkit.ChatColor;
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.permissions.KnownPermissions;
 import de.manator.mypermissions.players.PlayerHandler;
 
 /**
@@ -71,7 +72,7 @@ public class Arguments {
 	/**
 	 * A permission that doesn't have to exist
 	 */
-	public static final Argument<String> PERMISSION = new Argument<>("permission", text -> text, before -> List.of());
+	public static final Argument<String> PERMISSION = new Argument<>("permission", text -> text, before -> KnownPermissions.get().keySet());
 
 	private final GroupHandler gh;
 	private final PlayerHandler ph;

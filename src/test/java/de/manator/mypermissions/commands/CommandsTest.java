@@ -224,6 +224,8 @@ class CommandsTest extends PluginTest {
 		assertEquals(List.of("setprefixspace"), complete("mp setp"));
 		assertEquals(List.of("true"), complete("mp setprefixspace t"));
 		assertEquals(List.of("Steve"), complete("excludefromdefault S"));
+		assertEquals(List.of("mypermissions.admin"), complete("group add Admin mypermissions."));
+		assertEquals(List.of("mypermissions.admin"), complete("permissions negate Steve MYPERM"));
 	}
 
 	@Test

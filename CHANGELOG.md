@@ -40,6 +40,7 @@ The section of a version is published as its changelog on CurseForge.
 
 - `/mp check <player> <permission>` shows if a player has a permission, and which group or setting decides that
 - Every command answers now. Mistakes are explained, with the right usage or a suggestion if you mistyped a command or group.
+- Tab completion suggests all permissions that the server and the plugins know
 - `/group help`, `/permissions help` and `/mp help` list all commands with their arguments
 - Upper and lower case no longer matter for the names of players
 - `/group setprefix` and `/group setsuffix` accept spaces. Quotes keep spaces at the start and end.
