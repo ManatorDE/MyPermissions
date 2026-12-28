@@ -2,7 +2,11 @@ package de.manator.mypermissions.web;
 
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.groups.Group;
+import de.manator.mypermissions.permissions.KnownPermissions;
+
 import fi.iki.elonen.NanoHTTPD;
+
+import com.google.gson.Gson;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -99,6 +103,10 @@ public class WebServerHTTPD extends NanoHTTPD {
         if (post && path.equals("/logout")) {
             sessions.remove(id);
             return withSession(redirect("/login"), "", 0);
+        }
+
+        if (get && path.equals("/api/permissions")) {
+            return newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", new Gson().toJson(KnownPermissions.get()));
         }
 
         // The cookie has to live as long as the session, which was just extended

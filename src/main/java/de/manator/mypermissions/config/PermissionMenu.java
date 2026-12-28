@@ -3,7 +3,6 @@ package de.manator.mypermissions.config;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -12,12 +11,11 @@ import org.bukkit.Material;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.permissions.Permission;
-import org.bukkit.plugin.Plugin;
 
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
-import de.manator.mypermissions.players.PermissionResolver;
+import de.manator.mypermissions.permissions.KnownPermissions;
 import net.md_5.bungee.api.ChatColor;
 
 /**
@@ -52,26 +50,9 @@ public class PermissionMenu extends ListMenu {
 	 */
 	@Override
 	protected List<String> getEntries() {
-		Set<String> permissions = new TreeSet<>();
-		for (Permission permission : Bukkit.getPluginManager().getPermissions()) {
-			if (!permission.getName().startsWith(PermissionResolver.PLAYER_PERMISSION)) {
-				permissions.add(permission.getName());
-			}
-		}
-		for (Plugin plugin : Bukkit.getPluginManager().getPlugins()) {
-			for (Permission permission : plugin.getDescription().getPermissions()) {
-				permissions.add(permission.getName());
-			}
-			for (Map<String, Object> command : plugin.getDescription().getCommands().values()) {
-				if (command.get("permission") instanceof String permission) {
-					// A command can have several permissions
-					permissions.addAll(List.of(permission.split(";")));
-				}
-			}
-		}
+		Set<String> permissions = new TreeSet<>(KnownPermissions.get().keySet());
 		permissions.addAll(granted);
 		permissions.addAll(negated);
-		permissions.removeIf(String::isBlank);
 		return List.copyOf(permissions);
 	}
 
