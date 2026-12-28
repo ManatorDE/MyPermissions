@@ -2,6 +2,7 @@ package de.manator.mypermissions;
 
 import java.io.File;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
@@ -143,6 +144,7 @@ public class Main extends JavaPlugin {
 		getLogger().info("Registering listeners...");
 		registerListeners();
 		getLogger().info("Listeners registered!");
+		Bukkit.getScheduler().runTaskTimer(this, () -> removeExpired(Instant.now()), 20, 20);
 		
 		getLogger().info("Initializing webserver...");
 		if(server == null) {
@@ -334,6 +336,19 @@ public class Main extends JavaPlugin {
 	 */
 	public void reloadPlayers() {
 		updater.updateAll();
+	}
+
+	/**
+	 * Takes temporary groups and permissions away that ended
+	 * 
+	 * @param now The current time
+	 */
+	void removeExpired(Instant now) {
+		List<String> players = ph.removeExpired(now);
+		if (!players.isEmpty()) {
+			getLogger().info("Temporary groups or permissions ended for " + String.join(", ", players));
+			reloadPlayers();
+		}
 	}
 
 	/**

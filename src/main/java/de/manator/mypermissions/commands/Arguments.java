@@ -1,17 +1,24 @@
 package de.manator.mypermissions.commands;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.bukkit.ChatColor;
 
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.permissions.KnownPermissions;
 import de.manator.mypermissions.players.PlayerHandler;
 
 /**
@@ -19,6 +26,9 @@ import de.manator.mypermissions.players.PlayerHandler;
  * @author ManatorDE
  */
 public class Arguments {
+
+	private static final Duration MAX_DURATION = Duration.ofDays(365 * 100L);
+	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT);
 
 	/**
 	 * true or false. Everything else is refused, because a typo must not take OP away.
@@ -40,6 +50,14 @@ public class Arguments {
 		}
 	}, before -> List.of("<number>"));
 
+	private static final Pattern DURATION_PART = Pattern.compile("(\\d{1,6})(mo|[smhdwy])");
+
+	/**
+	 * How long something lasts, for example 30d or 1d12h
+	 */
+	public static final Argument<Duration> DURATION = new Argument<>("duration", Arguments::parseDuration,
+			before -> List.of("1h", "1d", "7d", "30d", "1y"));
+
 	/**
 	 * A color code
 	 */
@@ -54,7 +72,7 @@ public class Arguments {
 	/**
 	 * A permission that doesn't have to exist
 	 */
-	public static final Argument<String> PERMISSION = new Argument<>("permission", text -> text, before -> List.of());
+	public static final Argument<String> PERMISSION = new Argument<>("permission", text -> text, before -> KnownPermissions.get().keySet());
 
 	private final GroupHandler gh;
 	private final PlayerHandler ph;
@@ -78,6 +96,44 @@ public class Arguments {
 		ph = main.getPlayerHandler();
 		group = group("group", before -> groupNames());
 		player = new Argument<>("player", this::parsePlayer, before -> ph.getPlayers());
+	}
+
+	private static Duration parseDuration(String text) throws CommandFailedException {
+		Matcher part = DURATION_PART.matcher(text.toLowerCase(Locale.ROOT));
+		Duration duration = Duration.ZERO;
+		int end = 0;
+		while (part.find() && part.start() == end) {
+			long amount = Long.parseLong(part.group(1));
+			duration = duration.plus(switch (part.group(2)) {
+				case "s" -> Duration.ofSeconds(amount);
+				case "m" -> Duration.ofMinutes(amount);
+				case "h" -> Duration.ofHours(amount);
+				case "d" -> Duration.ofDays(amount);
+				case "w" -> Duration.ofDays(7 * amount);
+				case "mo" -> Duration.ofDays(30 * amount);
+				default -> Duration.ofDays(365 * amount);
+			});
+			end = part.end();
+		}
+		if (end != text.length() || duration.isZero() || duration.compareTo(MAX_DURATION) > 0) {
+			throw new CommandFailedException("%s is not a duration! Use for example %s, %s, %s or %s.", text, "30m", "12h", "30d", "1d12h");
+		}
+		return duration;
+	}
+
+	/**
+	 * Tells when something ends
+	 * @param until The time or null
+	 * @return For example " (until 2027-01-31 12:00, 29d 3h left)", empty if it is permanent
+	 */
+	public static String describeEnd(Instant until) {
+		if (until == null) {
+			return "";
+		}
+		Duration left = Duration.between(Instant.now(), until);
+		String time = left.toDays() > 0 ? left.toDays() + "d " + left.toHoursPart() + "h"
+				: left.toHours() > 0 ? left.toHours() + "h " + left.toMinutesPart() + "m" : left.toMinutes() + "m " + left.toSecondsPart() + "s";
+		return " (until " + DATE.format(until.atZone(ZoneId.systemDefault())) + ", " + time + " left)";
 	}
 
 	/**

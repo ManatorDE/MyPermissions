@@ -16,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
 import de.manator.mypermissions.players.PermissionResolver.Setting;
+import de.manator.mypermissions.players.PlayerData.Kind;
 
 class PermissionResolverTest {
 
@@ -38,7 +39,7 @@ class PermissionResolverTest {
 	}
 
 	private static PlayerData player(List<String> granted, List<String> negated) {
-		return PlayerData.EMPTY.withPermissions(granted).withNegatedPermissions(negated);
+		return PlayerData.EMPTY.with(Kind.PERMISSION, granted).with(Kind.NEGATION, negated);
 	}
 
 	@Test

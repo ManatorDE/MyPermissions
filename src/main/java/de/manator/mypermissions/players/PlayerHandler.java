@@ -1,8 +1,13 @@
 package de.manator.mypermissions.players;
 
 import java.io.File;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -17,6 +22,8 @@ import org.bukkit.ChatColor;
 
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.io.FileHandler;
+import de.manator.mypermissions.players.PlayerData.Entry;
+import de.manator.mypermissions.players.PlayerData.Kind;
 
 /**
  * A class used to handle all player files. The groups of all players stay in memory, everything
@@ -33,6 +40,11 @@ public class PlayerHandler {
 	private static final String LAST_NAME = "LastName";
 
 	/**
+	 * Stands between the name of something temporary and its end
+	 */
+	private static final String UNTIL = " until ";
+
+	/**
 	 * How many players are kept in memory with all their data
 	 */
 	private static final int CACHE_SIZE = 5000;
@@ -47,20 +59,26 @@ public class PlayerHandler {
 	 * @param groups The names of the groups of the player
 	 * @param uuid The UUID of the player or null if the player didn't join since version 2.0.0
 	 */
-	private record Entry(List<String> groups, UUID uuid) {
+	private record Known(List<String> groups, UUID uuid) {
 	}
 
-	private static final Entry UNKNOWN = new Entry(List.of(), null);
+	private static final Known UNKNOWN = new Known(List.of(), null);
 
 	/**
 	 * All known players by the name of their folder
 	 */
-	private volatile Map<String, Entry> index = new ConcurrentHashMap<>();
+	private volatile Map<String, Known> index = new ConcurrentHashMap<>();
 
 	/**
 	 * The name of the folder of each UUID
 	 */
 	private volatile Map<UUID, String> names = new ConcurrentHashMap<>();
+
+	/**
+	 * When the next group or permission of a player ends. Permissions are only included after they were
+	 * read once, because nobody needs them before.
+	 */
+	private final Map<String, Instant> nextExpiry = new ConcurrentHashMap<>();
 
 	/**
 	 * Only one reload may run at the same time
@@ -107,10 +125,10 @@ public class PlayerHandler {
 				changedWhileReading.clear();
 				cache.clear();
 			}
-			Map<String, Entry> players = readIndex();
+			Map<String, Known> players = readIndex();
 			synchronized (this) {
 				for (String name : changedWhileReading) {
-					Entry entry = index.get(name);
+					Known entry = index.get(name);
 					if (entry == null) {
 						players.remove(name);
 					} else {
@@ -131,15 +149,19 @@ public class PlayerHandler {
 		}
 	}
 
-	private Map<String, Entry> readIndex() {
-		Map<String, Entry> players = new ConcurrentHashMap<>();
+	private Map<String, Known> readIndex() {
+		Map<String, Known> players = new ConcurrentHashMap<>();
 		File[] folders = playersFolder.listFiles(File::isDirectory);
 		if (folders != null) {
 			// Most players have the same groups, so they share the same list
 			Map<List<String>, List<String>> shared = new ConcurrentHashMap<>();
 			for (File folder : folders) {
-				List<String> groups = List.copyOf(readList(new File(folder, GROUPS)));
-				players.put(folder.getName(), new Entry(shared.computeIfAbsent(groups, list -> list),
+				PlayerData data = readList(PlayerData.EMPTY, Kind.GROUP, folder).withoutExpired(Instant.now());
+				if (data.getNextExpiry() != null) {
+					nextExpiry.put(folder.getName(), data.getNextExpiry());
+				}
+				List<String> groups = data.groups();
+				players.put(folder.getName(), new Known(shared.computeIfAbsent(groups, list -> list),
 						getUuid(readSettings(folder))));
 			}
 		}
@@ -166,7 +188,7 @@ public class PlayerHandler {
 		Map<String, String> settings = new LinkedHashMap<>();
 		settings.put("ExcludeFromDefault", "false");
 		settings.put("NameColor", ChatColor.WHITE.name());
-		PlayerData data = new PlayerData(List.of(), List.of(), List.of(), settings);
+		PlayerData data = new PlayerData(List.of(), List.of(), List.of(), Map.of(), settings);
 		boolean saved = FileHandler.writeLines(data.groups(), new File(folder, GROUPS))
 				&& FileHandler.writeLines(data.permissions(), new File(folder, PERMISSIONS))
 				&& FileHandler.writeLines(data.negatedPermissions(), new File(folder, NEGATED_PERMISSIONS))
@@ -178,11 +200,40 @@ public class PlayerHandler {
 
 	private void setEntry(String name, PlayerData data) {
 		UUID uuid = getUuid(data.settings());
-		index.put(name, new Entry(data.groups(), uuid));
+		index.put(name, new Known(data.groups(), uuid));
 		if (uuid != null) {
 			names.put(uuid, name);
 		}
 		changedWhileReading.add(name);
+		updateNextExpiry(name, data);
+	}
+
+	private void updateNextExpiry(String name, PlayerData data) {
+		Instant next = data.getNextExpiry();
+		if (next == null) {
+			nextExpiry.remove(name);
+		} else {
+			nextExpiry.put(name, next);
+		}
+	}
+
+	/**
+	 * Removes all groups and permissions that ended
+	 * @param now The current time
+	 * @return The names of the players that lost something
+	 */
+	public List<String> removeExpired(Instant now) {
+		List<String> players = new ArrayList<>();
+		nextExpiry.forEach((name, next) -> {
+			if (!next.isAfter(now)) {
+				if (!isKnown(name)) {
+					nextExpiry.remove(name);
+				} else if (change(name, data -> data.withoutExpired(now))) {
+					players.add(name);
+				}
+			}
+		});
+		return players;
 	}
 
 	private static UUID getUuid(Map<String, String> settings) {
@@ -221,7 +272,7 @@ public class PlayerHandler {
 	 * @return What happened
 	 */
 	public synchronized Connection connect(UUID uuid, String name) {
-		Entry current = index.get(name);
+		Known current = index.get(name);
 		if (current != null && uuid.equals(current.uuid())) {
 			return Connection.KNOWN;
 		}
@@ -251,7 +302,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if the files or the player are already bound
 	 */
 	public synchronized boolean bind(UUID uuid, String name) {
-		Entry current = index.get(name);
+		Known current = index.get(name);
 		return current != null && current.uuid() == null && !names.containsKey(uuid)
 				&& change(name, data -> data.withSetting(UUID_KEY, uuid.toString()));
 	}
@@ -346,13 +397,65 @@ public class PlayerHandler {
 		if (!isKnown(name)) {
 			return PlayerData.EMPTY;
 		}
-		return cache.computeIfAbsent(name, this::read);
+		PlayerData data = cache.get(name);
+		if (data == null) {
+			PlayerData read = read(name);
+			data = read.withoutExpired(Instant.now());
+			if (!data.equals(read)) {
+				save(name, read, data);
+			}
+			cache.put(name, data);
+			updateNextExpiry(name, data);
+		}
+		return data;
 	}
 
 	private PlayerData read(String name) {
 		File folder = new File(playersFolder, name);
-		return new PlayerData(readList(new File(folder, GROUPS)), readList(new File(folder, PERMISSIONS)),
-				readList(new File(folder, NEGATED_PERMISSIONS)), readSettings(folder));
+		PlayerData data = new PlayerData(List.of(), List.of(), List.of(), Map.of(), readSettings(folder));
+		for (Kind kind : Kind.values()) {
+			data = readList(data, kind, folder);
+		}
+		return data;
+	}
+
+	private static String getFile(Kind kind) {
+		return switch (kind) {
+			case GROUP -> GROUPS;
+			case PERMISSION -> PERMISSIONS;
+			case NEGATION -> NEGATED_PERMISSIONS;
+		};
+	}
+
+	/**
+	 * Reads one list of a player. A line is a name, or for example "Vip until 2027-01-31T12:00:00Z".
+	 */
+	private static PlayerData readList(PlayerData data, Kind kind, File folder) {
+		List<String> values = new ArrayList<>();
+		Map<Entry, Instant> expiry = new HashMap<>(data.expiry());
+		for (String line : readList(new File(folder, getFile(kind)))) {
+			String value = line;
+			int separator = line.lastIndexOf(UNTIL);
+			if (separator > 0) {
+				try {
+					Instant until = Instant.parse(line.substring(separator + UNTIL.length()).trim());
+					value = line.substring(0, separator).trim();
+					expiry.put(new Entry(kind, value), until);
+				} catch (DateTimeParseException e) {
+					// Without a readable time the whole line stays the name, so nobody gets something forever by mistake
+				}
+			}
+			values.add(value);
+		}
+		return new PlayerData(kind == Kind.GROUP ? values : data.groups(), kind == Kind.PERMISSION ? values : data.permissions(),
+				kind == Kind.NEGATION ? values : data.negatedPermissions(), expiry, data.settings());
+	}
+
+	private static List<String> toLines(PlayerData data, Kind kind) {
+		return data.get(kind).stream().map(value -> {
+			Instant until = data.getExpiry(kind, value);
+			return until == null ? value : value + UNTIL + until;
+		}).toList();
 	}
 
 	private static Map<String, String> readSettings(File folder) {
@@ -398,14 +501,14 @@ public class PlayerHandler {
 
 	private boolean save(String name, PlayerData old, PlayerData data) {
 		File folder = new File(playersFolder, name);
-		return (data.groups().equals(old.groups())
-						|| FileHandler.writeLines(data.groups(), new File(folder, GROUPS)))
-				&& (data.permissions().equals(old.permissions())
-						|| FileHandler.writeLines(data.permissions(), new File(folder, PERMISSIONS)))
-				&& (data.negatedPermissions().equals(old.negatedPermissions())
-						|| FileHandler.writeLines(data.negatedPermissions(), new File(folder, NEGATED_PERMISSIONS)))
-				&& (data.settings().equals(old.settings())
-						|| FileHandler.writeLines(toLines(data.settings()), new File(folder, CONFIG)));
+		for (Kind kind : Kind.values()) {
+			List<String> lines = toLines(data, kind);
+			if (!lines.equals(toLines(old, kind)) && !FileHandler.writeLines(lines, new File(folder, getFile(kind)))) {
+				return false;
+			}
+		}
+		return data.settings().equals(old.settings())
+				|| FileHandler.writeLines(toLines(data.settings()), new File(folder, CONFIG));
 	}
 
 	private static List<String> toLines(Map<String, String> settings) {
@@ -415,13 +518,33 @@ public class PlayerHandler {
 	}
 
 	/**
+	 * Gives something to a player for some time, or forever. If the player already has it for some time,
+	 * the time is extended.
+	 * @param player The name of the player
+	 * @param kind What the player gets
+	 * @param value The name of the group or permission
+	 * @param duration How long the player has it, null if it is permanent
+	 * @return True if it worked, false if the player is unknown or already has it permanently
+	 */
+	public boolean give(String player, Kind kind, String value, Duration duration) {
+		return change(player, data -> {
+			Instant until = data.getExpiry(kind, value);
+			if (data.get(kind).contains(value) && until == null) {
+				return data;
+			}
+			Instant start = until == null ? Instant.now().truncatedTo(ChronoUnit.SECONDS) : until;
+			return data.with(kind, value, duration == null ? null : start.plus(duration));
+		});
+	}
+
+	/**
 	 * Adds a group to a players group file
 	 * @param g The name of the group
 	 * @param player The name of the player
 	 * @return True if it worked, false if not
 	 */
 	public boolean addGroup(Group g, String player) {
-		return g != null && change(player, data -> data.withGroups(PlayerData.with(data.groups(), g.getName())));
+		return g != null && change(player, data -> data.groups().contains(g.getName()) ? data : data.with(Kind.GROUP, g.getName(), null));
 	}
 
 	/**
@@ -431,7 +554,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean removeGroup(Group g, String player) {
-		return g != null && change(player, data -> data.withGroups(PlayerData.without(data.groups(), g.getName())));
+		return g != null && change(player, data -> data.with(Kind.GROUP, PlayerData.without(data.groups(), g.getName())));
 	}
 
 	/**
@@ -487,7 +610,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean addPermission(String player, String perm) {
-		return change(player, data -> data.withPermissions(PlayerData.with(data.permissions(), perm)));
+		return change(player, data -> data.with(Kind.PERMISSION, PlayerData.with(data.permissions(), perm)));
 	}
 
 	/**
@@ -506,7 +629,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean removePermission(String player, String perm) {
-		return change(player, data -> data.withPermissions(PlayerData.without(data.permissions(), perm)));
+		return change(player, data -> data.with(Kind.PERMISSION, PlayerData.without(data.permissions(), perm)));
 	}
 	
 	/**
@@ -516,7 +639,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean negatePermission(String player, String nperm) {
-		return change(player, data -> data.withNegatedPermissions(PlayerData.with(data.negatedPermissions(), nperm)));
+		return change(player, data -> data.with(Kind.NEGATION, PlayerData.with(data.negatedPermissions(), nperm)));
 	}
 
 	/**
@@ -526,7 +649,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean removeNegatedPermission(String player, String nperm) {
-		return change(player, data -> data.withNegatedPermissions(PlayerData.without(data.negatedPermissions(), nperm)));
+		return change(player, data -> data.with(Kind.NEGATION, PlayerData.without(data.negatedPermissions(), nperm)));
 	}
 	
 	/**
@@ -605,7 +728,7 @@ public class PlayerHandler {
 	 */
 	public boolean setPermissions(List<String> perms, String name) {
 		return perms != null && isKnown(name)
-				&& (change(name, data -> data.withPermissions(perms)) || getData(name).permissions().equals(perms));
+				&& (change(name, data -> data.with(Kind.PERMISSION, perms)) || getData(name).permissions().equals(perms));
 	}
 	
 	/**
@@ -615,7 +738,7 @@ public class PlayerHandler {
 	 * @return True if it worked, false if the player doesn't exist
 	 */
 	public boolean setNegatedPermissions(List<String> perms, String name) {
-		return perms != null && isKnown(name) && (change(name, data -> data.withNegatedPermissions(perms))
+		return perms != null && isKnown(name) && (change(name, data -> data.with(Kind.NEGATION, perms))
 				|| getData(name).negatedPermissions().equals(perms));
 	}
 

@@ -61,7 +61,7 @@ All commands need the permission `mypermissions.admin`. Operators have it automa
 | `/group remove <group> <permission>` | Removes a permission |
 | `/group negate <group> <permission>` | Negates a permission |
 | `/group removenegation <group> <permission>` | Removes a negation |
-| `/group addplayer <player> <group>` | Adds a player to a group |
+| `/group addplayer <player> <group> [duration]` | Adds a player to a group, optionally only for some time |
 | `/group removeplayer <player> <group>` | Removes a player from a group |
 | `/group getplayers <group>` | Lists the players of a group |
 | `/group getgroups <player>` | Lists the groups of a player |
@@ -87,11 +87,14 @@ Names of new groups may only contain letters, digits, `_` and `-`.
 
 | Command | Description |
 | --- | --- |
-| `/permissions add <player> <permission>` | Gives a permission to a player |
+| `/permissions info <player>` | Shows the groups, permissions and settings of a player |
+| `/permissions add <player> <permission> [duration]` | Gives a permission to a player |
 | `/permissions remove <player> <permission>` | Removes a permission from a player |
-| `/permissions negate <player> <permission>` | Negates a permission for a player |
+| `/permissions negate <player> <permission> [duration]` | Negates a permission for a player |
 | `/permissions removenegation <player> <permission>` | Removes a negation |
 | `/excludefromdefault <player> <true\|false>` | With `true`, the player is no longer added to the default group. Players who are already in it stay in it. |
+
+A duration is for example `30m`, `12h`, `30d` or `1d12h`. The units are `s`, `m`, `h`, `d`, `w`, `mo` (30 days) and `y` (365 days). If a player already has the group or permission for some time, the duration is added to it. Without a duration it becomes permanent.
 
 ### Plugin
 
@@ -195,7 +198,7 @@ plugins/MyPermissions/
 └── players/
     └── <player>/
         ├── config.yml               UUID, name color, default group exclusion, manual OP
-        ├── groups.yml               one group per line
+        ├── groups.yml               one group per line, for example Vip until 2027-01-31T12:00:00Z
         ├── permissions.yml
         └── negated_permissions.yml
 ```

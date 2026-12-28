@@ -6,6 +6,7 @@ import java.util.function.Function;
 
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.players.PlayerData;
+import de.manator.mypermissions.players.PlayerData.Kind;
 import de.manator.mypermissions.players.PlayerHandler;
 
 /**
@@ -34,9 +35,10 @@ public class Permissions extends SubCommands {
 		granted = Arguments.permissionOf(ofPlayer(PlayerData::permissions));
 		negated = Arguments.permissionOf(ofPlayer(PlayerData::negatedPermissions));
 
-		add("add", "Gives a permission to a player", this::addPermission, player, Arguments.PERMISSION);
+		add("add", "Gives a permission to a player, optionally only for some time", 2, this::addPermission, player, Arguments.PERMISSION, Arguments.DURATION);
 		add("remove", "Removes a permission from a player", this::removePermission, player, granted);
-		add("negate", "Forbids a permission for a player", this::negate, player, Arguments.PERMISSION);
+		add("negate", "Forbids a permission for a player, optionally only for some time", 2, this::negate, player, Arguments.PERMISSION, Arguments.DURATION);
+		add("info", "Shows the groups, permissions and settings of a player", this::info, player);
 		add("removenegation", "Removes a negated permission from a player", this::removeNegation, player, negated);
 	}
 
@@ -50,11 +52,8 @@ public class Permissions extends SubCommands {
 	private void addPermission(Input in) throws CommandFailedException {
 		String name = in.get(player);
 		String permission = in.get(Arguments.PERMISSION);
-		if (ph.getData(name).permissions().contains(permission)) {
-			throw new CommandFailedException("The player %s already has the permission %s!", name, permission);
-		}
-		check(ph.addPermission(name, permission));
-		CMD.success(in.sender(), "The permission %s was given to the player %s!", permission, name);
+		String end = give(in, name, Kind.PERMISSION, permission);
+		CMD.success(in.sender(), "The permission %s was given to the player %s!" + end, permission, name);
 		if (ph.getData(name).negatedPermissions().contains(permission)) {
 			CMD.error(in.sender(), "It has no effect yet, because it is also negated. Use %s to change that.",
 					"/permissions removenegation " + name + " " + permission);
@@ -75,11 +74,24 @@ public class Permissions extends SubCommands {
 	private void negate(Input in) throws CommandFailedException {
 		String name = in.get(player);
 		String permission = in.get(Arguments.PERMISSION);
-		if (ph.getData(name).negatedPermissions().contains(permission)) {
-			throw new CommandFailedException("The permission %s is already negated for the player %s!", permission, name);
-		}
-		check(ph.negatePermission(name, permission));
-		CMD.success(in.sender(), "The permission %s was negated for the player %s!", permission, name);
+		String end = give(in, name, Kind.NEGATION, permission);
+		CMD.success(in.sender(), "The permission %s was negated for the player %s!" + end, permission, name);
+	}
+
+	private void info(Input in) {
+		String name = in.get(player);
+		PlayerData data = ph.getData(name);
+		CMD.success(in.sender(), "The player %s:", name);
+		detail(in, "UUID", data.settings().getOrDefault("UUID", "unknown until the next join"));
+		detail(in, "Groups", describe(data, Kind.GROUP));
+		detail(in, "Permissions", describe(data, Kind.PERMISSION));
+		detail(in, "Negated", describe(data, Kind.NEGATION));
+		detail(in, "Excluded from the default group", ph.isExcluded(name) ? "yes" : "no");
+	}
+
+	private static String describe(PlayerData data, Kind kind) {
+		return data.get(kind).isEmpty() ? "-" : String.join(", ",
+				data.get(kind).stream().map(value -> value + Arguments.describeEnd(data.getExpiry(kind, value))).toList());
 	}
 
 	private void removeNegation(Input in) throws CommandFailedException {

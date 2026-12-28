@@ -18,6 +18,7 @@
         "Permissions and Negations",
         "Excluding from default group",
         "Name colors",
+        "Temporary groups and permissions",
         "Permissions stay after a name change (UUID)",
         "Shows why a player has a permission or not"
       ]
@@ -115,7 +116,7 @@
           "aliases": []
         },
         {
-          "command": "addplayer <player> <group>",
+          "command": "addplayer <player> <group> [duration]",
           "description": "Adds a player to a group!",
           "aliases": []
         },
@@ -221,7 +222,7 @@
       "permission": "mypermissions.admin",
       "args": [
         {
-          "command": "add <player> <permission>",
+          "command": "add <player> <permission> [duration]",
           "description": "Adds a permission to a player!",
           "aliases": []
         },
@@ -231,8 +232,13 @@
           "aliases": []
         },
         {
-          "command": "negate <player> <permission>",
+          "command": "negate <player> <permission> [duration]",
           "description": "Negates a permission to a player!",
+          "aliases": []
+        },
+        {
+          "command": "info <player>",
+          "description": "Shows the groups, permissions and settings of a player!",
           "aliases": []
         },
         {
