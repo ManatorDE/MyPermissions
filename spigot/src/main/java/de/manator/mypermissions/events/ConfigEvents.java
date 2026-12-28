@@ -21,6 +21,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.scheduler.BukkitTask;
 
 import de.manator.mypermissions.Main;
+import de.manator.mypermissions.commands.BukkitSource;
 import de.manator.mypermissions.commands.CMD;
 import de.manator.mypermissions.config.ConfigMenu;
 import de.manator.mypermissions.config.GroupConfig;
@@ -150,11 +151,11 @@ public class ConfigEvents implements Listener {
 	 * @param action Gets the typed text. It isn't called if the player cancels.
 	 */
 	public void askForText(Player p, ConfigMenu menu, Consumer<String> action) {
-		CMD.sendMessage(p, ChatColor.GRAY + "Type " + ChatColor.GOLD + "cancel" + ChatColor.GRAY + " to go back.");
+		CMD.sendMessage(new BukkitSource(p), ChatColor.GRAY + "Type " + ChatColor.GOLD + "cancel" + ChatColor.GRAY + " to go back.");
 		stopInput(p.getUniqueId());
 		BukkitTask timeout = Bukkit.getScheduler().runTaskLater(main, () -> {
 			if (inputs.remove(p.getUniqueId()) != null) {
-				CMD.sendMessage(p, ChatColor.RED + "Nothing was changed, because you didn't type anything for a minute.");
+				CMD.sendMessage(new BukkitSource(p), ChatColor.RED + "Nothing was changed, because you didn't type anything for a minute.");
 			}
 		}, INPUT_TIMEOUT);
 		inputs.put(p.getUniqueId(), new Input(menu, action, timeout));
@@ -214,9 +215,9 @@ public class ConfigEvents implements Listener {
 	 */
 	private boolean checkAccess(Player p, ConfigMenu menu) {
 		if (menu.getGroup() == null) {
-			CMD.sendMessage(p, ChatColor.RED + "The group doesn't exist anymore!");
+			CMD.sendMessage(new BukkitSource(p), ChatColor.RED + "The group doesn't exist anymore!");
 		} else if (!main.getCommand("group").testPermissionSilent(p)) {
-			CMD.sendMessage(p, ChatColor.RED + "You no longer have the permission to configure groups!");
+			CMD.sendMessage(new BukkitSource(p), ChatColor.RED + "You no longer have the permission to configure groups!");
 		} else {
 			return true;
 		}

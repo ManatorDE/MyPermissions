@@ -17,10 +17,13 @@ import org.bukkit.scoreboard.Team;
 
 import com.earth2me.essentials.Essentials;
 
+import de.manator.mypermissions.commands.BukkitCommand;
+import de.manator.mypermissions.commands.BukkitMP;
+import de.manator.mypermissions.commands.BukkitSource;
 import de.manator.mypermissions.commands.ExcludeFromDefaultCMD;
 import de.manator.mypermissions.commands.GroupCMD;
-import de.manator.mypermissions.commands.MP;
 import de.manator.mypermissions.commands.Permissions;
+import de.manator.mypermissions.commands.SubCommands;
 import de.manator.mypermissions.config.ConfigFile;
 import de.manator.mypermissions.events.ConfigEvents;
 import de.manator.mypermissions.events.OpCommands;
@@ -28,6 +31,7 @@ import de.manator.mypermissions.events.PlayerJoin;
 import de.manator.mypermissions.events.PlayerLogin;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.platform.CommandSource;
 import de.manator.mypermissions.players.PlayerHandler;
 import de.manator.mypermissions.players.PlayerUpdater;
 
@@ -164,13 +168,20 @@ public class Main extends JavaPlugin {
 	private void registerCommands() {
 		commands = new LinkedList<>();
 
-		registerCommand("mp", new MP(this));
-		registerCommand("group", new GroupCMD(this));
-		registerCommand("permissions", new Permissions(this));
-		registerCommand("excludefromdefault", new ExcludeFromDefaultCMD(this));
+		registerCommand("mp", new BukkitMP(core));
+		registerCommand("group", new GroupCMD(core, this::openMenu));
+		registerCommand("permissions", new Permissions(core));
+		registerCommand("excludefromdefault", new ExcludeFromDefaultCMD(core));
 	}
 
-	private void registerCommand(String name, TabExecutor executor) {
+	private void openMenu(CommandSource source, Group group) {
+		if (source instanceof BukkitSource(Player player)) {
+			player.openInventory(configs.getGroupConfig(group.getName()));
+		}
+	}
+
+	private void registerCommand(String name, SubCommands command) {
+		TabExecutor executor = new BukkitCommand(command);
 		commands.add(name);
 		getCommand(name).setExecutor(executor);
 		getCommand(name).setTabCompleter(executor);

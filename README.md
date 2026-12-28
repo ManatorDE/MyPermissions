@@ -253,8 +253,8 @@ The finished plugin is `spigot/target/MyPermissions-<version>.jar`.
 
 ### Modules
 
-- `core` has everything that works without a Minecraft server: groups, players, permissions, files, database and the `config.yml`. It must never depend on Bukkit, so that other platforms can use it. What it needs from the server is in the interface `Platform`, which every platform implements.
-- `spigot` is the plugin for Spigot and Paper: commands, menus, events and the web interface. Its JAR contains the `core`.
+- `core` has everything that works without a Minecraft server: groups, players, permissions, commands, files, database and the `config.yml`. It must never depend on Bukkit, so that other platforms can use it. What it needs from the server is in the interface `Platform`, which every platform implements.
+- `spigot` is the plugin for Spigot and Paper: menus, events and the web interface. Its JAR contains the `core`.
 
 ### Tests
 

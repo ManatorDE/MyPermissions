@@ -13,10 +13,9 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import de.manator.mypermissions.Main;
+import de.manator.mypermissions.MyPermissions;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
-import de.manator.mypermissions.permissions.KnownPermissions;
 import de.manator.mypermissions.players.PlayerHandler;
 import de.manator.mypermissions.text.ChatColor;
 
@@ -68,11 +67,6 @@ public class Arguments {
 		return color;
 	}, before -> Arrays.stream(ChatColor.values()).filter(color -> !color.isFormat()).map(color -> "&" + color.getChar()).toList());
 
-	/**
-	 * A permission that doesn't have to exist
-	 */
-	public static final Argument<String> PERMISSION = new Argument<>("permission", text -> text, before -> KnownPermissions.get().keySet());
-
 	private final GroupHandler gh;
 	private final PlayerHandler ph;
 
@@ -87,14 +81,20 @@ public class Arguments {
 	public final Argument<String> player;
 
 	/**
-	 * The constructor of Arguments
-	 * @param main A reference to the Main object of MyPermissions
+	 * A permission that doesn't have to exist
 	 */
-	public Arguments(Main main) {
-		gh = main.getGroupHandler();
-		ph = main.getPlayerHandler();
+	public final Argument<String> permission;
+
+	/**
+	 * The constructor of Arguments
+	 * @param core The groups, players and settings
+	 */
+	public Arguments(MyPermissions core) {
+		gh = core.getGroupHandler();
+		ph = core.getPlayerHandler();
 		group = group("group", before -> groupNames());
 		player = new Argument<>("player", this::parsePlayer, before -> ph.getPlayers());
+		permission = new Argument<>("permission", text -> text, before -> core.getPlatform().getKnownPermissions().keySet());
 	}
 
 	private static Duration parseDuration(String text) throws CommandFailedException {

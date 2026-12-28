@@ -2,13 +2,17 @@ package de.manator.mypermissions;
 
 import java.io.File;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.permissions.Permission;
 
+import de.manator.mypermissions.permissions.KnownPermissions;
 import de.manator.mypermissions.platform.Platform;
 
 /**
@@ -50,6 +54,12 @@ record BukkitPlatform(Main main) implements Platform {
 	}
 
 	@Override
+	public BukkitPlayer getOnlinePlayer(String name) {
+		Player player = Bukkit.getPlayerExact(name);
+		return player == null ? null : new BukkitPlayer(player);
+	}
+
+	@Override
 	public List<BukkitPlayer> getKnownPlayers() {
 		return Arrays.stream(Bukkit.getOfflinePlayers()).map(BukkitPlayer::new).toList();
 	}
@@ -62,6 +72,24 @@ record BukkitPlatform(Main main) implements Platform {
 	@Override
 	public String getName(UUID player) {
 		return Bukkit.getOfflinePlayer(player).getName();
+	}
+
+	@Override
+	public Map<String, String> getCommands() {
+		Map<String, String> commands = new LinkedHashMap<>();
+		main.getCommands().forEach(name -> commands.put(name, main.getCommand(name).getDescription()));
+		return commands;
+	}
+
+	@Override
+	public Map<String, String> getKnownPermissions() {
+		return KnownPermissions.get();
+	}
+
+	@Override
+	public Map<String, Boolean> getPermissionChildren(String permission) {
+		Permission known = Bukkit.getPluginManager().getPermission(permission);
+		return known == null ? Map.of() : known.getChildren();
 	}
 
 	@Override

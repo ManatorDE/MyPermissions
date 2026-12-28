@@ -4,11 +4,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
 
-import org.bukkit.entity.Player;
-
-import de.manator.mypermissions.Main;
+import de.manator.mypermissions.MyPermissions;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.platform.CommandSource;
 import de.manator.mypermissions.players.PlayerData;
 import de.manator.mypermissions.players.PlayerData.Kind;
 import de.manator.mypermissions.players.PlayerHandler;
@@ -19,6 +18,19 @@ import de.manator.mypermissions.text.ChatColor;
  * @author ManatorDE
  */
 public class GroupCMD extends SubCommands {
+
+	/**
+	 * A menu in the game to configure groups
+	 */
+	@FunctionalInterface
+	public interface Menu {
+		/**
+		 * Shows the menu to a player
+		 * @param player The player who typed the command
+		 * @param group The group
+		 */
+		void open(CommandSource player, Group group);
+	}
 
 	private static final Argument<String> NEW_GROUP = new Argument<>("group", text -> text, before -> List.of("<group>"));
 	private static final Argument<String> PREFIX = Arguments.text("prefix");
@@ -34,6 +46,8 @@ public class GroupCMD extends SubCommands {
 	 */
 	private final PlayerHandler ph;
 
+	private final Menu menu;
+
 	private final Argument<Group> group;
 	private final Argument<Group> source;
 	private final Argument<Group> parent;
@@ -45,12 +59,14 @@ public class GroupCMD extends SubCommands {
 
 	/**
 	 * The constructor of GroupCMD
-	 * @param main A reference to the Main object of MyPermissions
+	 * @param core The groups, players and settings
+	 * @param menu The menu of the groups, null if this kind of server has none
 	 */
-	public GroupCMD(Main main) {
-		super(main, "group");
-		gh = main.getGroupHandler();
-		ph = main.getPlayerHandler();
+	public GroupCMD(MyPermissions core, Menu menu) {
+		super(core, "group");
+		this.menu = menu;
+		gh = core.getGroupHandler();
+		ph = core.getPlayerHandler();
 		group = arguments.group;
 		player = arguments.player;
 		source = arguments.group("group to copy", before -> arguments.groupNames());
@@ -63,10 +79,12 @@ public class GroupCMD extends SubCommands {
 
 		add("create", "Creates a group, optionally with the permissions and rank of another one", 1, this::create, NEW_GROUP, source);
 		add("delete", "Deletes a group", this::delete, group);
-		add("config", "Opens the menu of a group", this::config, group);
-		add("add", "Adds a permission", this::addPermission, group, Arguments.PERMISSION);
+		if (menu != null) {
+			add("config", "Opens the menu of a group", this::config, group);
+		}
+		add("add", "Adds a permission", this::addPermission, group, arguments.permission);
 		add("remove", "Removes a permission", this::removePermission, group, granted);
-		add("negate", "Forbids a permission", this::negate, group, Arguments.PERMISSION);
+		add("negate", "Forbids a permission", this::negate, group, arguments.permission);
 		add("removenegation", "Removes a negated permission", this::removeNegation, group, negated);
 		add("addplayer", "Adds a player to a group, optionally only for some time", 2, this::addPlayer, player, newGroupOfPlayer, Arguments.DURATION);
 		add("removeplayer", "Removes a player from a group", this::removePlayer, player, groupOfPlayer);
@@ -115,14 +133,14 @@ public class GroupCMD extends SubCommands {
 		}
 		check(in.get(source) == null ? gh.addGroup(name) : gh.addGroup(name, in.get(source)));
 		CMD.success(in.sender(), "The group %s was created!", name);
-		main.getConfigs().updateGroups();
+		core.getPlatform().groupsChanged();
 	}
 
 	private void delete(Input in) throws CommandFailedException {
 		Group g = in.get(group);
 		List<Group> children = gh.getChildren(g);
 		check(gh.deleteGroup(g));
-		main.groupDeleted(g);
+		core.groupDeleted(g);
 		CMD.success(in.sender(), "The group %s was deleted!", g.getName());
 		if (!children.isEmpty()) {
 			CMD.error(in.sender(), "These groups no longer inherit from it: %s", String.join(", ", children.stream().map(Group::getName).toList()));
@@ -130,15 +148,15 @@ public class GroupCMD extends SubCommands {
 	}
 
 	private void config(Input in) throws CommandFailedException {
-		if (!(in.sender() instanceof Player p)) {
+		if (!in.sender().isPlayer()) {
 			throw new CommandFailedException("Only players can open the menu!");
 		}
-		p.openInventory(main.getConfigs().getGroupConfig(in.get(group).getName()));
+		menu.open(in.sender(), in.get(group));
 	}
 
 	private void addPermission(Input in) throws CommandFailedException {
 		Group g = in.get(group);
-		String permission = in.get(Arguments.PERMISSION);
+		String permission = in.get(arguments.permission);
 		if (g.getPermissions().contains(permission)) {
 			throw new CommandFailedException("The group %s already has the permission %s!", g.getName(), permission);
 		}
@@ -162,7 +180,7 @@ public class GroupCMD extends SubCommands {
 
 	private void negate(Input in) throws CommandFailedException {
 		Group g = in.get(group);
-		String permission = in.get(Arguments.PERMISSION);
+		String permission = in.get(arguments.permission);
 		if (g.getNegatedPermissions().contains(permission)) {
 			throw new CommandFailedException("The permission %s is already negated for the group %s!", permission, g.getName());
 		}
@@ -226,7 +244,7 @@ public class GroupCMD extends SubCommands {
 
 	private void setDefault(Input in) throws CommandFailedException {
 		Group g = in.get(group);
-		check(main.setDefaultGroup(g));
+		check(core.setDefaultGroup(g));
 		CMD.success(in.sender(), "The group %s was set as default group!", g.getName());
 	}
 

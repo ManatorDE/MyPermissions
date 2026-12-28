@@ -9,6 +9,7 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
 
 import de.manator.mypermissions.Main;
+import de.manator.mypermissions.commands.BukkitSource;
 import de.manator.mypermissions.commands.CMD;
 import de.manator.mypermissions.groups.Group;
 import net.md_5.bungee.api.ChatColor;
@@ -180,7 +181,7 @@ public abstract class ListMenu extends ConfigMenu {
 					search = "";
 					updateEntries();
 				} else {
-					CMD.sendMessage(p, ChatColor.GREEN + "Type a part of the name into the chat to search the " + entryName + ".");
+					CMD.sendMessage(new BukkitSource(p), ChatColor.GREEN + "Type a part of the name into the chat to search the " + entryName + ".");
 					main.getConfigs().askForText(p, this, input -> {
 						search = input.trim();
 						updateEntries();

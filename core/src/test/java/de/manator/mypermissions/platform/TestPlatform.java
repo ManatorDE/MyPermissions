@@ -4,6 +4,7 @@ import java.io.File;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.logging.Logger;
@@ -54,6 +55,11 @@ public class TestPlatform implements Platform {
 		@Override
 		public void setOp(boolean op) {
 			this.op = op;
+		}
+
+		@Override
+		public boolean hasPermission(String permission) {
+			return online && op;
 		}
 	}
 
@@ -121,6 +127,11 @@ public class TestPlatform implements Platform {
 	}
 
 	@Override
+	public TestPlayer getOnlinePlayer(String name) {
+		return getOnlinePlayers().stream().filter(player -> player.getName().equals(name)).findAny().orElse(null);
+	}
+
+	@Override
 	public List<TestPlayer> getKnownPlayers() {
 		return List.copyOf(players);
 	}
@@ -133,6 +144,21 @@ public class TestPlatform implements Platform {
 	@Override
 	public String getName(UUID player) {
 		return players.stream().filter(known -> known.getUniqueId().equals(player)).map(TestPlayer::getName).findAny().orElse(null);
+	}
+
+	@Override
+	public Map<String, String> getCommands() {
+		return Map.of("mp", "The main command");
+	}
+
+	@Override
+	public Map<String, String> getKnownPermissions() {
+		return Map.of("test.fly", "Allows to fly");
+	}
+
+	@Override
+	public Map<String, Boolean> getPermissionChildren(String permission) {
+		return permission.equals("test.all") ? Map.of("test.fly", true) : Map.of();
 	}
 
 	@Override

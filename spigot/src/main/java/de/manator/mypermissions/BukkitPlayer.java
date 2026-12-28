@@ -3,6 +3,7 @@ package de.manator.mypermissions;
 import java.util.UUID;
 
 import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
 
 import de.manator.mypermissions.platform.PlatformPlayer;
 
@@ -40,5 +41,10 @@ record BukkitPlayer(OfflinePlayer player) implements PlatformPlayer {
 	@Override
 	public void setOp(boolean op) {
 		player.setOp(op);
+	}
+
+	@Override
+	public boolean hasPermission(String permission) {
+		return player instanceof Player online && online.hasPermission(permission);
 	}
 }

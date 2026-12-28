@@ -10,6 +10,7 @@ import org.bukkit.inventory.ItemStack;
 
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.commands.Arguments;
+import de.manator.mypermissions.commands.BukkitSource;
 import de.manator.mypermissions.commands.CMD;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
@@ -169,18 +170,18 @@ public class GroupConfig extends ConfigMenu {
 	 * @param current The current value
 	 */
 	private void askFor(Player p, String setting, String current) {
-		CMD.sendMessage(p, ChatColor.GREEN + "Type the new " + setting + " of the group " + ChatColor.GOLD + groupName
+		CMD.sendMessage(new BukkitSource(p), ChatColor.GREEN + "Type the new " + setting + " of the group " + ChatColor.GOLD + groupName
 				+ ChatColor.GREEN + " into the chat. Colors work with " + ChatColor.GOLD + "&" + ChatColor.GREEN
 				+ ". To keep spaces at the start or end, put it in quotes: " + ChatColor.GOLD + "\"&c[Admin] \"");
 		if (current != null) {
-			CMD.sendMessage(p, ChatColor.GREEN + "Current " + setting + ": " + ChatColor.GOLD + "\""
+			CMD.sendMessage(new BukkitSource(p), ChatColor.GREEN + "Current " + setting + ": " + ChatColor.GOLD + "\""
 					+ current.replace(ChatColor.COLOR_CHAR, '&') + "\"");
 		}
 		main.getConfigs().askForText(p, this, input -> {
 			Group g = getGroup();
 			String text = ChatColor.translateAlternateColorCodes('&', Arguments.unquote(input));
 			if (text.isBlank()) {
-				CMD.sendMessage(p, ChatColor.RED + "The " + setting + " can't be empty!");
+				CMD.sendMessage(new BukkitSource(p), ChatColor.RED + "The " + setting + " can't be empty!");
 				return;
 			}
 			if (setting.equals("prefix")) {
@@ -188,7 +189,7 @@ public class GroupConfig extends ConfigMenu {
 			} else {
 				main.getGroupHandler().setSuffix(g, text);
 			}
-			CMD.sendMessage(p, ChatColor.GREEN + "The " + setting + " of the group " + ChatColor.GOLD + groupName
+			CMD.sendMessage(new BukkitSource(p), ChatColor.GREEN + "The " + setting + " of the group " + ChatColor.GOLD + groupName
 					+ ChatColor.GREEN + " was set to " + ChatColor.RESET + text);
 			main.reloadPlayers();
 		});
