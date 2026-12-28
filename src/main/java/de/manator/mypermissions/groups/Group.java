@@ -4,6 +4,8 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.function.Function;
 
+import de.manator.mypermissions.storage.GroupData;
+
 /**
  * A class used to represent a group
  * @author ManatorDE
@@ -67,6 +69,38 @@ public class Group {
 		this.op = false;
 	}
 	
+	/**
+	 * Creates a saved group. The parent is only known by name until all groups are read.
+	 * @param data The saved values
+	 */
+	Group(GroupData data) {
+		this(data.name(), data.rank());
+		use(data);
+	}
+
+	/**
+	 * Replaces all values
+	 * @param data The saved values
+	 */
+	final void use(GroupData data) {
+		rank = data.rank();
+		prefix = data.prefix();
+		suffix = data.suffix();
+		op = data.op();
+		permissions = data.permissions();
+		negatedPermissions = data.negatedPermissions();
+		parent = null;
+		missingParent = data.parent();
+	}
+
+	/**
+	 * Gets all values to save them
+	 * @return The values
+	 */
+	GroupData toData() {
+		return new GroupData(name, rank, prefix, suffix, op, getParentName(), permissions, negatedPermissions);
+	}
+
 	/**
 	 * Gets the rank of the group
 	 * @return The rank of the group
@@ -194,10 +228,6 @@ public class Group {
 	void setParent(Group parent) {
 		this.parent = parent;
 		this.missingParent = null;
-	}
-
-	void setMissingParent(String name) {
-		this.missingParent = name;
 	}
 
 	/**
