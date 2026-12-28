@@ -24,6 +24,16 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+    services:
+      mariadb:
+        image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        env:
+          MARIADB_DATABASE: test
+          MARIADB_USER: test
+          MARIADB_PASSWORD: test
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports: ["3306:3306"]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,6 +46,10 @@ jobs:
           cache: maven
 
       - name: Build
+        env:
+          TEST_DATABASE: 127.0.0.1:3306/test
+          TEST_DATABASE_USER: test
+          TEST_DATABASE_PASSWORD: test
         run: mvn --batch-mode --no-transfer-progress verify
 
       - name: Check the version in pom.xml, plugin.yml and CHANGELOG.md
@@ -91,6 +105,16 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        env:
+          MARIADB_DATABASE: test
+          MARIADB_USER: test
+          MARIADB_PASSWORD: test
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports: ["3306:3306"]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
     strategy:
       fail-fast: false
       matrix:
@@ -138,6 +162,9 @@ jobs:
         env:
           PLAYER_VERSION: ${{ matrix.player }}
           VERSION: ${{ needs.build.outputs.version }}
+          DATABASE: 127.0.0.1:3306/test
+          DATABASE_USER: test
+          DATABASE_PASSWORD: test
         run: SERVER_JAR="$RUNNER_TEMP/paper.jar" PLUGIN_JAR="../dist/MyPermissions-$VERSION.jar" npm test
 
       # Server log and a screenshot of the web interface

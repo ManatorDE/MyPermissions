@@ -75,6 +75,13 @@ public class ConfigFile {
         if(getStringField("Prefix-Space") == null) {
             setField("Prefix-Space", "false");
         }
+        if(getStringField("Storage") == null) {
+            setField("Storage", "files");
+            setField("Database-Host", "localhost:3306");
+            setField("Database-Name", "minecraft");
+            setField("Database-User", "root");
+            setField("Database-Password", "");
+        }
         if(getStringField("Rank-Decides") == null) {
             // Permissions of existing servers must not change until somebody runs /mp migrate
             setField("Rank-Decides", newServer);
@@ -267,6 +274,34 @@ public class ConfigFile {
 
     public void setRankDecisive(boolean decisive) {
         setField("Rank-Decides", decisive);
+    }
+
+    /**
+     * Checks where groups and players are saved
+     * @return True for the database, false for files
+     */
+    public boolean isDatabaseEnabled() {
+        return "database".equalsIgnoreCase(getStringField("Storage"));
+    }
+
+    public void setDatabaseEnabled(boolean enabled) {
+        setField("Storage", enabled ? "database" : "files");
+    }
+
+    /**
+     * Gets the address of the database
+     * @return For example "jdbc:mariadb://localhost:3306/minecraft"
+     */
+    public String getDatabaseUrl() {
+        return "jdbc:mariadb://" + getStringField("Database-Host") + "/" + getStringField("Database-Name");
+    }
+
+    public String getDatabaseUser() {
+        return getStringField("Database-User");
+    }
+
+    public String getDatabasePassword() {
+        return getStringField("Database-Password");
     }
 
 }

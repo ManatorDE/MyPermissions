@@ -86,8 +86,8 @@ class CheckAndMigrateTest extends PluginTest {
 	}
 
 	@Test
-	void migrateOnlyAcceptsConfirm() {
-		assertTrue(answer("mp migrate now").contains("Usage: /mp migrate [confirm]"));
+	void migrateExplainsItsArguments() {
+		assertTrue(answer("mp migrate now").contains("Usage: /mp migrate [confirm|database|files]"));
 	}
 
 	@Test

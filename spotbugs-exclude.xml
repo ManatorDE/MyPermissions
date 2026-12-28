@@ -27,6 +27,12 @@
 		<Bug pattern="RV_RETURN_VALUE_IGNORED_BAD_PRACTICE"/>
 	</Match>
 
+	<!-- The commands that create the tables end with a constant that depends on the database -->
+	<Match>
+		<Class name="de.manator.mypermissions.storage.SqlStorage$Session"/>
+		<Bug pattern="SQL_INJECTION_JDBC"/>
+	</Match>
+
 	<!-- The password is only generated once -->
 	<Match>
 		<Class name="de.manator.mypermissions.config.ConfigFile"/>

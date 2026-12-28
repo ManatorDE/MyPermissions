@@ -58,7 +58,7 @@ public class GroupHandler {
 	/**
 	 * True as soon as the groups were loaded once
 	 */
-	private boolean loaded = false;
+	private volatile boolean loaded = false;
 
 	/**
 	 * Counts all changes, so that loading the groups notices them
@@ -227,6 +227,14 @@ public class GroupHandler {
 	 */
 	public List<String> getLoadErrors() {
 		return loadErrors;
+	}
+
+	/**
+	 * Checks if the groups were read at least once
+	 * @return False if the storage couldn't be reached since the start
+	 */
+	public boolean isLoaded() {
+		return loaded;
 	}
 
 	/**

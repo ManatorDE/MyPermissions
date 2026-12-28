@@ -156,6 +156,14 @@ export class PaperServer {
     return readFile(join(this.folder, path), 'utf8')
   }
 
+  /** Changes settings in the config.yml of the plugin */
+  async changeConfig (settings) {
+    const path = 'plugins/MyPermissions/config.yml'
+    const lines = (await this.file(path)).split(/\r?\n/).filter(line => line && !(line.split(':')[0] in settings))
+    lines.push(...Object.entries(settings).map(([key, value]) => `${key}: ${value}`), '')
+    await writeFile(join(this.folder, path), lines.join('\n'))
+  }
+
   async operators () {
     // The file is empty for a moment while the server writes it
     const content = await eventually('ops.json', () => this.file('ops.json'))

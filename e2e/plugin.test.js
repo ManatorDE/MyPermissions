@@ -2,6 +2,8 @@
 // Environment:
 //   SERVER_JAR   the Paper server
 //   PLUGIN_JAR   the built plugin
+//   DATABASE     the address of an empty MariaDB or MySQL database, for example localhost:3306/test, with
+//                DATABASE_USER and DATABASE_PASSWORD. Without it, the tests with a database are skipped.
 //   PLAYER_VERSION   the Minecraft version for the player. Without it, all tests with a player are skipped.
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
@@ -13,7 +15,7 @@ import { chromium } from 'playwright'
 
 import { eventually, PaperServer, WEB_PASSWORD, WEB_USER } from './server.js'
 
-const { SERVER_JAR, PLUGIN_JAR, PLAYER_VERSION } = process.env
+const { SERVER_JAR, PLUGIN_JAR, PLAYER_VERSION, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
 assert.ok(SERVER_JAR && PLUGIN_JAR, 'SERVER_JAR and PLUGIN_JAR have to be set')
 
 const results = resolve('results')
@@ -225,6 +227,28 @@ describe('restart', () => {
     await server.command('group getprefix Web', 'is: [Web]')
     if (PLAYER_VERSION) await server.command('group getgroups Steve', '-Web')
     assert.equal((await fetch(`${server.webUrl}/groups`, { redirect: 'manual' })).status, 303)
+  })
+
+  test('moves to a database', { skip: DATABASE ? false : 'DATABASE is not set' }, async () => {
+    const [host, name] = DATABASE.split('/')
+    await server.changeConfig({ 'Database-Host': host, 'Database-Name': name, 'Database-User': DATABASE_USER, 'Database-Password': DATABASE_PASSWORD })
+    await server.command('mp rl', 'Plugin was reloaded!')
+    await server.command('mp migrate database', 'Restart the server now')
+    assert.match(await server.file('plugins/MyPermissions/config.yml'), /^Storage: database$/m)
+    await server.stop()
+    await server.start()
+
+    await server.command('group getprefix Admin', 'is: [Admin]')
+    if (PLAYER_VERSION) {
+      await server.command('group getgroups Steve', '-Web')
+      const steve = await join('Steve')
+      await eventually('the prefix from the database', () => steve.teamMap.Steve?.prefix?.toString() === '[Web] ')
+    }
+    await server.command('group setprefix Web [Database]', 'was set to [Database]')
+    await server.stop()
+    await server.start()
+    await server.command('group getprefix Web', 'is: [Database]')
+    assert.match(await server.file('plugins/MyPermissions/groups/Web/data.yml'), /Prefix: \[Web\]/)
   })
 
   test('the plugin caused no errors', async () => {

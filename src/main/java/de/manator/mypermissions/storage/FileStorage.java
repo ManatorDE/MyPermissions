@@ -128,16 +128,20 @@ public class FileStorage implements Storage {
 	@Override
 	public boolean saveGroup(GroupData group) {
 		File folder = new File(groupFolder, group.name());
-		return (folder.isDirectory() || folder.mkdirs())
-				&& writeIfChanged(group.permissions(), new File(folder, PERMISSIONS))
-				&& writeIfChanged(group.negatedPermissions(), new File(folder, NEGATED_PERMISSIONS))
-				&& writeIfChanged(List.of(
+		if (!folder.isDirectory() && !folder.mkdirs() || !writeIfChanged(group.permissions(), new File(folder, PERMISSIONS))
+				|| !writeIfChanged(group.negatedPermissions(), new File(folder, NEGATED_PERMISSIONS))) {
+			return false;
+		}
+		List<String> data = new ArrayList<>(List.of(
 						"Name: " + group.name(),
 						"Rank: " + group.rank(),
 						"Prefix: " + (group.prefix() == null ? "" : group.prefix()),
 						"Suffix: " + (group.suffix() == null ? "" : group.suffix()),
-						"OP: " + group.op(),
-						"Parent: " + (group.parent() == null ? "" : group.parent())), new File(folder, DATA));
+						"OP: " + group.op()));
+		if (group.parent() != null) {
+			data.add("Parent: " + group.parent());
+		}
+		return writeIfChanged(data, new File(folder, DATA));
 	}
 
 	private static boolean writeIfChanged(List<String> lines, File file) {
@@ -167,6 +171,13 @@ public class FileStorage implements Storage {
 			players.put(folder.getName(), PlayerFormat.parse(Map.of(Kind.GROUP, readLines(new File(folder, GROUPS))),
 					readLines(new File(folder, CONFIG))));
 		}
+		return players;
+	}
+
+	@Override
+	public Map<String, PlayerData> readCompletePlayers() throws IOException {
+		Map<String, PlayerData> players = readPlayers();
+		players.replaceAll((name, data) -> readPlayer(name));
 		return players;
 	}
 
@@ -222,5 +233,32 @@ public class FileStorage implements Storage {
 	public boolean movePlayer(String oldName, String newName) {
 		File target = new File(playersFolder, newName);
 		return !target.exists() && new File(playersFolder, oldName).renameTo(target);
+	}
+
+	@Override
+	public boolean isEmpty() {
+		return isEmpty(groupFolder) && isEmpty(playersFolder);
+	}
+
+	private static boolean isEmpty(File folder) {
+		File[] folders = folder.listFiles(File::isDirectory);
+		return folders != null && folders.length == 0;
+	}
+
+	@Override
+	public void addAll(SavedGroups groups, Map<String, PlayerData> players) throws IOException {
+		for (GroupData group : groups.groups()) {
+			check(saveGroup(group), group.name());
+		}
+		check(saveDefaultGroup(groups.defaultGroup()), "default.yml");
+		for (Map.Entry<String, PlayerData> player : players.entrySet()) {
+			check(createPlayer(player.getKey(), player.getValue()), player.getKey());
+		}
+	}
+
+	private static void check(boolean saved, String name) throws IOException {
+		if (!saved) {
+			throw new IOException("The files of " + name + " couldn't be saved.");
+		}
 	}
 }

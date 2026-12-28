@@ -3,6 +3,7 @@ package de.manator.mypermissions.commands;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.bukkit.Bukkit;
@@ -17,6 +18,7 @@ import de.manator.mypermissions.Main;
 import de.manator.mypermissions.players.Migration;
 import de.manator.mypermissions.players.PermissionResolver;
 import de.manator.mypermissions.players.PermissionResolver.Setting;
+import de.manator.mypermissions.storage.StorageMigration;
 
 /**
  * The mp command
@@ -24,12 +26,16 @@ import de.manator.mypermissions.players.PermissionResolver.Setting;
  */
 public class MP extends SubCommands {
 
-	private static final Argument<Boolean> CONFIRM = new Argument<>("confirm", text -> {
-		if (!text.equalsIgnoreCase("confirm")) {
-			throw new CommandFailedException("Usage: %s", "/mp migrate [confirm]");
+	private static final String DATABASE = "database";
+	private static final String FILES = "files";
+	private static final List<String> MIGRATIONS = List.of("confirm", DATABASE, FILES);
+	private static final Argument<String> MIGRATION = new Argument<>(String.join("|", MIGRATIONS), text -> {
+		String migration = text.toLowerCase(Locale.ROOT);
+		if (!MIGRATIONS.contains(migration)) {
+			throw new CommandFailedException("Usage: %s", "/mp migrate [" + String.join("|", MIGRATIONS) + "]");
 		}
-		return true;
-	}, before -> List.of("confirm"));
+		return migration;
+	}, before -> MIGRATIONS);
 
 	/**
 	 * The constructor of MP
@@ -41,7 +47,8 @@ public class MP extends SubCommands {
 		add("reload", "Reads the config, groups and players again", in -> reload(in.sender()));
 		addAlias("rl", "reload");
 		add("check", "Shows why a player has a permission or not", this::checkPermission, arguments.player, Arguments.PERMISSION);
-		add("migrate", "Shows what changes with the rules of version 2.0.0, and applies them with confirm", 0, this::migrate, CONFIRM);
+		add("migrate", "Shows what changes with the rules of version 2.0.0, applies them with confirm, or moves everything to a database or back to files", 0,
+				this::migrate, MIGRATION);
 		add("setnamecolor", "Sets the name color of a player", this::setNameColor, arguments.player, Arguments.COLOR);
 		add("setprefixspace", "Adds a space between prefix and name", in -> {
 			main.getConfigFile().setPrefixSpaceEnabled(in.get(Arguments.BOOLEAN));
@@ -122,7 +129,13 @@ public class MP extends SubCommands {
 
 	private void migrate(Input in) {
 		CommandSender sender = in.sender();
-		boolean confirmed = in.get(CONFIRM) != null;
+		String migration = in.get(MIGRATION);
+		if (DATABASE.equals(migration) || FILES.equals(migration)) {
+			CMD.success(sender, "Copying all groups and players...");
+			new StorageMigration(main).run(DATABASE.equals(migration), message -> CMD.sendMessage(sender, message));
+			return;
+		}
+		boolean confirmed = migration != null;
 		CMD.success(sender, "Checking all players...");
 		new Migration(main).run(confirmed, report -> report.forEach(line -> CMD.sendMessage(sender, line)));
 	}
@@ -148,7 +161,7 @@ public class MP extends SubCommands {
 				CMD.sendMessage(sender, ChatColor.GREEN + "Plugin was reloaded!");
 				return;
 			}
-			CMD.sendMessage(sender, ChatColor.RED + "The groups were not reloaded, because these files have mistakes:");
+			CMD.sendMessage(sender, ChatColor.RED + "The groups were not reloaded, because there are mistakes:");
 			for (String error : main.getGroupHandler().getLoadErrors()) {
 				CMD.sendMessage(sender, ChatColor.RED + "- " + error);
 			}
