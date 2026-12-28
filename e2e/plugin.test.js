@@ -211,7 +211,7 @@ describe('web interface', () => {
   test('adds an online player to a group', withPlayer, async () => {
     const steve = players.at(-1)
     await page.goto(`${server.webUrl}/groups/Web`)
-    await page.selectOption('#player-name', 'Steve')
+    await page.fill('#player-name', 'Steve')
     await submit(page, '/groups/Web/add-player')
 
     await eventually('the new prefix in the game', () => steve.teamMap.Steve?.prefix?.toString() === '[Web] ')

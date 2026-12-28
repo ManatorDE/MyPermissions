@@ -33,6 +33,7 @@ final class Assets {
             Map.entry("name-tag.js", SCRIPT),
             Map.entry("permission-editor.js", SCRIPT),
             Map.entry("color-picker.js", SCRIPT),
+            Map.entry("suggest.js", SCRIPT),
             Map.entry("fonts/atkinson-next.woff2", FONT),
             Map.entry("fonts/atkinson-mono.woff2", FONT),
             Map.entry("fonts/monocraft.woff2", FONT),
