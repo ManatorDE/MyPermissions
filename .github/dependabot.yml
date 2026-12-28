@@ -17,7 +17,7 @@ updates:
       - dependency-name: io.papermc.paper:paper-api
 
   - package-ecosystem: npm
-    directories: [/e2e, /src/test/web]
+    directories: [/e2e, /spigot/src/test/web]
     target-branch: development
     schedule:
       interval: weekly

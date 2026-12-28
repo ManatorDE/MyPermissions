@@ -1,5 +1,5 @@
 .classpath
-/target/
+target/
 /bin/
 .idea
 .vscode
@@ -7,4 +7,4 @@
 /MyPermissions.iml
 /e2e/node_modules/
 /e2e/results/
-/src/test/web/node_modules/
+/spigot/src/test/web/node_modules/

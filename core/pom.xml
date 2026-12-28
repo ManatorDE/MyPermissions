@@ -1,0 +1,59 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>de.manator</groupId>
+		<artifactId>mypermissions</artifactId>
+		<version>${revision}</version>
+	</parent>
+	<artifactId>mypermissions-core</artifactId>
+	<!-- Must never depend on Bukkit or another server, because all platforms use this module -->
+	<dependencies>
+		<!-- For MariaDB and MySQL -->
+		<dependency>
+			<groupId>org.mariadb.jdbc</groupId>
+			<artifactId>mariadb-java-client</artifactId>
+			<version>3.5.11</version>
+			<exclusions>
+				<!-- Only for logins with Windows accounts -->
+				<exclusion>
+					<groupId>com.github.waffle</groupId>
+					<artifactId>waffle-jna</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<!-- Every Minecraft server brings it. This is the version of the oldest supported one. -->
+		<dependency>
+			<groupId>com.google.code.gson</groupId>
+			<artifactId>gson</artifactId>
+			<version>2.11.0</version>
+			<scope>provided</scope>
+		</dependency>
+		<!-- A database in the memory for the tests -->
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<version>2.4.240</version>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<!-- Other modules use the database of the tests, too -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-jar-plugin</artifactId>
+				<version>3.4.1</version>
+				<executions>
+					<execution>
+						<goals>
+							<goal>test-jar</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
+</project>
