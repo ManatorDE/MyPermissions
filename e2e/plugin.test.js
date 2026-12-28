@@ -39,7 +39,7 @@ async function leave (bot) {
 
 /** Sends the form with the given action and waits for the next page */
 async function submit (page, action) {
-  await Promise.all([page.waitForEvent('load'), page.click(`form[action="${action}"] button`)])
+  await Promise.all([page.waitForEvent('load'), page.click(`form[action="${action}"] button[type=submit]`)])
 }
 
 before(async () => {
@@ -193,7 +193,10 @@ describe('web interface', () => {
     await page.fill('#group-rank', '9')
     await submit(page, '/groups/Web/settings')
 
-    await page.fill('#group-permissions', 'a.b\nc.d')
+    for (const permission of ['a.b', 'c.d']) {
+      await page.fill('#permission-search', permission)
+      await page.press('#permission-search', 'Enter')
+    }
     await submit(page, '/groups/Web/permissions')
 
     await page.goto(`${server.webUrl}/groups/Web`)
