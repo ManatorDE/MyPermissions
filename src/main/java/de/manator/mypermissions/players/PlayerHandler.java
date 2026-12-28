@@ -1,9 +1,9 @@
 package de.manator.mypermissions.players;
 
 import java.io.File;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,13 +17,15 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.bukkit.ChatColor;
 
 import de.manator.mypermissions.groups.Group;
-import de.manator.mypermissions.io.FileHandler;
-import de.manator.mypermissions.players.PlayerData.Entry;
 import de.manator.mypermissions.players.PlayerData.Kind;
+import de.manator.mypermissions.storage.FileStorage;
+import de.manator.mypermissions.storage.Storage;
 
 /**
  * A class used to handle all player files. The groups of all players stay in memory, everything
@@ -32,17 +34,9 @@ import de.manator.mypermissions.players.PlayerData.Kind;
  */
 public class PlayerHandler {
 
-	private static final String GROUPS = "groups.yml";
-	private static final String PERMISSIONS = "permissions.yml";
-	private static final String NEGATED_PERMISSIONS = "negated_permissions.yml";
-	private static final String CONFIG = "config.yml";
+	private static final Logger LOGGER = Logger.getLogger("MyPermissions");
 	private static final String UUID_KEY = "UUID";
 	private static final String LAST_NAME = "LastName";
-
-	/**
-	 * Stands between the name of something temporary and its end
-	 */
-	private static final String UNTIL = " until ";
 
 	/**
 	 * How many players are kept in memory with all their data
@@ -50,9 +44,9 @@ public class PlayerHandler {
 	private static final int CACHE_SIZE = 5000;
 
 	/**
-	 * A reference to the folder to store all player data
+	 * The place where the players are saved
 	 */
-	private final File playersFolder;
+	private final Storage storage;
 
 	/**
 	 * What is always in memory
@@ -108,24 +102,36 @@ public class PlayerHandler {
 	 * @param dataFolder The plugins data folder
 	 */
 	public PlayerHandler(File dataFolder) {
-		this.playersFolder = new File(dataFolder.getAbsolutePath() + "/players");
-		if (!this.playersFolder.exists()) {
-			this.playersFolder.mkdirs();
-		}
+		this(new FileStorage(dataFolder));
+	}
+
+	/**
+	 * The constructor of the PlayerHandler
+	 * @param storage The place where the players are saved
+	 */
+	public PlayerHandler(Storage storage) {
+		this.storage = storage;
 		reload();
 	}
 
 	/**
 	 * Reads all files again. This can take a while on servers with many players, so it shouldn't
 	 * run on the main thread while players are online. Everything else can go on in the meantime.
+	 * @return False if they couldn't be read, then everything stays as it was
 	 */
-	public final void reload() {
+	public final boolean reload() {
 		synchronized (reloadLock) {
 			synchronized (this) {
 				changedWhileReading.clear();
 				cache.clear();
 			}
-			Map<String, Known> players = readIndex();
+			Map<String, Known> players;
+			try {
+				players = readIndex();
+			} catch (IOException e) {
+				LOGGER.log(Level.SEVERE, "The players couldn't be loaded: {0}", e.getMessage());
+				return false;
+			}
 			synchronized (this) {
 				for (String name : changedWhileReading) {
 					Known entry = index.get(name);
@@ -146,25 +152,22 @@ public class PlayerHandler {
 				changedWhileReading.clear();
 				cache.clear();
 			}
+			return true;
 		}
 	}
 
-	private Map<String, Known> readIndex() {
+	private Map<String, Known> readIndex() throws IOException {
 		Map<String, Known> players = new ConcurrentHashMap<>();
-		File[] folders = playersFolder.listFiles(File::isDirectory);
-		if (folders != null) {
-			// Most players have the same groups, so they share the same list
-			Map<List<String>, List<String>> shared = new ConcurrentHashMap<>();
-			for (File folder : folders) {
-				PlayerData data = readList(PlayerData.EMPTY, Kind.GROUP, folder).withoutExpired(Instant.now());
-				if (data.getNextExpiry() != null) {
-					nextExpiry.put(folder.getName(), data.getNextExpiry());
-				}
-				List<String> groups = data.groups();
-				players.put(folder.getName(), new Known(shared.computeIfAbsent(groups, list -> list),
-						getUuid(readSettings(folder))));
+		// Most players have the same groups, so they share the same list
+		Map<List<String>, List<String>> shared = new HashMap<>();
+		Instant now = Instant.now();
+		storage.readPlayers().forEach((name, saved) -> {
+			PlayerData data = saved.withoutExpired(now);
+			if (data.getNextExpiry() != null) {
+				nextExpiry.put(name, data.getNextExpiry());
 			}
-		}
+			players.put(name, new Known(shared.computeIfAbsent(data.groups(), list -> list), getUuid(data.settings())));
+		});
 		return players;
 	}
 
@@ -174,28 +177,24 @@ public class PlayerHandler {
 	 * @return True if files were added, false if not
 	 */
 	public synchronized boolean addPlayer(String name) {
-		File folder = new File(playersFolder, name);
 		if (isKnown(name)) {
 			return false;
 		}
-		if (folder.isDirectory()) { // Somebody copied it there since the last reload
-			setEntry(name, read(name));
-			return false;
-		}
-		if (!folder.mkdirs()) {
+		PlayerData existing = read(name);
+		if (existing != null) { // Somebody saved the player since the last reload
+			setEntry(name, existing);
 			return false;
 		}
 		Map<String, String> settings = new LinkedHashMap<>();
 		settings.put("ExcludeFromDefault", "false");
 		settings.put("NameColor", ChatColor.WHITE.name());
 		PlayerData data = new PlayerData(List.of(), List.of(), List.of(), Map.of(), settings);
-		boolean saved = FileHandler.writeLines(data.groups(), new File(folder, GROUPS))
-				&& FileHandler.writeLines(data.permissions(), new File(folder, PERMISSIONS))
-				&& FileHandler.writeLines(data.negatedPermissions(), new File(folder, NEGATED_PERMISSIONS))
-				&& FileHandler.writeLines(toLines(settings), new File(folder, CONFIG));
+		if (!storage.createPlayer(name, data)) {
+			return false;
+		}
 		cache.put(name, data);
 		setEntry(name, data);
-		return saved;
+		return true;
 	}
 
 	private void setEntry(String name, PlayerData data) {
@@ -330,14 +329,16 @@ public class PlayerHandler {
 	}
 
 	private boolean move(String oldName, String newName) {
-		File target = new File(playersFolder, newName);
-		if (isKnown(newName) || !new File(playersFolder, oldName).renameTo(target)) {
+		PlayerData data = getData(oldName);
+		if (isKnown(newName) || !storage.movePlayer(oldName, newName)) {
 			return false;
 		}
 		cache.remove(oldName);
 		index.remove(oldName);
+		nextExpiry.remove(oldName);
 		changedWhileReading.add(oldName);
-		setEntry(newName, read(newName));
+		cache.put(newName, data);
+		setEntry(newName, data);
 		return true;
 	}
 
@@ -400,9 +401,13 @@ public class PlayerHandler {
 		PlayerData data = cache.get(name);
 		if (data == null) {
 			PlayerData read = read(name);
-			data = read.withoutExpired(Instant.now());
+			if (read == null) {
+				return new PlayerData(getGroups(name), List.of(), List.of(), Map.of(), Map.of());
+			}
+			Instant now = Instant.now();
+			data = read.withoutExpired(now);
 			if (!data.equals(read)) {
-				save(name, read, data);
+				storage.changePlayer(name, read, data, saved -> saved.withoutExpired(now));
 			}
 			cache.put(name, data);
 			updateNextExpiry(name, data);
@@ -411,72 +416,12 @@ public class PlayerHandler {
 	}
 
 	private PlayerData read(String name) {
-		File folder = new File(playersFolder, name);
-		PlayerData data = new PlayerData(List.of(), List.of(), List.of(), Map.of(), readSettings(folder));
-		for (Kind kind : Kind.values()) {
-			data = readList(data, kind, folder);
+		try {
+			return storage.readPlayer(name);
+		} catch (IOException e) {
+			LOGGER.log(Level.SEVERE, "The player {0} couldn''t be loaded: {1}", new Object[] { name, e.getMessage() });
+			return null;
 		}
-		return data;
-	}
-
-	private static String getFile(Kind kind) {
-		return switch (kind) {
-			case GROUP -> GROUPS;
-			case PERMISSION -> PERMISSIONS;
-			case NEGATION -> NEGATED_PERMISSIONS;
-		};
-	}
-
-	/**
-	 * Reads one list of a player. A line is a name, or for example "Vip until 2027-01-31T12:00:00Z".
-	 */
-	private static PlayerData readList(PlayerData data, Kind kind, File folder) {
-		List<String> values = new ArrayList<>();
-		Map<Entry, Instant> expiry = new HashMap<>(data.expiry());
-		for (String line : readList(new File(folder, getFile(kind)))) {
-			String value = line;
-			int separator = line.lastIndexOf(UNTIL);
-			if (separator > 0) {
-				try {
-					Instant until = Instant.parse(line.substring(separator + UNTIL.length()).trim());
-					value = line.substring(0, separator).trim();
-					expiry.put(new Entry(kind, value), until);
-				} catch (DateTimeParseException e) {
-					// Without a readable time the whole line stays the name, so nobody gets something forever by mistake
-				}
-			}
-			values.add(value);
-		}
-		return new PlayerData(kind == Kind.GROUP ? values : data.groups(), kind == Kind.PERMISSION ? values : data.permissions(),
-				kind == Kind.NEGATION ? values : data.negatedPermissions(), expiry, data.settings());
-	}
-
-	private static List<String> toLines(PlayerData data, Kind kind) {
-		return data.get(kind).stream().map(value -> {
-			Instant until = data.getExpiry(kind, value);
-			return until == null ? value : value + UNTIL + until;
-		}).toList();
-	}
-
-	private static Map<String, String> readSettings(File folder) {
-		Map<String, String> settings = new LinkedHashMap<>();
-		for (String line : readList(new File(folder, CONFIG))) {
-			int colon = line.indexOf(':');
-			if (colon > 0) {
-				settings.put(line.substring(0, colon).trim(), line.substring(colon + 1).trim());
-			}
-		}
-		return settings;
-	}
-
-	/**
-	 * Reads a file with one value per line
-	 */
-	private static List<String> readList(File f) {
-		if (!f.exists()) {
-			return List.of();
-		}
-		return FileHandler.getLines(f).stream().map(String::trim).filter(line -> !line.isEmpty()).toList();
 	}
 
 	/**
@@ -491,30 +436,12 @@ public class PlayerHandler {
 		}
 		PlayerData old = getData(name);
 		PlayerData data = change.apply(old);
-		if (data.equals(old) || !save(name, old, data)) {
+		if (data.equals(old) || !storage.changePlayer(name, old, data, change)) {
 			return false;
 		}
 		cache.put(name, data);
 		setEntry(name, data);
 		return true;
-	}
-
-	private boolean save(String name, PlayerData old, PlayerData data) {
-		File folder = new File(playersFolder, name);
-		for (Kind kind : Kind.values()) {
-			List<String> lines = toLines(data, kind);
-			if (!lines.equals(toLines(old, kind)) && !FileHandler.writeLines(lines, new File(folder, getFile(kind)))) {
-				return false;
-			}
-		}
-		return data.settings().equals(old.settings())
-				|| FileHandler.writeLines(toLines(data.settings()), new File(folder, CONFIG));
-	}
-
-	private static List<String> toLines(Map<String, String> settings) {
-		List<String> lines = new ArrayList<>();
-		settings.forEach((key, value) -> lines.add(key + ": " + value));
-		return lines;
 	}
 
 	/**
