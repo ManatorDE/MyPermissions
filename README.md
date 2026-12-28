@@ -171,8 +171,8 @@ Put `MyPermissions-Fabric-<version>.jar` and the [Fabric API](https://modrinth.c
 
 The commands, the web interface, the database, prefixes, suffixes and OP of groups work like on Paper. These things are different:
 
-- MyPermissions decides about everything that mods ask through the permission API of Fabric. If nothing is set, the mod or another permissions mod decides, usually by OP.
-- Fabric writes permissions like `mymod:command/home`. In MyPermissions, you can also write `mymod.command.home`, like on other servers. Suggestions only contain permissions that a mod already asked for.
+- MyPermissions decides about everything that mods ask through the permission API of Fabric or the older [fabric-permissions-api](https://github.com/lucko/fabric-permissions-api). If nothing is set, the mod or another permissions mod decides, usually by OP.
+- Fabric writes permissions like `mymod:command/home`. In MyPermissions, you can also write `mymod.command.home`, like on other servers. The older API only has names with dots. Suggestions only contain permissions that a mod already asked for.
 - The commands of Minecraft itself, for example `/gamemode`, don't ask for permissions. They still need OP.
 - The menu `/group config` doesn't exist. Use the commands or the [web interface](#web-interface).
 - The mod is only for servers, not for worlds in single-player.

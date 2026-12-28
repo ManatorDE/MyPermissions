@@ -45,6 +45,7 @@ import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.ArgumentCommandNode;
 
+import me.lucko.fabric.api.permissions.v0.Permissions;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -326,6 +327,26 @@ class FabricModTest {
 		assertEquals(TriState.FALSE, steve.checkPermission(HOME));
 		assertNull(steve.checkPermission(PermissionNode.ofInteger(HOME)));
 		assertTrue(platform.getKnownPermissions().containsKey("testmod.command.home"));
+	}
+
+	@Test
+	void modsWithTheOlderApiGetThePermissions() throws Exception {
+		ServerPlayer steve = join(STEVE);
+		CommandSourceStack source = mock(CommandSourceStack.class);
+		when(source.getPermissionContext()).thenAnswer(call -> steve.getPermissionContext());
+		when(steve.createCommandSourceStack()).thenReturn(source);
+		assertEquals(TriState.DEFAULT, Permissions.getPermissionValue(source, "testmod.Home"));
+		assertAnswer("Steve doesn't have the permission testmod.home", "mp check Steve testmod.home");
+
+		run("permissions add Steve testmod.home");
+		assertEquals(TriState.TRUE, Permissions.getPermissionValue(source, "testmod.Home"));
+		assertEquals(TriState.DEFAULT, Permissions.getPermissionValue(console(LevelBasedPermissionSet.OWNER), "testmod.home"));
+
+		run("permissions negate Steve testmod.home");
+		leave(steve);
+		when(names.get(STEVE.id())).thenReturn(Optional.of(STEVE));
+		assertEquals(TriState.FALSE, Permissions.getPermissionValue(STEVE.id(), "testmod.home").get(10, TimeUnit.SECONDS));
+		assertEquals(TriState.DEFAULT, Permissions.getPermissionValue(new UUID(0, 2), "testmod.home").get(10, TimeUnit.SECONDS));
 	}
 
 	@Test
