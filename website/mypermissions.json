@@ -16,7 +16,9 @@
       "features": [
         "Permissions and Negations",
         "Excluding from default group",
-        "Name colors"
+        "Name colors",
+        "Permissions stay after a name change (UUID)",
+        "Shows why a player has a permission or not"
       ]
     },
     {
@@ -43,6 +45,16 @@
         {
           "command": "help",
           "description": "Shows the help!",
+          "aliases": []
+        },
+        {
+          "command": "check <player> <permission>",
+          "description": "Shows if a player has a permission and why!",
+          "aliases": []
+        },
+        {
+          "command": "migrate [confirm]",
+          "description": "Shows what changes with the rules of version 2.0.0, and applies them with confirm!",
           "aliases": []
         },
         {

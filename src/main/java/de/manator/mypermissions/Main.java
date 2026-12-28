@@ -3,6 +3,8 @@ package de.manator.mypermissions;
 import java.io.File;
 import java.io.IOException;
 import java.util.LinkedList;
+import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -28,6 +30,7 @@ import de.manator.mypermissions.events.PlayerJoin;
 import de.manator.mypermissions.events.PlayerLogin;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.players.PermissionResolver;
 import de.manator.mypermissions.players.PlayerHandler;
 import de.manator.mypermissions.players.PlayerHandler.Connection;
 import de.manator.mypermissions.players.PlayerUpdater;
@@ -125,6 +128,10 @@ public class Main extends JavaPlugin {
 		ph = new PlayerHandler(getDataFolder());
 		markManualOps();
 		getLogger().info("Players loaded!");
+		if (!configFile.isRankDecisive()) {
+			getLogger().warning("Since version 2.0.0, the group with the higher rank wins if two groups disagree about a permission. "
+					+ "This server still uses the old rule. Run /mp migrate to see what would change.");
+		}
 
 		getLogger().info("Loading commands...");
 		registerCommands();
@@ -327,6 +334,27 @@ public class Main extends JavaPlugin {
 	 */
 	public void reloadPlayers() {
 		updater.updateAll();
+	}
+
+	/**
+	 * Gets the groups of a player
+	 * 
+	 * @param player The name of the player
+	 * @return The groups, the one that decides about permissions comes last
+	 */
+	public List<Group> getGroups(String player) {
+		return getGroups(player, configFile.isRankDecisive());
+	}
+
+	/**
+	 * Gets the groups of a player
+	 * 
+	 * @param player      The name of the player
+	 * @param rankDecides True for the rule of version 2.0.0, see {@link PermissionResolver#sort}
+	 * @return The groups, the one that decides about permissions comes last
+	 */
+	public List<Group> getGroups(String player, boolean rankDecides) {
+		return PermissionResolver.sort(ph.getGroups(player).stream().map(gh::getGroup).filter(Objects::nonNull).toList(), rankDecides);
 	}
 
 	/**

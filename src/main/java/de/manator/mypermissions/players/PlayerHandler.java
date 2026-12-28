@@ -45,7 +45,7 @@ public class PlayerHandler {
 	/**
 	 * What is always in memory
 	 * @param groups The names of the groups of the player
-	 * @param uuid The UUID of the player or null if the player didn't join since version 1.4.0
+	 * @param uuid The UUID of the player or null if the player didn't join since version 2.0.0
 	 */
 	private record Entry(List<String> groups, UUID uuid) {
 	}
@@ -242,6 +242,32 @@ public class PlayerHandler {
 			return Connection.FAILED;
 		}
 		return current == null ? Connection.NEW : Connection.NAME_REUSED;
+	}
+
+	/**
+	 * Binds files from before version 2.0.0 to a player who isn't online
+	 * @param uuid The UUID of the player
+	 * @param name The name of the player
+	 * @return True if it worked, false if the files or the player are already bound
+	 */
+	public synchronized boolean bind(UUID uuid, String name) {
+		Entry current = index.get(name);
+		return current != null && current.uuid() == null && !names.containsKey(uuid)
+				&& change(name, data -> data.withSetting(UUID_KEY, uuid.toString()));
+	}
+
+	/**
+	 * Gets all players whose files are not bound to a UUID yet
+	 * @return Their names
+	 */
+	public Set<String> getUnboundPlayers() {
+		Set<String> players = new HashSet<>();
+		index.forEach((name, entry) -> {
+			if (entry.uuid() == null) {
+				players.add(name);
+			}
+		});
+		return players;
 	}
 
 	/**
