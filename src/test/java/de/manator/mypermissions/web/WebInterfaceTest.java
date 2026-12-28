@@ -263,8 +263,7 @@ class WebInterfaceTest extends PluginTest {
 
 		change("/create-group", "new-group-name", "Admin", "new-group-super", "");
 		change("/groups/Admin/settings", "group-op", "on", "group-default", "on", "group-prefix", "[A] ", "group-suffix", "", "group-rank", "4");
-		change("/groups/Admin/permissions", "group-permissions", "a.b\r\n\r\n c.d \r\n");
-		change("/groups/Admin/negated-permissions", "group-negated-permissions", "e.f");
+		change("/groups/Admin/permissions", "allowed", "a.b\r\n\r\n c.d \r\na.b", "denied", "e.f");
 		change("/groups/Admin/add-player", "player-name", "Steve");
 
 		assertTrue(steve.isOp());
@@ -279,7 +278,7 @@ class WebInterfaceTest extends PluginTest {
 		assertEquals("Admin", plugin.getGroupHandler().getDefault().getName());
 		assertEquals(List.of("a.b", "c.d"), plugin.getGroupHandler().getPermissions(admin));
 
-		change("/groups/Admin/remove-player", "remove-player-name", "Steve");
+		change("/groups/Admin/remove-player", "player-name", "Steve");
 		assertFalse(steve.isOp());
 		assertFalse(steve.hasPermission("a.b"));
 
@@ -292,13 +291,13 @@ class WebInterfaceTest extends PluginTest {
 		PlayerMock steve = server.addPlayer("Steve");
 		login();
 
-		change("/players/Steve/permissions", "player-permissions", "a.b\nc.d");
-		change("/players/Steve/negated-permissions", "player-negated-permissions", "c.d");
-		change("/players/Steve/name-color", "name-color", "c");
+		change("/players/Steve/permissions", "allowed", "a.b\nc.d", "denied", "c.d");
+		change("/players/Steve/settings", "name-color", "c", "exclude", "on");
 
 		assertTrue(steve.hasPermission("a.b"));
 		assertFalse(steve.hasPermission("c.d"));
 		assertEquals(ChatColor.RED, plugin.getPlayerHandler().getPlayerNameColor("Steve"));
+		assertTrue(plugin.getPlayerHandler().isExcluded("Steve"));
 	}
 
 	@Test
@@ -360,17 +359,99 @@ class WebInterfaceTest extends PluginTest {
 		login();
 
 		assertNotice("error", "not a whole number", change("/groups/Admin/settings", "group-op", "on", "group-rank", "high"));
-		assertNotice("error", "could not be saved", change("/groups/Admin/permissions"));
-		assertNotice("error", "Could not add", change("/groups/Admin/add-player", "player-name", "Nobody"));
-		assertNotice("error", "could not be saved", changePlayer("name-color", "zz"));
+		assertNotice("error", "could not be saved", change("/groups/Admin/permissions", "allowed", ""));
+		assertNotice("error", "There is no player Nobody", change("/groups/Admin/add-player", "player-name", "Nobody"));
+		assertNotice("error", "is not in the group", change("/groups/Admin/remove-player", "player-name", "Nobody"));
+		server.addPlayer("Steve");
+		assertNotice("error", "name color", change("/players/Steve/settings", "name-color", "zz"));
+		assertNotice("error", "doesn&#39;t exist", change("/players/Steve/add-group", "group", "Missing"));
 
 		Group admin = plugin.getGroupHandler().getGroup("Admin");
 		assertFalse(admin.isOp());
 		assertEquals(List.of("a.b"), plugin.getGroupHandler().getPermissions(admin));
 	}
 
-	private HttpResponse<String> changePlayer(String field, String value) throws Exception {
+	@Test
+	void colorsAreTypedWithAnAmpersand() throws Exception {
+		console("group create Admin");
+		login();
+
+		HttpResponse<String> response = change("/groups/Admin/settings", "group-prefix", "&c[A & B]", "group-rank", "25");
+
+		assertEquals("\u00a7c[A & B]", plugin.getGroupHandler().getGroup("Admin").getPrefix());
+		assertEquals(25, plugin.getGroupHandler().getGroup("Admin").getRank());
+		assertTrue(response.body().contains("value=\"&amp;c[A &amp; B]\""));
+	}
+
+	@Test
+	void theKnownPermissionsAreListed() throws Exception {
 		server.addPlayer("Steve");
-		return change("/players/Steve/" + field, field, value);
+		assertLoginRequired(get("/api/permissions"));
+		login();
+
+		HttpResponse<String> response = get("/api/permissions");
+
+		assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("application/json"));
+		assertTrue(response.body().contains("\"mypermissions.admin\":"));
+		assertFalse(response.body().contains("mypermissions.player."), "internal permissions must not be listed");
+	}
+
+	@Test
+	void groupsOfAPlayerAreShownAndChanged() throws Exception {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("group create Admin");
+		console("group add Admin a.b");
+		login();
+
+		HttpResponse<String> response = change("/players/Steve/add-group", "group", "Admin");
+
+		assertNotice("success", "Steve is now in the group Admin", response);
+		assertTrue(response.body().contains("href=\"/groups/Admin\""));
+		assertTrue(steve.hasPermission("a.b"));
+		assertNotice("error", "already in the group", change("/groups/Admin/add-player", "player-name", "STEVE"));
+
+		assertNotice("success", "no longer", change("/players/Steve/remove-group", "group", "Admin"));
+		assertFalse(steve.hasPermission("a.b"));
+	}
+
+	@Test
+	void removingFromTheDefaultGroupTellsAboutTheNextLogin() throws Exception {
+		console("group create Player");
+		console("group setdefault Player");
+		server.addPlayer("Steve");
+		login();
+
+		assertNotice("success", "next login", change("/players/Steve/remove-group", "group", "Player"));
+	}
+
+	@Test
+	void manyPlayersAreSplitIntoPagesAndCanBeSearched() throws Exception {
+		console("group create Admin");
+		for (int i = 100; i < 220; i++) {
+			plugin.getPlayerHandler().addPlayer("Player" + i);
+		}
+		plugin.getPlayerHandler().addGroup(plugin.getGroupHandler().getGroup("Admin"), "Player150");
+		login();
+
+		String first = get("/players").body();
+		assertTrue(first.contains("Page 1 of 3") && first.contains("Player149") && !first.contains("Player150"));
+		String last = get("/players?q=PLAYER&page=99").body();
+		assertTrue(last.contains("Page 3 of 3") && last.contains("Player219") && !last.contains("Player199"));
+		String found = get("/players?q=19&group=").body();
+		assertTrue(found.contains("12 players") && found.contains("Player119") && !found.contains("Player120"));
+		String members = get("/players?group=Admin").body();
+		assertTrue(members.contains("1 player<") && members.contains("Player150"));
+		assertTrue(get("/players?q=%22%3E%3Cb%3E").body().contains("No player matches"));
+		assertFalse(get("/players?q=%22%3E%3Cb%3E").body().contains("\"><b>"));
+	}
+
+	@Test
+	void playersAreSuggested() throws Exception {
+		server.addPlayer("Steve");
+		server.addPlayer("Alex");
+		assertLoginRequired(get("/api/players?q=st"));
+		login();
+
+		assertEquals("[\"Steve\"]", get("/api/players?q=sT").body());
 	}
 }

@@ -66,8 +66,12 @@ The section of a version is published as its changelog on CurseForge.
 **Web interface**
 
 - New design for all pages, with a light and a dark theme that follow your system. It also works well on phones.
-- Name tags show the prefix and suffix of a group with the colors of the game
+- Permissions are one list with a search. It suggests the permissions of your server and all its plugins, and you allow or deny each with one click. You can still edit them as text.
+- You type colors with `&`, like in the commands, or choose them from a palette. A preview shows the prefix and suffix with the colors of the game.
 - Groups are sorted by rank, and marked if they are the default group or have OP
+- The page of a player shows the groups and lets you change them. You can also keep a player out of the default group there.
+- Players show the prefix, suffix and name color they have in the game
+- Long lists of players have pages, a search and a filter by group, so the web interface stays fast on large servers
 - Every change is confirmed, and errors say what went wrong
 - You can log out. You stay logged in as long as you use the web interface, and are logged out after 30 minutes without a click.
 - After 5 wrong passwords, an address has to wait a minute

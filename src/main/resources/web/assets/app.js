@@ -1,4 +1,7 @@
+import { addColorPicker } from './color-picker.js'
 import './name-tag.js'
+import './permission-editor.js'
+import { addSuggestions } from './suggest.js'
 
 const root = document.documentElement
 
@@ -28,8 +31,19 @@ function setUpFilter (input) {
   input.hidden = rows.length === 0
 }
 
+/** Shows a changed prefix, suffix or name color immediately */
+function setUpPreview (input) {
+  input.addEventListener('input', () => {
+    // A prefix of spaces is deleted when saving
+    document.querySelector('.preview name-tag').setAttribute(input.dataset.preview, input.value.trim() && input.value)
+  })
+  if (input.type === 'text') addColorPicker(input)
+}
+
 setUpTheme(document.getElementById('theme-toggle'))
 document.querySelectorAll('[data-filter]').forEach(setUpFilter)
+document.querySelectorAll('[data-preview]').forEach(setUpPreview)
+document.querySelectorAll('[data-suggest]').forEach(addSuggestions)
 
 document.addEventListener('submit', event => {
   const question = event.target.dataset.confirm
