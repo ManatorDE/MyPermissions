@@ -32,6 +32,7 @@ import de.manator.mypermissions.events.PlayerLogin;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
 import de.manator.mypermissions.players.PlayerHandler;
+import de.manator.mypermissions.players.PlayerHandler.Connection;
 import de.manator.mypermissions.players.PlayerUpdater;
 
 /**
@@ -306,6 +307,9 @@ public class Main extends JavaPlugin {
 				reloading.set(false);
 				throw e;
 			}
+			if (!isEnabled()) {
+				return;
+			}
 			Bukkit.getScheduler().runTask(this, () -> {
 				reloading.set(false);
 				boolean loaded = gh.loadGroups();
@@ -333,6 +337,23 @@ public class Main extends JavaPlugin {
 		updater.updateAll();
 	}
 
+	private Connection connect(Player p) {
+		String name = p.getName();
+		if (!configFile.isUuidCheckEnabled()) {
+			return ph.addPlayer(name) ? Connection.NEW : Connection.KNOWN;
+		}
+		Connection connection = ph.connect(p.getUniqueId(), name);
+		if (connection == Connection.BOUND && !p.hasPlayedBefore()) {
+			getLogger().warning(name + " is new on this server, but got the groups and permissions that were already saved for this name.");
+		} else if (connection == Connection.RENAMED) {
+			getLogger().info(name + " has a new name and keeps all groups and permissions.");
+		} else if (connection == Connection.NAME_REUSED) {
+			getLogger().warning("The name " + name + " belonged to another player before (other UUID). The new player doesn't get "
+					+ "the old groups and permissions, they are kept for the old player.");
+		}
+		return connection;
+	}
+
 	/**
 	 * Adds a player to MyPermissions and the default group if needed, and applies the permissions
 	 * 
@@ -340,7 +361,12 @@ public class Main extends JavaPlugin {
 	 */
 	public void playerConnected(Player p) {
 		String name = p.getName();
-		if (ph.addPlayer(name) && p.isOp()) {
+		Connection connection = connect(p);
+		if (connection == Connection.FAILED) {
+			getLogger().severe("The files of " + name + " can't be used, so the player gets no permissions. Check the folder players.");
+			return;
+		}
+		if ((connection == Connection.NEW || connection == Connection.NAME_REUSED) && p.isOp()) {
 			// A new player can only have OP if it was given manually
 			ph.setManualOp(name, true);
 		}
@@ -380,7 +406,7 @@ public class Main extends JavaPlugin {
 	 */
 	public void updateOfflineOps() {
 		for (OfflinePlayer p : Bukkit.getOperators()) {
-			String name = p.getName();
+			String name = getStoredName(p);
 			if (!p.isOnline() && name != null && ph.isKnown(name) && !isOpByGroup(name) && !ph.isManualOp(name)
 					&& !isInBrokenGroup(name)) {
 				p.setOp(false);
@@ -394,13 +420,18 @@ public class Main extends JavaPlugin {
 	 */
 	private void markManualOps() {
 		for (OfflinePlayer p : Bukkit.getOperators()) {
-			String name = p.getName();
+			String name = getStoredName(p);
 			if (name != null && ph.isKnown(name) && !isOpByGroup(name) && !ph.isManualOp(name)
 					&& !isInBrokenGroup(name)) {
 				ph.setManualOp(name, true);
 				getLogger().info(name + " is OP without an opped group and was marked as manually opped.");
 			}
 		}
+	}
+
+	private String getStoredName(OfflinePlayer p) {
+		String name = p.getName();
+		return name == null ? null : ph.getStoredName(p.getUniqueId(), name);
 	}
 
 	/**
