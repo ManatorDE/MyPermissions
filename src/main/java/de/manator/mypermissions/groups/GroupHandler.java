@@ -104,6 +104,18 @@ public class GroupHandler {
 		return addNewGroup(name, new Group(name, 0));
 	}
 
+	/**
+	 * Adds a group with all its settings except the parent
+	 * 
+	 * @param data The settings
+	 * @return True if it worked, false if the name isn't possible, already exists or couldn't be saved
+	 */
+	public boolean addGroup(GroupData data) {
+		Group g = new Group(data);
+		g.setParent(null);
+		return addNewGroup(data.name(), g);
+	}
+
 	private synchronized boolean addNewGroup(String name, Group g) {
 		if (!isValidName(name) || groupExists(g) || isBroken(name) || !storage.saveGroup(g.toData())) {
 			return false;

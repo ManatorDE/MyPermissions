@@ -60,6 +60,11 @@
           "aliases": []
         },
         {
+          "command": "import <export> [confirm]",
+          "description": "Shows what an export of LuckPerms contains, and imports it with confirm!",
+          "aliases": []
+        },
+        {
           "command": "enableEssentialsFix",
           "description": "Enables the plugin to fix the essentials displayname issues!",
           "aliases": []

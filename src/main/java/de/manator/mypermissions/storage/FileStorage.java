@@ -232,7 +232,8 @@ public class FileStorage implements Storage {
 	@Override
 	public boolean movePlayer(String oldName, String newName) {
 		File target = new File(playersFolder, newName);
-		return !target.exists() && new File(playersFolder, oldName).renameTo(target);
+		// On Windows, a name that only differs in upper and lower case is the same folder
+		return (!target.exists() || oldName.equalsIgnoreCase(newName)) && new File(playersFolder, oldName).renameTo(target);
 	}
 
 	@Override
