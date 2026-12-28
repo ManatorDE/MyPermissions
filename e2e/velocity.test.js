@@ -19,7 +19,8 @@ assert.ok(PROXY_JAR && SERVER_JAR && VELOCITY_PLUGIN_JAR && PLUGIN_JAR && PLAYER
   'PROXY_JAR, SERVER_JAR, VELOCITY_PLUGIN_JAR, PLUGIN_JAR and PLAYER_VERSION have to be set')
 
 const results = resolve('results')
-const UNKNOWN = /unknown (or incomplete )?command/i
+// The server answers the first one, the proxy the second one if the command has arguments
+const UNKNOWN = /unknown (or incomplete )?command|incorrect argument/i
 const GLIST = /connected to the proxy/i
 const SERVER = /connected to lobby/i
 
@@ -44,10 +45,9 @@ async function join (username) {
 async function type (command, ...answers) {
   const start = steve.received.length
   steve.chat(command)
-  return eventually(`an answer to "${command}"`, () => {
-    const texts = steve.received.slice(start)
-    return answers.find(answer => texts.some(text => answer.test(text)))
-  })
+  const texts = () => steve.received.slice(start)
+  return eventually(`an answer to "${command}"`, () => answers.find(answer => texts().some(text => answer.test(text))))
+    .catch(error => { throw new Error(`${error.message}. It was: ${JSON.stringify(texts())}`) })
 }
 
 before(async () => {
@@ -129,5 +129,7 @@ test('the plugin caused no errors', async () => {
   await proxy.stop()
   await server.stop()
 
+  // Messages of the plugin have to be in the log of Velocity, not just in the console
+  assert.match(await proxy.file('logs/latest.log'), /MyPermissions.*A proxy has no OP/)
   assert.deepEqual([...proxy.problems(), ...server.problems()], [])
 })

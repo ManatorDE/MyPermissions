@@ -5,11 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -26,13 +23,15 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
-import org.slf4j.Logger;
 
 import com.velocitypowered.api.command.CommandMeta;
 import com.velocitypowered.api.command.CommandSource;
@@ -65,7 +64,23 @@ class VelocityPluginTest {
 	Path folder;
 
 	private final ProxyServer proxy = mock(ProxyServer.class, RETURNS_DEEP_STUBS);
-	private final Logger log = mock(Logger.class);
+	private final List<String> log = new CopyOnWriteArrayList<>();
+	private final Handler handler = new Handler() {
+		@Override
+		public void publish(LogRecord message) {
+			log.add(message.getMessage());
+		}
+
+		@Override
+		public void flush() {
+			// Nothing is buffered
+		}
+
+		@Override
+		public void close() {
+			// Nothing is open
+		}
+	};
 	private final ConsoleCommandSource console = mock(ConsoleCommandSource.class);
 	private final List<Player> online = new CopyOnWriteArrayList<>();
 	private VelocityPlugin plugin;
@@ -73,6 +88,7 @@ class VelocityPluginTest {
 
 	@BeforeEach
 	void start() {
+		Logger.getLogger("MyPermissions").addHandler(handler);
 		when(proxy.getAllPlayers()).thenReturn(online);
 		when(proxy.getScheduler().buildTask(any(), any(Runnable.class))).thenAnswer(call -> {
 			Scheduler.TaskBuilder task = mock(Scheduler.TaskBuilder.class);
@@ -82,7 +98,7 @@ class VelocityPluginTest {
 			});
 			return task;
 		});
-		plugin = new VelocityPlugin(proxy, log, folder);
+		plugin = new VelocityPlugin(proxy, folder);
 		plugin.onStart(new ProxyInitializeEvent());
 		ArgumentCaptor<SimpleCommand> registered = ArgumentCaptor.forClass(SimpleCommand.class);
 		verify(proxy.getCommandManager()).register(any(CommandMeta.class), registered.capture());
@@ -92,6 +108,7 @@ class VelocityPluginTest {
 	@AfterEach
 	void stop() {
 		plugin.onStop(new ProxyShutdownEvent());
+		Logger.getLogger("MyPermissions").removeHandler(handler);
 	}
 
 	/** Answers like Velocity without a plugin for permissions */
@@ -245,7 +262,7 @@ class VelocityPluginTest {
 	@Test
 	void nobodyJoinsBeforeThePermissionsAreLoaded() {
 		Player player = mock(Player.class);
-		VelocityPlugin stopped = new VelocityPlugin(proxy, log, folder.resolve("other"));
+		VelocityPlugin stopped = new VelocityPlugin(proxy, folder.resolve("other"));
 		PermissionsSetupEvent setup = new PermissionsSetupEvent(player, velocityDefault());
 		stopped.onPermissionsSetup(setup);
 		LoginEvent event = new LoginEvent(player);
@@ -314,6 +331,10 @@ class VelocityPluginTest {
 		eventually(() -> steve.getPermissionValue(GLIST) == Tristate.UNDEFINED);
 	}
 
+	private long countOpReports() {
+		return log.stream().filter(line -> line.contains("ignored for these groups: Admin")).count();
+	}
+
 	@Test
 	void groupsWithOpAreReportedOnce() throws InterruptedException {
 		Player steve = connect("Steve");
@@ -321,31 +342,17 @@ class VelocityPluginTest {
 		run("group addplayer Steve Admin");
 
 		run("group setop Admin true");
-		verify(log, timeout(5000)).info(contains("ignored for these groups: Admin"), isNull(Throwable.class));
+		eventually(() -> countOpReports() == 1);
 		run("group add Admin " + GLIST);
 		eventually(() -> steve.getPermissionValue(GLIST) == Tristate.TRUE);
 
-		verify(log).info(contains("ignored for these groups"), isNull(Throwable.class));
+		assertEquals(1, countOpReports());
 		assertEquals(Tristate.UNDEFINED, steve.getPermissionValue("anything.else"));
 	}
 
 	@Test
-	void logsWithTheLogOfTheProxy() {
-		java.util.logging.Logger logger = java.util.logging.Logger.getLogger("MyPermissions");
-		RuntimeException problem = new RuntimeException();
-
-		logger.warning("careful");
-		logger.log(java.util.logging.Level.SEVERE, "broken", problem);
-		logger.fine("details");
-
-		verify(log).warn("careful", (Throwable) null);
-		verify(log).error("broken", problem);
-		verify(log, never()).info(contains("details"), isNull(Throwable.class));
-	}
-
-	@Test
 	void aFailedTaskDoesntStopTheOthers() throws InterruptedException {
-		VelocityPlatform platform = new VelocityPlatform(plugin, proxy, log, folder.toFile());
+		VelocityPlatform platform = new VelocityPlatform(plugin, proxy, folder.toFile());
 		boolean[] ran = new boolean[1];
 
 		platform.runOnMainThread(() -> {
@@ -354,7 +361,7 @@ class VelocityPluginTest {
 		platform.runLater(() -> ran[0] = true, 1);
 
 		eventually(() -> ran[0]);
-		verify(log).error(contains("A task of MyPermissions failed"), any(IllegalStateException.class));
+		assertTrue(log.contains("A task of MyPermissions failed"));
 		platform.stop();
 		platform.runOnMainThread(() -> ran[0] = false);
 		platform.runLater(() -> ran[0] = false, 0);
@@ -363,7 +370,7 @@ class VelocityPluginTest {
 
 	@Test
 	void onlyKnowsPlayersThatAreOnline() {
-		VelocityPlatform platform = new VelocityPlatform(plugin, proxy, log, folder.toFile());
+		VelocityPlatform platform = new VelocityPlatform(plugin, proxy, folder.toFile());
 		when(proxy.getConfiguration().getShowMaxPlayers()).thenReturn(500);
 		when(proxy.getPlayer("steve")).thenReturn(Optional.empty());
 		Player steve = connect("Steve");
@@ -386,7 +393,7 @@ class VelocityPluginTest {
 		}
 		Path other = Files.createDirectories(folder.resolve("web"));
 		Files.writeString(other.resolve("config.yml"), "Webserver-Enabled: true\nWebserver-Port: " + port + "\n");
-		VelocityPlugin web = new VelocityPlugin(proxy, log, other);
+		VelocityPlugin web = new VelocityPlugin(proxy, other);
 		web.onStart(new ProxyInitializeEvent());
 		try {
 			HttpURLConnection connection = (HttpURLConnection) URI.create("http://127.0.0.1:" + port + "/login").toURL().openConnection();

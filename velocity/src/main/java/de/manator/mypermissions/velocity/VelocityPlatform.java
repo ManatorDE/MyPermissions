@@ -36,6 +36,7 @@ class VelocityPlatform implements Platform {
 	private final Object plugin;
 	private final ProxyServer proxy;
 	private final File dataFolder;
+	/** Velocity itself sends this kind of logger to its log */
 	private final Logger logger = Logger.getLogger("MyPermissions");
 
 	private final ScheduledExecutorService mainThread = Executors.newSingleThreadScheduledExecutor(task -> {
@@ -61,11 +62,10 @@ class VelocityPlatform implements Platform {
 	 */
 	private List<String> reportedOps = List.of();
 
-	VelocityPlatform(Object plugin, ProxyServer proxy, org.slf4j.Logger log, File dataFolder) {
+	VelocityPlatform(Object plugin, ProxyServer proxy, File dataFolder) {
 		this.plugin = plugin;
 		this.proxy = proxy;
 		this.dataFolder = dataFolder;
-		ProxyLog.connect(logger, log);
 	}
 
 	/**

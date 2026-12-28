@@ -2,8 +2,6 @@ package de.manator.mypermissions.velocity;
 
 import java.nio.file.Path;
 
-import org.slf4j.Logger;
-
 import com.google.inject.Inject;
 import com.velocitypowered.api.command.CommandManager;
 import com.velocitypowered.api.event.ResultedEvent.ComponentResult;
@@ -36,13 +34,12 @@ public class VelocityPlugin {
 	/**
 	 * The constructor of VelocityPlugin
 	 * @param proxy The proxy
-	 * @param logger The log of this plugin
 	 * @param dataFolder The folder for the config, groups and players
 	 */
 	@Inject
-	public VelocityPlugin(ProxyServer proxy, Logger logger, @DataDirectory Path dataFolder) {
+	public VelocityPlugin(ProxyServer proxy, @DataDirectory Path dataFolder) {
 		this.proxy = proxy;
-		platform = new VelocityPlatform(this, proxy, logger, dataFolder.toFile());
+		platform = new VelocityPlatform(this, proxy, dataFolder.toFile());
 		core = new MyPermissions(platform);
 	}
 
