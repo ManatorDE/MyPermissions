@@ -33,11 +33,23 @@ class PlayerPermissionsTest extends PluginTest {
 	}
 
 	@Test
-	void excludedPlayersDoNotJoinTheDefaultGroup() {
+	void onlinePlayersGetANewDefaultGroupImmediately() {
 		PlayerMock steve = server.addPlayer("Steve");
 		console("group create Player");
+		console("group add Player essentials.home");
+
 		console("group setdefault Player");
+
+		assertTrue(steve.hasPermission("essentials.home"));
+	}
+
+	@Test
+	void excludedPlayersDoNotJoinTheDefaultGroup() {
+		PlayerMock steve = server.addPlayer("Steve");
 		console("excludefromdefault Steve true");
+		console("group create Player");
+		console("group setdefault Player");
+		assertFalse(plugin.getPlayerHandler().getGroups("Steve").contains("Player"));
 
 		steve.disconnect();
 		steve.reconnect();

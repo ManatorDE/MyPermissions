@@ -295,6 +295,23 @@ public class PlayerHandler {
 	}
 
 	/**
+	 * Finds a known player, even if upper and lower case are wrong
+	 * @param name The typed name
+	 * @return The name as it is stored, or null if the player is unknown
+	 */
+	public String findPlayer(String name) {
+		if (isKnown(name)) {
+			return name;
+		}
+		for (String known : index.keySet()) {
+			if (known.equalsIgnoreCase(name)) {
+				return known;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Gets all data of a player
 	 * @param name The name of the player
 	 * @return The data, empty if the player is unknown

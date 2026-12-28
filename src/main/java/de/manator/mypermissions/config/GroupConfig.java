@@ -9,6 +9,7 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
 
 import de.manator.mypermissions.Main;
+import de.manator.mypermissions.commands.Arguments;
 import de.manator.mypermissions.commands.CMD;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
@@ -138,7 +139,7 @@ public class GroupConfig extends ConfigMenu {
 				if (g.equals(gh.getDefault())) {
 					gh.removeDefault();
 				} else {
-					gh.setDefault(g);
+					main.setDefaultGroup(g);
 				}
 				changed();
 			}
@@ -167,7 +168,7 @@ public class GroupConfig extends ConfigMenu {
 		}
 		main.getConfigs().askForText(p, this, input -> {
 			Group g = getGroup();
-			String text = ChatColor.translateAlternateColorCodes('&', unquote(input));
+			String text = ChatColor.translateAlternateColorCodes('&', Arguments.unquote(input));
 			if (text.isBlank()) {
 				CMD.sendMessage(p, ChatColor.RED + "The " + setting + " can't be empty!");
 				return;
@@ -181,18 +182,6 @@ public class GroupConfig extends ConfigMenu {
 					+ ChatColor.GREEN + " was set to " + ChatColor.RESET + text);
 			main.reloadPlayers();
 		});
-	}
-
-	/**
-	 * Removes the quotes around a text. The game cuts off spaces at the start and end of chat messages.
-	 * @param text The text
-	 * @return The text without surrounding quotes
-	 */
-	private static String unquote(String text) {
-		if (text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"")) {
-			return text.substring(1, text.length() - 1);
-		}
-		return text;
 	}
 
 	private static ItemStack textItem(Material material, String name, String current) {
