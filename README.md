@@ -249,16 +249,21 @@ cd MyPermissions
 mvn package
 ```
 
-The finished plugin is `target/MyPermissions-<version>.jar`.
+The finished plugin is `spigot/target/MyPermissions-<version>.jar`.
+
+### Modules
+
+- `core` has everything that works without a Minecraft server: groups, players, permissions, files, database and the `config.yml`. It must never depend on Bukkit, so that other platforms can use it.
+- `spigot` is the plugin for Spigot and Paper: commands, menus, events and the web interface. Its JAR contains the `core`.
 
 ### Tests
 
 `mvn verify` runs everything that needs no real server:
 
-- unit tests and tests on the simulated server of [MockBukkit](https://mockbukkit.org/) in `src/test`
+- unit tests in `src/test` of each module, in `spigot` also tests on the simulated server of [MockBukkit](https://mockbukkit.org/)
 - the tests of the database. They use a database in the memory, or a real one if `TEST_DATABASE` has its address, for example `localhost:3306/test`, with `TEST_DATABASE_USER` and `TEST_DATABASE_PASSWORD`. **They delete all tables of MyPermissions in it.**
 - [SpotBugs](https://spotbugs.github.io/) with rules for security problems. Accepted findings are in `spotbugs-exclude.xml`.
-- a check that the test coverage doesn't drop below the limit in the `pom.xml`. The report is `target/site/jacoco/index.html`.
+- a check that the test coverage doesn't drop below the limit in the `pom.xml`. Every module has to reach it with its own tests. The report for all modules together is `spigot/target/site/jacoco-aggregate/index.html`.
 
 The end-to-end tests in `e2e` install the finished plugin on a real Paper server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
 
@@ -266,10 +271,10 @@ The end-to-end tests in `e2e` install the finished plugin on a real Paper server
 cd e2e
 npm ci
 npx playwright install chromium
-SERVER_JAR=paper.jar PLUGIN_JAR=../target/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm test
+SERVER_JAR=paper.jar PLUGIN_JAR=../spigot/target/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm test
 ```
 
-The tests in `src/test/web` open every page of the web interface in a browser and search for accessibility problems. They use a simulated server with example data, which is also handy to look at the web interface while you change it. It runs on `http://localhost:8080`, log in with `admin` and `preview`:
+The tests in `spigot/src/test/web` open every page of the web interface in a browser and search for accessibility problems. They use a simulated server with example data, which is also handy to look at the web interface while you change it. It runs on `http://localhost:8080`, log in with `admin` and `preview`:
 
 ```
 mvn test-compile exec:exec
@@ -278,7 +283,7 @@ mvn test-compile exec:exec
 Then, in a second terminal:
 
 ```
-cd src/test/web
+cd spigot/src/test/web
 npm ci
 npx playwright install chromium
 npm test
@@ -288,7 +293,7 @@ GitHub Actions runs all of this for every pull request, the end-to-end tests on 
 
 ### Web interface
 
-The pages are built from small HTML templates in `src/main/resources/web`:
+The pages are built from small HTML templates in `spigot/src/main/resources/web`:
 
 - `layout.html` is the frame of every page, `pages` has the structure of single pages.
 - `components` has the parts that several pages share, for example fields, lists and name tags. `Components.java` has a method for each of them.
@@ -300,7 +305,7 @@ A placeholder looks like `{{name}}`. Values are escaped automatically, and a mis
 
 GitHub Actions publishes a new version on CurseForge and Modrinth when it is merged into `main` and all tests succeed:
 
-1. Raise the version in `pom.xml` and `src/main/resources/plugin.yml`.
+1. Raise the `revision` in `pom.xml` and the version in `spigot/src/main/resources/plugin.yml`.
 2. Add a section `## <version>` to `CHANGELOG.md`.
 3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`.
 4. If features or commands changed, update `website/mypermissions.json`. It is the entry on dev.manator.org.

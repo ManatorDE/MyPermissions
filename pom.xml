@@ -2,23 +2,28 @@
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
-	<groupId>MyPermissions</groupId>
-	<artifactId>MyPermissions</artifactId>
-	<repositories>
-		<!-- This adds the Spigot Maven repository to the build -->
-		<repository>
-			<id>spigot-repo</id>
-			<url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
-		</repository>
-		<repository>
-			<id>essentials-releases</id>
-			<url>https://repo.essentialsx.net/releases/</url>
-		</repository>
-        <repository>
-            <id>papermc</id>
-            <url>https://repo.papermc.io/repository/maven-public/</url>
-        </repository>
-	</repositories>
+	<groupId>de.manator</groupId>
+	<artifactId>mypermissions</artifactId>
+	<version>${revision}</version>
+	<packaging>pom</packaging>
+
+	<modules>
+		<!-- Everything that works without a Minecraft server -->
+		<module>core</module>
+		<!-- The plugin for Spigot and Paper -->
+		<module>spigot</module>
+	</modules>
+
+	<properties>
+		<!-- The version of all modules. It also has to be changed in the plugin.yml -->
+		<revision>2.0.0</revision>
+		<maven.compiler.source>21</maven.compiler.source>
+		<maven.compiler.target>21</maven.compiler.target>
+		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<!-- Only the module with the preview of the web interface turns this on -->
+		<exec.skip>true</exec.skip>
+	</properties>
+
 	<dependencyManagement>
 		<dependencies>
 			<!-- Keeps all parts of JUnit on the same version -->
@@ -32,104 +37,34 @@
 		</dependencies>
 	</dependencyManagement>
 	<dependencies>
-		<!-- Only for the tests. The Paper API has to stay above the Spigot API, because MockBukkit needs its classes -->
-		<dependency>
-			<groupId>io.papermc.paper</groupId>
-			<artifactId>paper-api</artifactId>
-			<version>1.21.11-R0.1-SNAPSHOT</version>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.mockbukkit.mockbukkit</groupId>
-			<artifactId>mockbukkit-v1.21</artifactId>
-			<version>4.116.3</version>
-			<scope>test</scope>
-		</dependency>
 		<dependency>
 			<groupId>org.junit.jupiter</groupId>
 			<artifactId>junit-jupiter</artifactId>
 			<scope>test</scope>
 		</dependency>
-		<!--This adds the Spigot API artifact to the build -->
-		<dependency>
-			<groupId>org.spigotmc</groupId>
-			<artifactId>spigot-api</artifactId>
-			<version>1.21.8-R0.1-SNAPSHOT</version>
-			<scope>provided</scope>
-		</dependency>
-        <dependency>
-            <groupId>net.essentialsx</groupId>
-            <artifactId>EssentialsX</artifactId>
-            <version>2.21.2</version>
-            <scope>provided</scope>
-            <optional>true</optional>
-        </dependency>
-        <dependency>
-            <groupId>org.nanohttpd</groupId>
-            <artifactId>nanohttpd</artifactId>
-            <version>2.3.1</version>
-        </dependency>
-
-        <!-- For MariaDB and MySQL -->
-        <dependency>
-            <groupId>org.mariadb.jdbc</groupId>
-            <artifactId>mariadb-java-client</artifactId>
-            <version>3.5.11</version>
-            <exclusions>
-                <!-- Only for logins with Windows accounts -->
-                <exclusion>
-                    <groupId>com.github.waffle</groupId>
-                    <artifactId>waffle-jna</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-        <!-- A database in the memory for the tests -->
-        <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <version>2.4.240</version>
-            <scope>test</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>io.papermc</groupId>
-            <artifactId>paperlib</artifactId>
-            <version>1.0.6</version>
-        </dependency>
 	</dependencies>
-	<version>2.0.0</version>
-	<properties>
-		<maven.compiler.source>21</maven.compiler.source>
-		<maven.compiler.target>21</maven.compiler.target>
-		<!-- For the preview of the web interface -->
-		<port>8080</port>
-		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-	</properties>
 
 	<build>
+		<pluginManagement>
+			<plugins>
+				<plugin>
+					<groupId>org.codehaus.mojo</groupId>
+					<artifactId>exec-maven-plugin</artifactId>
+					<version>3.6.2</version>
+					<configuration>
+						<!-- Required in every module, even if it is skipped there -->
+						<executable>java</executable>
+					</configuration>
+				</plugin>
+			</plugins>
+		</pluginManagement>
 		<plugins>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
 				<version>3.7.0</version>
 			</plugin>
-			<!-- Shows the web interface with example data: mvn test-compile exec:exec -->
-			<plugin>
-				<groupId>org.codehaus.mojo</groupId>
-				<artifactId>exec-maven-plugin</artifactId>
-				<version>3.6.2</version>
-				<configuration>
-					<executable>java</executable>
-					<classpathScope>test</classpathScope>
-					<arguments>
-						<argument>-Dport=${port}</argument>
-						<argument>-classpath</argument>
-						<classpath/>
-						<argument>de.manator.mypermissions.web.WebPreview</argument>
-					</arguments>
-				</configuration>
-			</plugin>
-			<!-- Measures the test coverage. The report is target/site/jacoco/index.html -->
+			<!-- Measures the test coverage. The report of a module is target/site/jacoco/index.html -->
 			<plugin>
 				<groupId>org.jacoco</groupId>
 				<artifactId>jacoco-maven-plugin</artifactId>
@@ -182,7 +117,7 @@
 				<configuration>
 					<effort>Max</effort>
 					<threshold>Medium</threshold>
-					<excludeFilterFile>spotbugs-exclude.xml</excludeFilterFile>
+					<excludeFilterFile>${project.basedir}/../spotbugs-exclude.xml</excludeFilterFile>
 					<plugins>
 						<plugin>
 							<groupId>com.h3xstream.findsecbugs</groupId>
@@ -199,44 +134,6 @@
 					</execution>
 				</executions>
 			</plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>3.5.0</version>
-                <configuration>
-                    <!-- Only needed for libraries -->
-                    <createDependencyReducedPom>false</createDependencyReducedPom>
-                    <!-- Other plugins can bring another version of the same library -->
-                    <relocations>
-                        <relocation>
-                            <pattern>org.mariadb.jdbc</pattern>
-                            <shadedPattern>de.manator.mypermissions.lib.mariadb</shadedPattern>
-                        </relocation>
-                    </relocations>
-                    <filters>
-                        <filter>
-                            <artifact>org.mariadb.jdbc:mariadb-java-client</artifact>
-                            <excludes>
-                                <!-- Not used by plugins -->
-                                <exclude>META-INF/versions/**</exclude>
-                                <exclude>META-INF/native-image/**</exclude>
-                                <exclude>META-INF/MANIFEST.MF</exclude>
-                            </excludes>
-                        </filter>
-                    </filters>
-                    <transformers>
-                        <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
-                    </transformers>
-                </configuration>
-                <executions>
-                    <execution>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>shade</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
 		</plugins>
 	</build>
 </project>

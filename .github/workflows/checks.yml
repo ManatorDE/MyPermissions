@@ -52,10 +52,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: src/test/web/package-lock.json
+          cache-dependency-path: spigot/src/test/web/package-lock.json
 
       - name: Install the test tools
-        working-directory: src/test/web
+        working-directory: spigot/src/test/web
         run: |
           npm ci --ignore-scripts
           npx playwright install --only-shell chromium
@@ -63,10 +63,10 @@ jobs:
       - name: Start the web interface with example data
         run: |
           mvn --batch-mode --no-transfer-progress test-compile
-          mvn --batch-mode exec:exec > "$RUNNER_TEMP/preview.log" 2>&1 &
+          mvn --batch-mode test-compile exec:exec > "$RUNNER_TEMP/preview.log" 2>&1 &
           curl --silent --show-error --output /dev/null --retry 60 --retry-delay 1 --retry-connrefused \
             http://localhost:8080/login || { cat "$RUNNER_TEMP/preview.log"; exit 1; }
 
       - name: Test
-        working-directory: src/test/web
+        working-directory: spigot/src/test/web
         run: npm test
