@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 
 import org.bukkit.ChatColor;
 
@@ -89,10 +90,15 @@ final class Components {
      */
     static <T> Html select(String id, String label, String hint, Collection<T> items, Function<T, String> value,
             Function<T, String> name, String selected) {
+        return select(id, label, hint, items, value, name, selected, Map.of());
+    }
+
+    static <T> Html select(String id, String label, String hint, Collection<T> items, Function<T, String> value,
+            Function<T, String> name, String selected, Map<String, ?> attributes) {
         Html options = Html.each(items, item -> Template.render("components/option", "value", value.apply(item),
                 "label", name.apply(item), "selected", Html.flag("selected", value.apply(item).equals(selected))));
         return field(id, label, hint, Template.render("components/select", "id", id, "options", options,
-                "attributes", describedBy(id, hint)));
+                "attributes", Html.join(Html.attributes(attributes), describedBy(id, hint))));
     }
 
     static Html check(String id, String label, String hint, boolean checked) {
@@ -124,6 +130,38 @@ final class Components {
 
     static Html row(String href, Html lead, String name, Html... details) {
         return Template.render("components/row", "href", href, "lead", lead, "name", name, "details", Html.join(details));
+    }
+
+    /**
+     * An entry of a list that can be removed from it
+     */
+    static Html item(Html lead, String href, String name, Html action) {
+        return Template.render("components/item", "lead", lead, "href", href, "name", name, "action", action);
+    }
+
+    /**
+     * A small button in an entry of a list
+     *
+     * @param field The name under which the value is sent
+     */
+    static Html itemAction(String action, String field, String value, String label) {
+        return Template.render("components/item-action", "action", action, "name", field, "value", value, "label", label);
+    }
+
+    static Html more(String href, String text) {
+        return Template.render("components/more", "href", href, "text", text);
+    }
+
+    /**
+     * Links to the previous and next part of a long list
+     *
+     * @param href Gets the link to a part, the first one is 1
+     */
+    static Html pager(int page, int pages, IntFunction<String> href) {
+        return pages <= 1 ? Html.EMPTY : Template.render("components/pager",
+                "previous", page > 1 ? buttonLink("Previous", href.apply(page - 1)) : Html.EMPTY,
+                "text", "Page " + page + " of " + pages,
+                "next", page < pages ? buttonLink("Next", href.apply(page + 1)) : Html.EMPTY);
     }
 
     static Html filter(String label) {
