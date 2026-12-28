@@ -23,6 +23,19 @@ record Form(Map<String, List<String>> values) {
     }
 
     /**
+     * Gets a whole number
+     *
+     * @return The number or the fallback if it wasn't sent or isn't a number
+     */
+    int number(String name, int fallback) {
+        try {
+            return Integer.parseInt(text(name).trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    /**
      * Gets the lines of a text field without empty ones and duplicates
      */
     LinkedList<String> lines(String name) {

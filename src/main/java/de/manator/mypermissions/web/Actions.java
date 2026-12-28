@@ -47,6 +47,7 @@ class Actions {
                 return new Result("/manage", Notice.success("Settings saved."));
             }
             case "/settings/reload" -> {
+                main.getConfigFile().reload();
                 main.getPlayerHandler().reload();
                 boolean loaded = main.getGroupHandler().loadGroups();
                 main.reloadPlayers();
@@ -95,24 +96,13 @@ class Actions {
 
     private Result handleGroup(Group g, String action, Form form) {
         GroupHandler gh = main.getGroupHandler();
-        PlayerHandler ph = main.getPlayerHandler();
         Notice notice;
         switch (action) {
             case "settings" -> notice = saveGroupSettings(g, form);
             case "permissions" -> notice = saved(form.has("allowed") && form.has("denied")
                     && gh.setPermissions(form.lines("allowed"), g) && gh.setNegatedPermissions(form.lines("denied"), g));
-            case "add-player" -> {
-                String player = form.text("player-name");
-                notice = ph.isKnown(player) && ph.addGroup(g, player)
-                        ? Notice.success(player + " is now in the group " + g.getName() + ".")
-                        : Notice.error("Could not add " + player + ". The player is unknown or already in the group.");
-            }
-            case "remove-player" -> {
-                String player = form.text("remove-player-name");
-                notice = ph.isKnown(player) && ph.removeGroup(g, player)
-                        ? Notice.success(player + " is no longer in the group " + g.getName() + ".")
-                        : Notice.error("Could not remove " + player + ". The player is unknown or not in the group.");
-            }
+            case "add-player" -> notice = addPlayer(g, form.text("player-name").trim());
+            case "remove-player" -> notice = removePlayer(g, form.text("player-name"));
             case "delete" -> {
                 gh.deleteGroup(g);
                 Bukkit.getScheduler().runTask(main, () -> main.groupDeleted(g));
@@ -168,17 +158,49 @@ class Actions {
         switch (action) {
             case "permissions" -> notice = saved(form.has("allowed") && form.has("denied")
                     && ph.setPermissions(form.lines("allowed"), player) && ph.setNegatedPermissions(form.lines("denied"), player));
-            case "name-color" -> {
-                ChatColor color = form.text("name-color").length() == 1 ? ChatColor.getByChar(form.text("name-color")) : null;
-                notice = color != null && ph.setPlayerNameColor(player, color)
-                        ? Notice.success("Name color saved.") : Notice.error("The name color could not be saved.");
+            case "settings" -> {
+                String code = form.text("name-color");
+                ChatColor color = code.length() == 1 ? ChatColor.getByChar(code) : null;
+                if (color == null || !ph.setPlayerNameColor(player, color)) {
+                    notice = Notice.error("Nothing was saved, because the name color doesn't exist.");
+                } else {
+                    ph.excludeFromDefault(player, form.isChecked("exclude"));
+                    notice = Notice.success("Settings saved.");
+                }
             }
+            case "add-group" -> notice = addPlayer(main.getGroupHandler().getGroup(form.text("group")), player);
+            case "remove-group" -> notice = removePlayer(main.getGroupHandler().getGroup(form.text("group")), player);
             default -> {
                 return null;
             }
         }
         main.reloadPlayers();
         return new Result(path("players", player), notice);
+    }
+
+    private Notice addPlayer(Group g, String name) {
+        PlayerHandler ph = main.getPlayerHandler();
+        String player = ph.isKnown(name) ? name
+                : ph.getPlayers().stream().filter(name::equalsIgnoreCase).findFirst().orElse(null);
+        if (g == null) {
+            return Notice.error("The group doesn't exist anymore.");
+        } else if (player == null) {
+            return Notice.error("There is no player " + name + ". Players have to join the server once.");
+        } else if (!ph.addGroup(g, player)) {
+            return Notice.error(player + " is already in the group " + g.getName() + ".");
+        }
+        return Notice.success(player + " is now in the group " + g.getName() + ".");
+    }
+
+    private Notice removePlayer(Group g, String player) {
+        PlayerHandler ph = main.getPlayerHandler();
+        if (g == null || !ph.isKnown(player) || !ph.removeGroup(g, player)) {
+            return Notice.error("Nothing changed, because " + player + " is not in the group.");
+        }
+        Group defaultGroup = main.getGroupHandler().getDefault();
+        boolean returns = defaultGroup != null && defaultGroup.getName().equals(g.getName()) && !ph.isExcluded(player);
+        return Notice.success(player + " is no longer in the group " + g.getName() + "." + (returns
+                ? " It is the default group, so the next login adds the player again, unless you keep the player out of it." : ""));
     }
 
     private static Notice saved(boolean saved) {

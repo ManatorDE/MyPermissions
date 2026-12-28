@@ -106,15 +106,18 @@ public class WebServerHTTPD extends NanoHTTPD {
         }
 
         if (get && path.equals("/api/permissions")) {
-            return newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", new Gson().toJson(KnownPermissions.get()));
+            return json(KnownPermissions.get());
+        }
+        if (get && path.equals("/api/players")) {
+            return json(pages.suggestPlayers(new Form(session.getParameters()).text("q")));
         }
 
         // The cookie has to live as long as the session, which was just extended
-        return withSession(post ? submit(session, path, id) : show(get ? path : "", id), id, SessionStore.LIFETIME_SECONDS);
+        return withSession(post ? submit(session, path, id) : show(get ? path : "", new Form(session.getParameters()), id), id, SessionStore.LIFETIME_SECONDS);
     }
 
-    private Response show(String path, String sessionId) {
-        Page page = findPage(path);
+    private Response show(String path, Form query, String sessionId) {
+        Page page = findPage(path, query);
         Notice notice = sessions.takeNotice(sessionId);
         return page == null ? page(Response.Status.NOT_FOUND, pages.notFound(), notice) : page(Response.Status.OK, page, notice);
     }
@@ -122,9 +125,10 @@ public class WebServerHTTPD extends NanoHTTPD {
     /**
      * Finds the page of a path
      *
+     * @param query The part of the address after the ?
      * @return The page or null if it doesn't exist
      */
-    private Page findPage(String path) {
+    private Page findPage(String path, Form query) {
         switch (path) {
             case "/" -> {
                 return pages.overview();
@@ -133,7 +137,7 @@ public class WebServerHTTPD extends NanoHTTPD {
                 return pages.groupList();
             }
             case "/players" -> {
-                return pages.playerList();
+                return pages.playerList(query);
             }
             case "/manage" -> {
                 return pages.settings();
@@ -226,6 +230,10 @@ public class WebServerHTTPD extends NanoHTTPD {
 
     private static Response page(Response.Status status, Page page, Notice notice) {
         return newFixedLengthResponse(status, HTML, Pages.render(page, notice));
+    }
+
+    private static Response json(Object value) {
+        return newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", new Gson().toJson(value));
     }
 
     private static Response redirect(String target) {
