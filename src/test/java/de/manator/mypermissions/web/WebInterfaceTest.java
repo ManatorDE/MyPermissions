@@ -18,6 +18,7 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,6 +33,7 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import de.manator.mypermissions.PluginTest;
 import de.manator.mypermissions.groups.Group;
+import de.manator.mypermissions.players.PlayerData.Kind;
 
 /**
  * Sends real HTTP requests to the web interface
@@ -453,5 +455,125 @@ class WebInterfaceTest extends PluginTest {
 		login();
 
 		assertEquals("[\"Steve\"]", get("/api/players?q=sT").body());
+	}
+
+	@Test
+	void groupsInheritFromEachOther() throws Exception {
+		PlayerMock steve = server.addPlayer("Steve");
+		for (String command : List.of("group create Player", "group create Builder", "group create Other", "group add Player a.b",
+				"group setprefix Player &a[P]", "group addplayer Steve Builder")) {
+			console(command);
+		}
+		login();
+
+		HttpResponse<String> response = change("/groups/Builder/parent", "parent", "Player");
+
+		assertNotice("success", "Builder now inherits from Player", response);
+		assertTrue(steve.hasPermission("a.b"));
+		assertTrue(response.body().contains("Also has the permissions of Player"));
+		assertTrue(response.body().contains("1 allowed, 0 denied"));
+		assertTrue(response.body().contains("placeholder=\"&amp;a[P]\""), "the inherited prefix is not shown");
+		assertTrue(response.body().contains("prefix=\"\u00a7a[P]\""), "the preview misses the inherited prefix");
+
+		String parent = get("/groups/Player").body();
+		assertTrue(parent.contains("Passed on to Builder."));
+		assertTrue(parent.contains("lose what they inherit from it: Builder."));
+		assertTrue(parent.contains("<option value=\"Other\""));
+		assertFalse(parent.contains("<option value=\"Builder\""), "a circle must not be offered");
+		assertNotice("error", "Builder already inherits from Player", change("/groups/Player/parent", "parent", "Builder"));
+		assertNotice("error", "Missing doesn&#39;t exist", change("/groups/Builder/parent", "parent", "Missing"));
+		assertEquals("Player", plugin.getGroupHandler().getGroup("Builder").getParent().getName());
+
+		assertNotice("success", "no longer inherits", change("/groups/Builder/parent", "parent", ""));
+		assertFalse(steve.hasPermission("a.b"));
+	}
+
+	@Test
+	void groupsAreGivenForSomeTime() throws Exception {
+		server.addPlayer("Steve");
+		console("group create Vip");
+		login();
+
+		assertNotice("error", "soon is not a duration", change("/groups/Vip/add-player", "player-name", "Steve", "duration", "soon"));
+		assertFalse(plugin.getPlayerHandler().isInGroup("Steve", plugin.getGroupHandler().getGroup("Vip")));
+
+		assertNotice("success", "left)", change("/groups/Vip/add-player", "player-name", "Steve", "duration", "30d"));
+		assertEquals(30, daysLeft(Kind.GROUP, "Vip"));
+		for (String page : List.of("/groups/Vip", "/players/Steve")) {
+			assertTrue(Pattern.compile("<p class=\"hint\">until [^<]+ left</p>").matcher(get(page).body()).find(), page);
+		}
+
+		change("/players/Steve/add-group", "group", "Vip", "duration", "1d");
+		assertEquals(31, daysLeft(Kind.GROUP, "Vip"));
+
+		HttpResponse<String> response = change("/players/Steve/add-group", "group", "Vip", "duration", "");
+		assertNotice("success", "Steve is now in the group Vip.", response);
+		assertNull(plugin.getPlayerHandler().getData("Steve").getExpiry(Kind.GROUP, "Vip"));
+		assertFalse(response.body().contains("<option value=\"Vip\""));
+		assertNotice("error", "without an end", change("/players/Steve/add-group", "group", "Vip", "duration", "1d"));
+	}
+
+	private long daysLeft(Kind kind, String value) {
+		Instant end = plugin.getPlayerHandler().getData("Steve").getExpiry(kind, value);
+		return Math.round(Duration.between(Instant.now(), end).toMinutes() / 1440.0);
+	}
+
+	@Test
+	void permissionsAreGivenForSomeTime() throws Exception {
+		PlayerMock steve = server.addPlayer("Steve");
+		login();
+
+		HttpResponse<String> response = change("/players/Steve/add-permission", "permission", "a.b", "effect", "allow", "permission-duration", "2d");
+
+		assertNotice("success", "a.b is now allowed for Steve (until", response);
+		assertTrue(steve.hasPermission("a.b"));
+		assertTrue(response.body().contains("name=\"allowed-temporary\" value=\"a.b\""));
+		change("/players/Steve/permissions", "allowed", "a.b\nc.d", "allowed-temporary", "a.b", "denied", "");
+		assertEquals(2, daysLeft(Kind.PERMISSION, "a.b"));
+
+		assertNotice("success", "denied for Steve", change("/players/Steve/add-permission", "permission", "c.d", "effect", "deny", "permission-duration", "1h"));
+		assertFalse(steve.hasPermission("c.d"));
+		assertNotice("error", "without an end", change("/players/Steve/add-permission", "permission", "c.d", "effect", "allow"));
+		change("/players/Steve/add-permission", "permission", "a.b", "effect", "deny");
+		assertNotice("success", "also denied", change("/players/Steve/add-permission", "permission", "a.b", "effect", "allow"));
+		assertNotice("error", "without spaces", change("/players/Steve/add-permission", "permission", "a b"));
+	}
+
+	/** Somebody can open the page before a permission ends and save it afterwards */
+	@Test
+	void savingAnOldPageDoesNotGiveEndedPermissionsBack() throws Exception {
+		server.addPlayer("Steve");
+		login();
+
+		change("/players/Steve/permissions", "allowed", "ended.one\nc.d", "allowed-temporary", "ended.one",
+				"denied", "ended.two", "denied-temporary", "ended.two");
+
+		assertEquals(List.of("c.d"), plugin.getPlayerHandler().getPermissions("Steve"));
+		assertEquals(List.of(), plugin.getPlayerHandler().getNegatedPermissions("Steve"));
+	}
+
+	@Test
+	void aNewDefaultGroupAddsOnlinePlayersOnce() throws Exception {
+		server.addPlayer("Steve");
+		console("group create Player");
+		login();
+		Group player = plugin.getGroupHandler().getGroup("Player");
+
+		change("/groups/Player/settings", "group-default", "on", "group-rank", "0");
+		assertTrue(plugin.getPlayerHandler().isInGroup("Steve", player));
+
+		change("/groups/Player/remove-player", "player-name", "Steve");
+		change("/groups/Player/settings", "group-default", "on", "group-rank", "1");
+		assertFalse(plugin.getPlayerHandler().isInGroup("Steve", player), "saving other settings must not add the player again");
+	}
+
+	@Test
+	void permissionsAreSuggested() throws Exception {
+		login();
+
+		String found = get("/api/permissions?q=PERMISSIONS.adm").body();
+
+		assertTrue(found.startsWith("{\"mypermissions.admin\":"), found);
+		assertEquals("{}", get("/api/permissions?q=nothing.like.this").body());
 	}
 }

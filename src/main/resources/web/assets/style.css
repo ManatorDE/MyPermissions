@@ -184,7 +184,9 @@ main {
 
 .row form { margin-left: auto; }
 .row button { min-height: 2rem; padding: 0 0.75rem; font-size: 0.9375rem; font-weight: 400; }
-a.row-name { flex: 1; min-width: 5rem; color: inherit; }
+div.row-name { flex: 1; min-width: 5rem; }
+.row-name a { color: inherit; }
+.row-name .hint { font-weight: 400; }
 .panel .rows { width: 100%; }
 .panel .row { padding: 0.5rem 0.75rem; }
 main p a { color: inherit; }

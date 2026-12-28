@@ -2,12 +2,20 @@ package de.manator.mypermissions.web;
 
 import static de.manator.mypermissions.web.Components.path;
 
+import java.time.Duration;
+import java.util.LinkedList;
+import java.util.List;
+
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 
 import de.manator.mypermissions.Main;
+import de.manator.mypermissions.commands.Arguments;
+import de.manator.mypermissions.commands.CommandFailedException;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.players.PlayerData;
+import de.manator.mypermissions.players.PlayerData.Kind;
 import de.manator.mypermissions.players.PlayerHandler;
 
 /**
@@ -101,7 +109,8 @@ class Actions {
             case "settings" -> notice = saveGroupSettings(g, form);
             case "permissions" -> notice = saved(form.has("allowed") && form.has("denied")
                     && gh.setPermissions(form.lines("allowed"), g) && gh.setNegatedPermissions(form.lines("denied"), g));
-            case "add-player" -> notice = addPlayer(g, form.text("player-name").trim());
+            case "parent" -> notice = setParent(g, form.text("parent"));
+            case "add-player" -> notice = addPlayer(g, form.text("player-name").trim(), form.text("duration"));
             case "remove-player" -> notice = removePlayer(g, form.text("player-name"));
             case "delete" -> {
                 gh.deleteGroup(g);
@@ -114,6 +123,17 @@ class Actions {
         }
         main.reloadPlayers();
         return new Result(path("groups", g.getName()), notice);
+    }
+
+    private Notice setParent(Group g, String name) {
+        GroupHandler gh = main.getGroupHandler();
+        Group parent = gh.getGroup(name);
+        if (parent == null && !name.isEmpty()) {
+            return Notice.error("The group " + name + " doesn't exist anymore.");
+        } else if (!gh.setParent(g, parent)) {
+            return Notice.error("Nothing was saved, because " + name + " already inherits from " + g.getName() + ".");
+        }
+        return Notice.success(g.getName() + (parent == null ? " no longer inherits from another group." : " now inherits from " + parent.getName() + "."));
     }
 
     /**
@@ -131,9 +151,10 @@ class Actions {
         gh.setOp(g, form.isChecked("group-op"));
 
         Group defaultGroup = gh.getDefault();
-        if (form.isChecked("group-default")) {
-            gh.setDefault(g);
-        } else if (defaultGroup != null && defaultGroup.getName().equals(g.getName())) {
+        boolean isDefault = defaultGroup != null && defaultGroup.getName().equals(g.getName());
+        if (form.isChecked("group-default") && !isDefault) {
+            main.setDefaultGroup(g);
+        } else if (!form.isChecked("group-default") && isDefault) {
             gh.removeDefault();
         }
 
@@ -157,7 +178,9 @@ class Actions {
         Notice notice;
         switch (action) {
             case "permissions" -> notice = saved(form.has("allowed") && form.has("denied")
-                    && ph.setPermissions(form.lines("allowed"), player) && ph.setNegatedPermissions(form.lines("denied"), player));
+                    && ph.setPermissions(withoutEnded(form, "allowed", player, Kind.PERMISSION), player)
+                    && ph.setNegatedPermissions(withoutEnded(form, "denied", player, Kind.NEGATION), player));
+            case "add-permission" -> notice = addPermission(player, form);
             case "settings" -> {
                 String code = form.text("name-color");
                 ChatColor color = code.length() == 1 ? ChatColor.getByChar(code) : null;
@@ -168,7 +191,7 @@ class Actions {
                     notice = Notice.success("Settings saved.");
                 }
             }
-            case "add-group" -> notice = addPlayer(main.getGroupHandler().getGroup(form.text("group")), player);
+            case "add-group" -> notice = addPlayer(main.getGroupHandler().getGroup(form.text("group")), player, form.text("duration"));
             case "remove-group" -> notice = removePlayer(main.getGroupHandler().getGroup(form.text("group")), player);
             default -> {
                 return null;
@@ -178,18 +201,63 @@ class Actions {
         return new Result(path("players", player), notice);
     }
 
-    private Notice addPlayer(Group g, String name) {
+    /**
+     * Gets the permissions of a form without those that were temporary when the page was opened and ended since
+     * then. Otherwise, saving an old page would give them back forever.
+     */
+    private LinkedList<String> withoutEnded(Form form, String field, String player, Kind kind) {
+        LinkedList<String> permissions = form.lines(field);
+        List<String> ended = form.lines(field + "-temporary");
+        ended.removeAll(main.getPlayerHandler().getData(player).get(kind));
+        permissions.removeAll(ended);
+        return permissions;
+    }
+
+    private Notice addPermission(String player, Form form) {
+        String permission = form.text("permission").trim();
+        Kind kind = form.text("effect").equals("deny") ? Kind.NEGATION : Kind.PERMISSION;
+        if (permission.isEmpty() || permission.contains(" ")) {
+            return Notice.error("Type a permission without spaces.");
+        }
+        String state = kind == Kind.PERMISSION ? "allowed" : "denied";
+        Notice notice = give(player, kind, permission, form.text("permission-duration"),
+                permission + " is already " + state + " for " + player + " without an end.",
+                permission + " is now " + state + " for " + player);
+        boolean denied = kind == Kind.PERMISSION && main.getPlayerHandler().getNegatedPermissions(player).contains(permission);
+        return notice.error() || !denied ? notice
+                : Notice.success(notice.text() + " It has no effect yet, because it is also denied.");
+    }
+
+    /**
+     * Gives something to a player for some time, or forever if the duration is empty
+     *
+     * @param exists The error if the player already has it forever
+     * @param given  The start of the answer if it worked
+     */
+    private Notice give(String player, Kind kind, String value, String duration, String exists, String given) {
         PlayerHandler ph = main.getPlayerHandler();
-        String player = ph.isKnown(name) ? name
-                : ph.getPlayers().stream().filter(name::equalsIgnoreCase).findFirst().orElse(null);
+        Duration time;
+        try {
+            time = duration.isBlank() ? null : Arguments.DURATION.parser().parse(duration.trim());
+        } catch (CommandFailedException e) {
+            return Notice.error(ChatColor.stripColor(e.getMessage()));
+        }
+        if (!ph.give(player, kind, value, time)) {
+            PlayerData data = ph.getData(player);
+            return Notice.error(data.get(kind).contains(value) && data.getExpiry(kind, value) == null ? exists : "It could not be saved.");
+        }
+        return Notice.success(given + Arguments.describeEnd(ph.getData(player).getExpiry(kind, value)) + ".");
+    }
+
+    private Notice addPlayer(Group g, String name, String duration) {
+        String player = main.getPlayerHandler().findPlayer(name);
         if (g == null) {
             return Notice.error("The group doesn't exist anymore.");
         } else if (player == null) {
             return Notice.error("There is no player " + name + ". Players have to join the server once.");
-        } else if (!ph.addGroup(g, player)) {
-            return Notice.error(player + " is already in the group " + g.getName() + ".");
         }
-        return Notice.success(player + " is now in the group " + g.getName() + ".");
+        return give(player, Kind.GROUP, g.getName(), duration, player + " is already in the group " + g.getName() + " without an end.",
+                player + " is now in the group " + g.getName());
     }
 
     private Notice removePlayer(Group g, String player) {
