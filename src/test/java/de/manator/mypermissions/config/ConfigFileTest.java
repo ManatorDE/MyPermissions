@@ -59,6 +59,21 @@ class ConfigFileTest {
 	}
 
 	@Test
+	void addsMissingDatabaseSettings() throws IOException {
+		Files.writeString(folder.resolve("config.yml"), "Storage: database\nDatabase-Name: test\n");
+		ConfigFile config = load();
+		assertTrue(config.isDatabaseEnabled());
+		assertEquals("jdbc:mariadb://localhost:3306/test", config.getDatabaseUrl());
+		assertEquals("root", config.getDatabaseUser());
+		assertEquals("", config.getDatabasePassword());
+
+		Files.writeString(folder.resolve("config.yml"), "Storage: database\n");
+		config.reload();
+		assertEquals("jdbc:mariadb://localhost:3306/minecraft", config.getDatabaseUrl());
+		assertEquals("root", config.getDatabaseUser());
+	}
+
+	@Test
 	void keepsExistingValues() throws IOException {
 		Files.writeString(folder.resolve("config.yml"), """
 				Web-Username: marc
