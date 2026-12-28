@@ -5,6 +5,7 @@ author: ManatorDE
 website: https://dev.bukkit.org/projects/mypermissions
 main: de.manator.mypermissions.Main
 api-version: 1.21
+folia-supported: true
 softdepend: [Essentials]
 prefix: MyPermissions
 commands:

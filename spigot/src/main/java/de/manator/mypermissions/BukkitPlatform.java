@@ -33,19 +33,19 @@ record BukkitPlatform(Main main) implements Platform {
 
 	@Override
 	public void runAsync(Runnable task) {
-		Bukkit.getScheduler().runTaskAsynchronously(main, task);
+		main.getScheduler().runAsync(task);
 	}
 
 	@Override
 	public void runOnMainThread(Runnable task) {
 		if (main.isEnabled()) {
-			Bukkit.getScheduler().runTask(main, task);
+			main.getScheduler().run(task);
 		}
 	}
 
 	@Override
 	public void runLater(Runnable task, int ticks) {
-		Bukkit.getScheduler().runTaskLater(main, task, ticks);
+		main.getScheduler().runLater(task, ticks);
 	}
 
 	@Override
@@ -102,7 +102,7 @@ record BukkitPlatform(Main main) implements Platform {
 		runOnMainThread(() -> {
 			Player player = Bukkit.getPlayerExact(name);
 			if (player != null) {
-				main.getPlayerUpdater().update(player);
+				main.getScheduler().execute(player, () -> main.getPlayerUpdater().update(player));
 			}
 		});
 	}
@@ -119,6 +119,6 @@ record BukkitPlatform(Main main) implements Platform {
 
 	@Override
 	public void groupRemoved(String group) {
-		Main.removeTeam(group);
+		main.removeTeam(group);
 	}
 }

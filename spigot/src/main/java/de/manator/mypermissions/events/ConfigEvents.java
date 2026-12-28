@@ -18,7 +18,6 @@ import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.scheduler.BukkitTask;
 
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.commands.BukkitSource;
@@ -26,6 +25,7 @@ import de.manator.mypermissions.commands.CMD;
 import de.manator.mypermissions.config.ConfigMenu;
 import de.manator.mypermissions.config.GroupConfig;
 import de.manator.mypermissions.groups.Group;
+import de.manator.mypermissions.scheduler.Scheduler.Task;
 import net.md_5.bungee.api.ChatColor;
 
 /**
@@ -45,7 +45,7 @@ public class ConfigEvents implements Listener {
 	 * @param action Gets the typed text
 	 * @param timeout The task that stops waiting for the text
 	 */
-	private record Input(ConfigMenu menu, Consumer<String> action, BukkitTask timeout) {
+	private record Input(ConfigMenu menu, Consumer<String> action, Task timeout) {
 	}
 
 	/**
@@ -124,7 +124,7 @@ public class ConfigEvents implements Listener {
 		e.setCancelled(true);
 		Player p = e.getPlayer();
 		String text = e.getMessage();
-		Bukkit.getScheduler().runTask(main, () -> {
+		main.getScheduler().run(p, () -> {
 			if (!p.isOnline() || !checkAccess(p, input.menu())) {
 				return;
 			}
@@ -153,7 +153,7 @@ public class ConfigEvents implements Listener {
 	public void askForText(Player p, ConfigMenu menu, Consumer<String> action) {
 		CMD.sendMessage(new BukkitSource(p), ChatColor.GRAY + "Type " + ChatColor.GOLD + "cancel" + ChatColor.GRAY + " to go back.");
 		stopInput(p.getUniqueId());
-		BukkitTask timeout = Bukkit.getScheduler().runTaskLater(main, () -> {
+		Task timeout = main.getScheduler().runLater(p, () -> {
 			if (inputs.remove(p.getUniqueId()) != null) {
 				CMD.sendMessage(new BukkitSource(p), ChatColor.RED + "Nothing was changed, because you didn't type anything for a minute.");
 			}
@@ -167,7 +167,7 @@ public class ConfigEvents implements Listener {
 	 * @param p The player
 	 */
 	public void close(Player p) {
-		Bukkit.getScheduler().runTask(main, () -> {
+		main.getScheduler().run(p, () -> {
 			if (getOpenMenu(p) != null) {
 				p.closeInventory();
 			}
@@ -190,10 +190,12 @@ public class ConfigEvents implements Listener {
 	 */
 	public void updateGroups() {
 		for (Player p : Bukkit.getOnlinePlayers()) {
-			ConfigMenu menu = getOpenMenu(p);
-			if (menu != null) {
-				checkAccess(p, menu);
-			}
+			main.getScheduler().execute(p, () -> {
+				ConfigMenu menu = getOpenMenu(p);
+				if (menu != null) {
+					checkAccess(p, menu);
+				}
+			});
 		}
 	}
 

@@ -53,7 +53,7 @@ That's it, Steve is a VIP. The player only has to have joined your server once b
 
 ## Requirements
 
-- Spigot or Paper for Minecraft 1.21 or newer
+- Spigot or Paper for Minecraft 1.21 or newer, or Folia for Minecraft 1.21.11 or newer
 - Java 21 or newer
 - All commands need the permission `mypermissions.admin`, which operators have automatically
 

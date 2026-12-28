@@ -12,7 +12,9 @@
 		<module>core</module>
 		<!-- The web interface, for all platforms -->
 		<module>web</module>
-		<!-- The plugin for Spigot and Paper -->
+		<!-- The scheduler for Folia, part of the plugin for Spigot and Paper -->
+		<module>folia</module>
+		<!-- The plugin for Spigot, Paper and Folia -->
 		<module>spigot</module>
 	</modules>
 

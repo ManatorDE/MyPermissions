@@ -1,6 +1,5 @@
 package de.manator.mypermissions.players;
 
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -8,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
@@ -28,6 +28,7 @@ import de.manator.mypermissions.text.ChatColor;
 /**
  * Gives the online players their permissions, prefixes and suffixes. It remembers what every player
  * has, so only real changes reach the server and the clients. Large updates are spread over several ticks.
+ * On Folia, every player is updated on the thread of its region instead.
  * 
  * @author ManatorDE
  */
@@ -68,9 +69,14 @@ public class PlayerUpdater {
 	private final Main main;
 
 	/**
-	 * The state of all online players. Only used on the main thread.
+	 * Only one thread may add or remove permissions of the server, because Folia doesn't protect the removal
 	 */
-	private final Map<UUID, State> states = new HashMap<>();
+	private static final Object PERMISSIONS = new Object();
+
+	/**
+	 * The state of all online players. Every state is only used on the thread of its player.
+	 */
+	private final Map<UUID, State> states = new ConcurrentHashMap<>();
 
 	/**
 	 * The players that still have to be updated. Only used on the main thread.
@@ -102,12 +108,17 @@ public class PlayerUpdater {
 	 */
 	public void updateAll() {
 		if (main.isEnabled() && requested.compareAndSet(false, true)) {
-			Bukkit.getScheduler().runTask(main, this::start);
+			main.getScheduler().run(this::start);
 		}
 	}
 
 	private void start() {
 		requested.set(false);
+		if (main.getScheduler().hasRegions()) {
+			Bukkit.getOnlinePlayers().forEach(player -> main.getScheduler().run(player, () -> tryUpdate(player)));
+			main.getCore().updateOfflineOps();
+			return;
+		}
 		Bukkit.getOnlinePlayers().forEach(player -> queue.add(player.getUniqueId()));
 		if (!running) {
 			work();
@@ -121,23 +132,28 @@ public class PlayerUpdater {
 			Player player = Bukkit.getPlayer(players.next());
 			players.remove();
 			if (player != null) {
-				try {
-					update(player);
-				} catch (RuntimeException e) { // The others still have to be updated
-					main.getLogger().log(Level.SEVERE, "Failed to update " + player.getName(), e);
-				}
+				tryUpdate(player);
 			}
 		}
 		running = !queue.isEmpty();
 		if (running) {
-			Bukkit.getScheduler().runTask(main, this::work);
+			main.getScheduler().run(this::work);
 		} else {
 			main.getCore().updateOfflineOps();
 		}
 	}
 
+	private void tryUpdate(Player player) {
+		try {
+			update(player);
+		} catch (RuntimeException e) { // The others still have to be updated
+			main.getLogger().log(Level.SEVERE, "Failed to update " + player.getName(), e);
+		}
+	}
+
 	/**
-	 * Applies the current permissions, OP, prefix and suffix to a player. Has to be called on the main thread.
+	 * Applies the current permissions, OP, prefix and suffix to a player. Has to be called on the thread of
+	 * the player, which is the main thread except on Folia.
 	 * 
 	 * @param p The player
 	 */
@@ -177,9 +193,11 @@ public class PlayerUpdater {
 				&& List.copyOf(state.permission.getChildren().entrySet()).equals(List.copyOf(permissions.entrySet()))) {
 			return false;
 		}
-		pm.removePermission(name);
 		state.permission = new Permission(name, "All permissions of " + state.player.getName(), PermissionDefault.FALSE, permissions);
-		pm.addPermission(state.permission);
+		synchronized (PERMISSIONS) {
+			pm.removePermission(name);
+			pm.addPermission(state.permission);
+		}
 		if (state.attachment == null) {
 			state.attachment = state.player.addAttachment(main);
 		}
@@ -209,17 +227,43 @@ public class PlayerUpdater {
 		return new Look(shown.getName(), prefix, suffix, name);
 	}
 
-	private static void updateLook(State state, Look look) {
+	private void updateLook(State state, Look look) {
 		Player p = state.player;
 		if (look == null) {
 			removeLook(state);
 			return;
 		}
-		Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
-		Team team = scoreboard.getTeam(look.team());
-		if (look.equals(state.look) && team != null && team.hasEntry(p.getName())) {
+		if (look.equals(state.look) && (!hasTeams() || isInTeam(p, look.team()))) {
 			return;
 		}
+		if (hasTeams()) {
+			updateTeam(p, look);
+		}
+		if (state.look == null || !state.look.name().equals(look.name())) {
+			p.setCustomName(look.name());
+			p.setDisplayName(look.name());
+			p.setPlayerListName(look.name());
+			p.setCustomNameVisible(true);
+		}
+		state.look = look;
+	}
+
+	/**
+	 * Teams show prefix and suffix above the head. On Folia, plugins can't use them, so there they are
+	 * only in the chat and the player list.
+	 */
+	private boolean hasTeams() {
+		return !main.getScheduler().hasRegions();
+	}
+
+	private static boolean isInTeam(Player p, String name) {
+		Team team = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(name);
+		return team != null && team.hasEntry(p.getName());
+	}
+
+	private static void updateTeam(Player p, Look look) {
+		Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
+		Team team = scoreboard.getTeam(look.team());
 		if (team == null) {
 			team = scoreboard.registerNewTeam(look.team());
 		}
@@ -233,25 +277,18 @@ public class PlayerUpdater {
 		if (!team.hasEntry(p.getName())) {
 			team.addEntry(p.getName());
 		}
-		if (state.look == null || !state.look.name().equals(look.name())) {
-			p.setCustomName(look.name());
-			p.setDisplayName(look.name());
-			p.setPlayerListName(look.name());
-			p.setCustomNameVisible(true);
-		}
-		state.look = look;
 	}
 
 	/**
 	 * Shows a player without prefix and suffix again. Names that other plugins gave to players without
 	 * a group stay as they are.
 	 */
-	private static void removeLook(State state) {
+	private void removeLook(State state) {
 		if (state.look == null) {
 			return;
 		}
 		Player p = state.player;
-		Team team = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(state.look.team());
+		Team team = hasTeams() ? Bukkit.getScoreboardManager().getMainScoreboard().getTeam(state.look.team()) : null;
 		if (team != null) {
 			team.removeEntry(p.getName());
 		}
@@ -266,7 +303,9 @@ public class PlayerUpdater {
 		if (state.permission == null) {
 			return;
 		}
-		Bukkit.getPluginManager().removePermission(state.permission);
+		synchronized (PERMISSIONS) {
+			Bukkit.getPluginManager().removePermission(state.permission);
+		}
 		try {
 			state.attachment.remove();
 		} catch (IllegalArgumentException e) {

@@ -26,6 +26,11 @@
 	<dependencies>
 		<dependency>
 			<groupId>de.manator</groupId>
+			<artifactId>mypermissions-folia</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>de.manator</groupId>
 			<artifactId>mypermissions-web</artifactId>
 			<version>${project.version}</version>
 		</dependency>
