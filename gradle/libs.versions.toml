@@ -7,6 +7,11 @@ mockbukkit = "4.116.3"
 minecraft = "26.4.1"
 fabric-api = "0.170.1+26.4.1"
 fabric-loader = "0.20.1"
+# Minecraft 1.21 needs two mods, each built for the oldest version it supports
+minecraft-mc1211 = "1.21.1"
+fabric-api-mc1211 = "0.116.19+1.21.1"
+minecraft-mc1219 = "1.21.9"
+fabric-api-mc1219 = "0.134.1+1.21.9"
 paper = "1.21.11-R0.1-SNAPSHOT"
 # The oldest supported version. Version 4 needs Java 25, but its API is compatible.
 velocity = "3.4.0"
@@ -16,10 +21,14 @@ jacoco = "0.8.16"
 [libraries]
 essentialsx = "net.essentialsx:EssentialsX:2.21.2"
 fabric-api = { module = "net.fabricmc.fabric-api:fabric-api", version.ref = "fabric-api" }
+fabric-api-mc1211 = { module = "net.fabricmc.fabric-api:fabric-api", version.ref = "fabric-api-mc1211" }
+fabric-api-mc1219 = { module = "net.fabricmc.fabric-api:fabric-api", version.ref = "fabric-api-mc1219" }
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
 fabric-loader-junit = { module = "net.fabricmc:fabric-loader-junit", version.ref = "fabric-loader" }
 # The permission API from before Fabric had its own one. Many mods still bring it.
 fabric-permissions-legacy = "me.lucko:fabric-permissions-api:0.7.2"
+fabric-permissions-mc1211 = "me.lucko:fabric-permissions-api:0.3.1"
+fabric-permissions-mc1219 = "me.lucko:fabric-permissions-api:0.5.0"
 findsecbugs = "com.h3xstream.findsecbugs:findsecbugs-plugin:1.14.0"
 # Every Minecraft server brings it. This is the version of the oldest supported one.
 gson = "com.google.code.gson:gson:2.11.0"
@@ -29,6 +38,8 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 mariadb = "org.mariadb.jdbc:mariadb-java-client:3.5.11"
 minecraft = { module = "com.mojang:minecraft", version.ref = "minecraft" }
+minecraft-mc1211 = { module = "com.mojang:minecraft", version.ref = "minecraft-mc1211" }
+minecraft-mc1219 = { module = "com.mojang:minecraft", version.ref = "minecraft-mc1219" }
 mockbukkit = { module = "org.mockbukkit.mockbukkit:mockbukkit-v1.21", version.ref = "mockbukkit" }
 mockito = "org.mockito:mockito-core:5.20.0"
 nanohttpd = "org.nanohttpd:nanohttpd:2.3.1"
@@ -42,3 +53,5 @@ spotbugs-plugin = "com.github.spotbugs.snom:spotbugs-gradle-plugin:6.5.15"
 
 [plugins]
 fabric-loom = "net.fabricmc.fabric-loom:1.19.7"
+# For Minecraft before 26.1, where the names in the code are obfuscated
+fabric-loom-remap = "net.fabricmc.fabric-loom-remap:1.19.7"

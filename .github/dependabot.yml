@@ -18,6 +18,7 @@ updates:
       - dependency-name: com.velocitypowered:velocity-api
       - dependency-name: com.mojang:minecraft
       - dependency-name: net.fabricmc.fabric-api:fabric-api
+      - dependency-name: me.lucko:fabric-permissions-api
 
   - package-ecosystem: npm
     directories: [/e2e, /web/src/test/web]

@@ -1,63 +1,26 @@
+// The mod for Minecraft 26. The code for all versions is in src/shared.
+
 plugins {
-	id 'mypermissions.plugin'
 	alias(libs.plugins.fabric.loom)
+	id 'mypermissions.fabric'
 }
 
 base {
 	archivesName = 'MyPermissions-Fabric'
 }
 
-configurations {
-	// The modules that get into the JAR. Everything else comes from the server.
-	bundle
-	implementation.extendsFrom bundle
+fabricMod {
+	minecraft = '>=26.1.2 <=26.4.1'
+	java = 25
+	ownPermissionApi = true
 }
 
 dependencies {
-	bundle project(':core')
-	bundle project(':web')
-
 	minecraft libs.minecraft
 	implementation libs.fabric.loader
 	implementation libs.fabric.api
 	// Mods that use it also bring it
 	compileOnly libs.fabric.permissions.legacy
 
-	testImplementation libs.fabric.loader.junit
 	testImplementation libs.fabric.permissions.legacy
-	testImplementation libs.mockito
-}
-
-tasks.withType(JavaCompile).configureEach {
-	// Minecraft needs it since 26.1
-	options.release = 25
-}
-
-tasks.named('processResources') {
-	def properties = [version: version]
-	inputs.properties(properties)
-	filesMatching('fabric.mod.json') {
-		expand(properties)
-	}
-}
-
-tasks.named('shadowJar') {
-	configurations = [project.configurations.bundle]
-}
-
-// A small mod for the tests with real servers. It asks for permissions like any other mod.
-sourceSets {
-	testmod {
-		compileClasspath += sourceSets.main.compileClasspath
-	}
-}
-
-tasks.register('testmodJar', Jar) {
-	from sourceSets.testmod.output
-	archiveBaseName = 'testmod'
-	archiveVersion = ''
-}
-
-tasks.named('assemble') {
-	dependsOn 'testmodJar'
 }

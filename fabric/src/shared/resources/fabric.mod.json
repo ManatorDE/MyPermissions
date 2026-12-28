@@ -19,8 +19,8 @@
   "depends": {
     "fabricloader": ">=0.18.4",
     "fabric-api": "*",
-    "fabric-permission-api-v1": "*",
-    "java": ">=25",
-    "minecraft": ">=26.1.2 <=26.4.1"
+<% if (ownPermissionApi) { %>    "fabric-permission-api-v1": "*",
+<% } %>    "java": ">=${java}",
+    "minecraft": "${minecraft}"
   }
 }

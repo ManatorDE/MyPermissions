@@ -29,7 +29,7 @@ jobs:
           # Only what is in the finished plugins. Everything else counts as a development dependency.
           DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS: runtimeClasspath
           # For Fabric, it also contains Minecraft with its libraries, which aren't part of the mod
-          DEPENDENCY_GRAPH_RUNTIME_EXCLUDE_PROJECTS: ":fabric"
+          DEPENDENCY_GRAPH_RUNTIME_EXCLUDE_PROJECTS: ":fabric.*"
 
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:

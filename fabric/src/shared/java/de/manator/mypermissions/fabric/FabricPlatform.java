@@ -20,9 +20,6 @@ import de.manator.mypermissions.MyPermissions;
 import de.manator.mypermissions.platform.Platform;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.players.NameAndId;
-import net.minecraft.server.players.PlayerList;
-import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.world.level.storage.LevelResource;
 
 /**
@@ -40,7 +37,7 @@ class FabricPlatform implements Platform {
 	/** An empty server pauses its ticks, but MyPermissions has to go on */
 	private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(threads("MyPermissions Timer"));
 
-	private final FabricPermissions permissions = new FabricPermissions(this::getPermissions);
+	private final ModPermissions permissions = new FabricPermissions(this::getPermissions);
 
 	private MinecraftServer server;
 	private volatile PlayerUpdater updater;
@@ -112,7 +109,7 @@ class FabricPlatform implements Platform {
 	 * Gets what answers other mods
 	 * @return The permissions of all players
 	 */
-	FabricPermissions getPermissions() {
+	ModPermissions getPermissions() {
 		return permissions;
 	}
 
@@ -129,15 +126,10 @@ class FabricPlatform implements Platform {
 	 * @param player The player
 	 * @param op True to give it
 	 */
-	void setOp(NameAndId player, boolean op) {
-		PlayerList players = server.getPlayerList();
+	void setOp(PlayerId player, boolean op) {
 		changingOp = true;
 		try {
-			if (op) {
-				players.op(player);
-			} else {
-				players.deop(player);
-			}
+			Game.setOp(server.getPlayerList(), player, op);
 		} finally {
 			changingOp = false;
 		}
@@ -182,12 +174,13 @@ class FabricPlatform implements Platform {
 	@Override
 	public void runOnMainThread(Runnable task) {
 		if (!stopped) {
-			// execute() would run it immediately if this is already the main thread
-			server.schedule(server.wrapRunnable(guard(() -> {
+			Runnable guarded = guard(() -> {
 				if (!stopped) {
 					task.run();
 				}
-			})));
+			});
+			// On the main thread, the server would run it immediately. The timer also keeps the order.
+			timer.execute(() -> server.execute(guarded));
 		}
 	}
 
@@ -199,7 +192,7 @@ class FabricPlatform implements Platform {
 	}
 
 	private FabricPlayer toPlayer(ServerPlayer player) {
-		return new FabricPlayer(this, player.nameAndId());
+		return new FabricPlayer(this, PlayerId.of(player));
 	}
 
 	@Override
@@ -215,7 +208,7 @@ class FabricPlatform implements Platform {
 	@Override
 	public FabricPlayer getOnlinePlayer(String name) {
 		ServerPlayer player = server.getPlayerList().getPlayerByName(name);
-		return player == null || !player.nameAndId().name().equals(name) ? null : toPlayer(player);
+		return player == null || !player.getScoreboardName().equals(name) ? null : toPlayer(player);
 	}
 
 	/** The world has a file for every player, the server remembers most of the names */
@@ -223,7 +216,7 @@ class FabricPlatform implements Platform {
 	public List<FabricPlayer> getKnownPlayers() {
 		String[] files = server.getWorldPath(LevelResource.PLAYER_DATA_DIR).toFile().list((folder, name) -> name.endsWith(".dat"));
 		return Stream.of(files == null ? new String[0] : files).map(name -> toUuid(name.substring(0, name.length() - 4)))
-				.filter(Objects::nonNull).map(uuid -> new FabricPlayer(this, new NameAndId(uuid, Objects.requireNonNullElse(getName(uuid), ""))))
+				.filter(Objects::nonNull).map(uuid -> new FabricPlayer(this, new PlayerId(uuid, Objects.requireNonNullElse(getName(uuid), ""))))
 				.toList();
 	}
 
@@ -237,14 +230,13 @@ class FabricPlatform implements Platform {
 
 	@Override
 	public List<FabricPlayer> getOperators() {
-		return server.getPlayerList().getOps().getEntries().stream().map(ServerOpListEntry::getUser).filter(Objects::nonNull)
-				.map(id -> new FabricPlayer(this, id)).toList();
+		return Game.getOperators(server.getPlayerList()).map(id -> new FabricPlayer(this, id)).toList();
 	}
 
 	@Override
 	public String getName(UUID player) {
 		ServerPlayer online = server.getPlayerList().getPlayer(player);
-		return online != null ? online.nameAndId().name() : server.services().nameToIdCache().get(player).map(NameAndId::name).orElse(null);
+		return online != null ? online.getScoreboardName() : Game.getCachedName(server, player);
 	}
 
 	@Override

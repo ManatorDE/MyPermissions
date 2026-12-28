@@ -1,0 +1,49 @@
+// The mod for Minecraft 1.21.9 to 1.21.11. Its other classes are in fabric-1.21.1.
+
+plugins {
+	alias(libs.plugins.fabric.loom.remap)
+	id 'mypermissions.fabric'
+}
+
+base {
+	archivesName = 'MyPermissions-Fabric-mc1.21.9-1.21.11'
+}
+
+fabricMod {
+	minecraft = '>=1.21.9 <=1.21.11'
+	java = 21
+	ownPermissionApi = false
+}
+
+sourceSets {
+	main {
+		java.srcDir "$rootDir/fabric-1.21.1/src/shared/java"
+	}
+	test {
+		java.srcDir "$rootDir/fabric-1.21.1/src/sharedTest/java"
+	}
+}
+
+loom {
+	createRemapConfigurations(sourceSets.test)
+}
+
+dependencies {
+	minecraft libs.minecraft.mc1219
+	mappings loom.officialMojangMappings()
+	modImplementation libs.fabric.loader
+	modImplementation libs.fabric.api.mc1219
+	// Mods that use it also bring it
+	modCompileOnly libs.fabric.permissions.mc1219
+
+	modTestImplementation libs.fabric.permissions.mc1219
+}
+
+// The server has other names for everything in Minecraft
+tasks.named('remapJar') {
+	inputFile = tasks.named('shadowJar').flatMap { it.archiveFile }
+	archiveClassifier = ''
+}
+tasks.named('shadowJar') {
+	archiveClassifier = 'dev'
+}

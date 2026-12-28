@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import de.manator.mypermissions.platform.PlatformPlayer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.level.storage.LevelResource;
 
 /**
@@ -13,7 +12,7 @@ import net.minecraft.world.level.storage.LevelResource;
  * @param platform The server
  * @param id The UUID and the name. The name is empty if the server doesn't know it.
  */
-record FabricPlayer(FabricPlatform platform, NameAndId id) implements PlatformPlayer {
+record FabricPlayer(FabricPlatform platform, PlayerId id) implements PlatformPlayer {
 
 	private ServerPlayer online() {
 		return platform.getServer().getPlayerList().getPlayer(id.id());
@@ -42,7 +41,7 @@ record FabricPlayer(FabricPlatform platform, NameAndId id) implements PlatformPl
 
 	@Override
 	public boolean isOp() {
-		return platform.getServer().getPlayerList().isOp(id);
+		return Game.isOp(platform.getServer().getPlayerList(), id);
 	}
 
 	@Override
@@ -53,6 +52,7 @@ record FabricPlayer(FabricPlatform platform, NameAndId id) implements PlatformPl
 	@Override
 	public boolean hasPermission(String permission) {
 		ServerPlayer player = online();
-		return player != null && platform.getPermissions().check(player, permission);
+		// If nobody decides, it depends on OP, because only the mod knows its default
+		return player != null && platform.getPermissions().check(player, permission).orElseGet(this::isOp);
 	}
 }

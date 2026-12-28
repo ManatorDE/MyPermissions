@@ -10,4 +10,4 @@ target/
 /web/src/test/web/node_modules/
 .gradle/
 build/
-/fabric/logs/
+/fabric*/logs/

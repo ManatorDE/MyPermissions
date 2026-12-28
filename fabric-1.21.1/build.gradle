@@ -1,0 +1,64 @@
+// The mod for Minecraft 1.21.1 to 1.21.8. src/shared also belongs to the module fabric-1.21.9.
+
+plugins {
+	alias(libs.plugins.fabric.loom.remap)
+	id 'mypermissions.fabric'
+}
+
+base {
+	archivesName = 'MyPermissions-Fabric-mc1.21.1-1.21.8'
+}
+
+fabricMod {
+	minecraft = '>=1.21.1 <=1.21.8'
+	java = 21
+	ownPermissionApi = false
+	extraMixins = ['StoredUserEntryInvoker']
+}
+
+sourceSets {
+	main {
+		java.srcDir 'src/shared/java'
+	}
+	test {
+		java.srcDir 'src/sharedTest/java'
+	}
+}
+
+loom {
+	createRemapConfigurations(sourceSets.test)
+}
+
+dependencies {
+	minecraft libs.minecraft.mc1211
+	mappings loom.officialMojangMappings()
+	modImplementation libs.fabric.loader
+	modImplementation libs.fabric.api.mc1211
+	// Mods that use it also bring it
+	modCompileOnly libs.fabric.permissions.mc1211
+
+	modTestImplementation libs.fabric.permissions.mc1211
+}
+
+// The server has other names for everything in Minecraft
+tasks.named('remapJar') {
+	inputFile = tasks.named('shadowJar').flatMap { it.archiveFile }
+	archiveClassifier = ''
+}
+tasks.named('shadowJar') {
+	archiveClassifier = 'dev'
+}
+
+// Runs on all versions of Minecraft 1.21
+tasks.register('remapTestmodJar', net.fabricmc.loom.task.RemapJarTask) {
+	inputFile = tasks.named('testmodJar').flatMap { it.archiveFile }
+	archiveBaseName = 'testmod-1.21'
+	archiveVersion = ''
+	addNestedDependencies = false
+}
+tasks.named('testmodJar') {
+	archiveClassifier = 'dev'
+}
+tasks.named('assemble') {
+	dependsOn 'remapTestmodJar'
+}

@@ -3,8 +3,9 @@
 //   SERVER_JAR       the launcher of a Fabric server
 //   FABRIC_API_JAR   the Fabric API for the version of the server
 //   FABRIC_MOD_JAR   the built mod
-//   TEST_MOD_JAR     the built test mod, fabric/build/libs/testmod.jar
+//   TEST_MOD_JAR     the built test mod, fabric/build/libs/testmod.jar or for Minecraft 1.21 fabric-1.21.1/build/libs/testmod-1.21.jar
 //   LEGACY_API_JAR   fabric-permissions-api, which some mods use instead of the API of Fabric. Without it, its test is skipped.
+//                    Minecraft 1.21 always needs it, because there is no other API.
 //   PLAYER_VERSION   the Minecraft version for the player. Without it, a simple player joins that can't type anything.
 //   DATABASE         the address of an empty MariaDB or MySQL database, for example localhost:3306/test, with
 //                    DATABASE_USER and DATABASE_PASSWORD. Without it, the test with a database is skipped.
@@ -23,6 +24,10 @@ assert.ok(SERVER_JAR && FABRIC_API_JAR && FABRIC_MOD_JAR && TEST_MOD_JAR,
   'SERVER_JAR, FABRIC_API_JAR, FABRIC_MOD_JAR and TEST_MOD_JAR have to be set')
 
 const results = resolve('results')
+const onlyLegacy = TEST_MOD_JAR.endsWith('testmod-1.21.jar')
+// The older API only has names with dots
+const HOME = onlyLegacy ? 'testmod.command.home' : 'testmod:command/home'
+const withBothApis = { skip: LEGACY_API_JAR && !onlyLegacy ? false : 'there is only one API' }
 const withChat = { skip: PLAYER_VERSION ? false : 'the player does not support this Minecraft version yet' }
 
 let server
@@ -52,11 +57,11 @@ async function leave () {
   await eventually('Steve to leave', () => server.lines.slice(start).some(line => line.includes('left the game')))
 }
 
-/** Lets the test mod ask for its permission testmod:command/home until it gets the expected answer */
+/** Lets the test mod ask for its permission until it gets the expected answer */
 async function permission (answer) {
   await eventually(`the permission to be ${answer}`, async () => {
-    await server.command('testcheck Steve', 'testmod:command/home of Steve: ')
-    return server.lines.findLast(line => line.includes('testmod:command/home of Steve: ')).endsWith(answer)
+    await server.command('testcheck Steve', `${HOME} of Steve: `)
+    return server.lines.findLast(line => line.includes(`${HOME} of Steve: `)).endsWith(answer)
   })
 }
 
@@ -114,14 +119,14 @@ describe('player without mods', () => {
     await server.command('group add Admin testmod.command.home', 'was added to the group Admin!')
     await permission('TRUE')
 
-    await server.command('permissions negate Steve testmod:command/home', 'testmod:command/home')
+    await server.command(`permissions negate Steve ${HOME}`, HOME)
     await permission('FALSE')
     await server.command('mp check Steve testmod.command.home', "doesn't have the permission")
-    await server.command('permissions removenegation Steve testmod:command/home', 'testmod:command/home')
+    await server.command(`permissions removenegation Steve ${HOME}`, HOME)
     await permission('TRUE')
   })
 
-  test('mods with the older API get permissions, too', { skip: LEGACY_API_JAR ? false : 'LEGACY_API_JAR is not set' }, async () => {
+  test('mods with the older API get permissions, too', withBothApis, async () => {
     await server.command('testcheck Steve', 'testmod.legacy of Steve: DEFAULT')
     await server.command('group add Admin testmod.legacy', 'was added to the group Admin!')
     await eventually('the permission', async () => {
@@ -180,8 +185,8 @@ describe('offline', () => {
   before(leave)
 
   test('other mods can ask for players who are offline', async () => {
-    await server.command('testcheck Steve', 'testmod:command/home of Steve: TRUE')
-    if (LEGACY_API_JAR) await server.command('testcheck Steve', 'testmod.legacy of Steve: TRUE')
+    await server.command('testcheck Steve', `${HOME} of Steve: TRUE`)
+    if (!withBothApis.skip) await server.command('testcheck Steve', 'testmod.legacy of Steve: TRUE')
   })
 
   test('the world keeps no team', async () => {
