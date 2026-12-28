@@ -3,10 +3,12 @@ package testmod;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import me.lucko.fabric.api.permissions.v0.Permissions;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.permission.v1.PermissionContext;
 import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -48,11 +50,29 @@ public class TestMod implements DedicatedServerModInitializer {
 
 	private static void check(MinecraftServer server, String name) {
 		ServerPlayer online = server.getPlayerList().getPlayerByName(name);
+		if (FabricLoader.getInstance().isModLoaded("fabric-permissions-api-v0")) {
+			LegacyCheck.run(server, name);
+		}
 		if (online != null) {
 			LOGGER.info("{} of {}: {}", HOME, name, online.checkPermission(HOME));
 			return;
 		}
 		server.services().nameToIdCache().get(name).ifPresent(player -> PermissionContext.offlinePlayer(player, server)
 				.thenAccept(offline -> LOGGER.info("{} of {}: {}", HOME, name, offline.checkPermission(HOME))));
+	}
+
+	/** Asks through the older API, only if it is there */
+	private static final class LegacyCheck {
+		private static final String PERMISSION = "testmod.legacy";
+
+		static void run(MinecraftServer server, String name) {
+			ServerPlayer online = server.getPlayerList().getPlayerByName(name);
+			if (online != null) {
+				LOGGER.info("{} of {}: {}", PERMISSION, name, Permissions.getPermissionValue(online, PERMISSION));
+				return;
+			}
+			server.services().nameToIdCache().get(name).ifPresent(player -> Permissions.getPermissionValue(player.id(), PERMISSION)
+					.thenAccept(value -> LOGGER.info("{} of {}: {}", PERMISSION, name, value)));
+		}
 	}
 }

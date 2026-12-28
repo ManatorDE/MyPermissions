@@ -4,6 +4,7 @@
 //   FABRIC_API_JAR   the Fabric API for the version of the server
 //   FABRIC_MOD_JAR   the built mod
 //   TEST_MOD_JAR     the built test mod, fabric/build/libs/testmod.jar
+//   LEGACY_API_JAR   fabric-permissions-api, which some mods use instead of the API of Fabric. Without it, its test is skipped.
 //   PLAYER_VERSION   the Minecraft version for the player. Without it, a simple player joins that can't type anything.
 //   DATABASE         the address of an empty MariaDB or MySQL database, for example localhost:3306/test, with
 //                    DATABASE_USER and DATABASE_PASSWORD. Without it, the test with a database is skipped.
@@ -17,7 +18,7 @@ import mineflayer from 'mineflayer'
 import { joinRaw } from './raw-player.js'
 import { eventually, FabricServer, WEB_PASSWORD, WEB_USER } from './server.js'
 
-const { SERVER_JAR, FABRIC_API_JAR, FABRIC_MOD_JAR, TEST_MOD_JAR, PLAYER_VERSION, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
+const { SERVER_JAR, FABRIC_API_JAR, FABRIC_MOD_JAR, TEST_MOD_JAR, LEGACY_API_JAR, PLAYER_VERSION, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
 assert.ok(SERVER_JAR && FABRIC_API_JAR && FABRIC_MOD_JAR && TEST_MOD_JAR,
   'SERVER_JAR, FABRIC_API_JAR, FABRIC_MOD_JAR and TEST_MOD_JAR have to be set')
 
@@ -70,7 +71,7 @@ const UNKNOWN = 'Unknown or incomplete command'
 
 before(async () => {
   await mkdir(results, { recursive: true })
-  server = await FabricServer.create(resolve(SERVER_JAR), [FABRIC_API_JAR, FABRIC_MOD_JAR, TEST_MOD_JAR].map(jar => resolve(jar)))
+  server = await FabricServer.create(resolve(SERVER_JAR), [FABRIC_API_JAR, FABRIC_MOD_JAR, TEST_MOD_JAR, LEGACY_API_JAR].filter(Boolean).map(jar => resolve(jar)))
   await server.start()
 })
 
@@ -118,6 +119,15 @@ describe('player without mods', () => {
     await server.command('mp check Steve testmod.command.home', "doesn't have the permission")
     await server.command('permissions removenegation Steve testmod:command/home', 'testmod:command/home')
     await permission('TRUE')
+  })
+
+  test('mods with the older API get permissions, too', { skip: LEGACY_API_JAR ? false : 'LEGACY_API_JAR is not set' }, async () => {
+    await server.command('testcheck Steve', 'testmod.legacy of Steve: DEFAULT')
+    await server.command('group add Admin testmod.legacy', 'was added to the group Admin!')
+    await eventually('the permission', async () => {
+      await server.command('testcheck Steve', 'testmod.legacy of Steve: ')
+      return server.lines.findLast(line => line.includes('testmod.legacy of Steve: ')).endsWith('TRUE')
+    })
   })
 
   test('commands appear and disappear with the permission', withChat, async () => {
@@ -171,6 +181,7 @@ describe('offline', () => {
 
   test('other mods can ask for players who are offline', async () => {
     await server.command('testcheck Steve', 'testmod:command/home of Steve: TRUE')
+    if (LEGACY_API_JAR) await server.command('testcheck Steve', 'testmod.legacy of Steve: TRUE')
   })
 
   test('the world keeps no team', async () => {

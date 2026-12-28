@@ -20,8 +20,11 @@ dependencies {
 	minecraft libs.minecraft
 	implementation libs.fabric.loader
 	implementation libs.fabric.api
+	// Mods that use it also bring it
+	compileOnly libs.fabric.permissions.legacy
 
 	testImplementation libs.fabric.loader.junit
+	testImplementation libs.fabric.permissions.legacy
 	testImplementation libs.mockito
 }
 

@@ -73,6 +73,9 @@ public class FabricMod implements DedicatedServerModInitializer {
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> whileRunning(
 				updater -> updater.leave(handler.getPlayer().getUUID(), handler.getPlayer())));
 		PermissionEvents.ON_REQUEST.register(platform.getPermissions());
+		if (FabricLoader.getInstance().isModLoaded(LegacyPermissions.MOD)) {
+			LegacyPermissions.register(this);
+		}
 		PermissionEvents.PREPARE_OFFLINE_PLAYER.register((context, server) -> prepareOffline(context));
 	}
 
@@ -153,8 +156,19 @@ public class FabricMod implements DedicatedServerModInitializer {
 	 * @param context What the mod knows about the player
 	 * @return What has to be added to the context
 	 */
-	CompletableFuture<Consumer<MutablePermissionContext>> prepareOffline(PermissionContext context) {
-		CompletableFuture<Consumer<MutablePermissionContext>> result = new CompletableFuture<>();
+	private CompletableFuture<Consumer<MutablePermissionContext>> prepareOffline(PermissionContext context) {
+		return loadPermissions(context.uuid(), context.get(PermissionContext.NAME))
+				.thenApply(found -> found == null ? null : target -> target.set(FabricPermissions.OFFLINE, found));
+	}
+
+	/**
+	 * Loads the permissions of any player, also if the player is offline
+	 * @param player The UUID of the player
+	 * @param knownName The name, null if it isn't known
+	 * @return The permissions in lower case, false if they are negated. Null if nothing is saved for the player.
+	 */
+	CompletableFuture<Map<String, Boolean>> loadPermissions(UUID player, String knownName) {
+		CompletableFuture<Map<String, Boolean>> result = new CompletableFuture<>();
 		if (RUNNING.get() != this) {
 			result.complete(null);
 			return result;
@@ -162,17 +176,19 @@ public class FabricMod implements DedicatedServerModInitializer {
 		platform.runAsync(() -> {
 			Map<String, Boolean> permissions = null;
 			try {
-				String known = context.get(PermissionContext.NAME);
-				String name = known != null ? known : platform.getName(context.uuid());
-				if (name != null && core.isReady() && core.canApply(context.uuid(), name)) {
+				String name = knownName != null ? knownName : platform.getName(player);
+				if (name != null && core.isReady() && core.canApply(player, name)) {
 					permissions = PermissionResolver.resolve(core.getGroups(name), core.getPlayerHandler().getData(name));
 				}
 			} finally {
-				Map<String, Boolean> found = permissions;
-				result.complete(found == null ? null : target -> target.set(FabricPermissions.OFFLINE, found));
+				result.complete(permissions);
 			}
 		});
 		return result;
+	}
+
+	FabricPermissions getPermissions() {
+		return platform.getPermissions();
 	}
 
 	/**

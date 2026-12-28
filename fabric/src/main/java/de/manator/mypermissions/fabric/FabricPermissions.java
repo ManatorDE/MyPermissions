@@ -37,8 +37,11 @@ class FabricPermissions implements PermissionEvents.OnRequest {
 	 */
 	private static final int MAX_KNOWN = 2000;
 
+	private static final Identifier NO_KEY = Identifier.fromNamespaceAndPath("mypermissions", "no_key");
+
 	/**
-	 * All permissions that mods asked for, by the name they have in MyPermissions
+	 * All permissions that mods asked for, by the name they have in MyPermissions. The key is {@link #NO_KEY}
+	 * if a mod only used the older API.
 	 */
 	private final Map<String, Identifier> known = new ConcurrentHashMap<>();
 
@@ -65,17 +68,9 @@ class FabricPermissions implements PermissionEvents.OnRequest {
 
 	@Override
 	public <T> T handlePermissionRequest(PermissionContext context, PermissionNode<T> permission) {
-		if (context.type() != PermissionContext.Type.PLAYER) {
-			return null;
-		}
 		String name = getName(permission.key());
-		if (known.size() < MAX_KNOWN) {
-			known.putIfAbsent(name, permission.key());
-		}
-		Map<String, Boolean> permissions = online.apply(context.uuid());
-		if (permissions == null) {
-			permissions = context.get(OFFLINE);
-		}
+		remember(name, permission.key());
+		Map<String, Boolean> permissions = find(context);
 		if (permissions == null) {
 			return null;
 		}
@@ -95,6 +90,37 @@ class FabricPermissions implements PermissionEvents.OnRequest {
 	}
 
 	/**
+	 * Gets a permission for the older API, where mods use names with dots
+	 * @param permissions The permissions of the player, null if they aren't known
+	 * @param permission The name
+	 * @return DEFAULT if it isn't set in MyPermissions
+	 */
+	TriState get(Map<String, Boolean> permissions, String permission) {
+		String name = permission.toLowerCase(Locale.ROOT);
+		remember(name, NO_KEY);
+		return permissions == null ? TriState.DEFAULT : TriState.of(permissions.get(name));
+	}
+
+	private void remember(String name, Identifier key) {
+		if (known.size() < MAX_KNOWN) {
+			known.merge(name, key, (before, now) -> before == NO_KEY ? now : before);
+		}
+	}
+
+	/**
+	 * Gets everything that is set for somebody who needs a permission
+	 * @param context Who it is
+	 * @return The permissions in lower case, null if it isn't a player or nothing is known
+	 */
+	Map<String, Boolean> find(PermissionContext context) {
+		if (context.type() != PermissionContext.Type.PLAYER) {
+			return null;
+		}
+		Map<String, Boolean> permissions = online.apply(context.uuid());
+		return permissions == null ? context.get(OFFLINE) : permissions;
+	}
+
+	/**
 	 * Checks a permission like a mod would do it
 	 * @param player The player
 	 * @param permission The name, with dots or like on Fabric
@@ -106,7 +132,7 @@ class FabricPermissions implements PermissionEvents.OnRequest {
 		if (key == null) {
 			key = Identifier.tryParse(name.indexOf(':') < 0 ? name.replaceFirst("\\.", ":") : name);
 		}
-		TriState result = key == null ? TriState.DEFAULT : player.checkPermission(key);
+		TriState result = key == NO_KEY ? LegacyPermissions.check(player, name) : key == null ? TriState.DEFAULT : player.checkPermission(key);
 		return result.orElseGet(() -> player.level().getServer().getPlayerList().isOp(player.nameAndId()));
 	}
 

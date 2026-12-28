@@ -283,11 +283,12 @@ jobs:
       matrix:
         include:
           # All versions that fabric.mod.json allows. Without "player", a simple player joins that can't type anything.
-          - { minecraft: 26.1.2, api: 0.155.5+26.1.2, player: 26.1.2 }
-          - { minecraft: "26.2", api: 0.161.2+26.2, player: "" }
-          - { minecraft: "26.3", api: 0.170.0+26.3, player: "" }
-          - { minecraft: "26.4", api: 0.169.4+26.4, player: "" }
-          - { minecraft: 26.4.1, api: 0.170.1+26.4.1, player: "" }
+          # "legacy" is for mods with the older permission API. One server doesn't have it, because it is optional.
+          - { minecraft: 26.1.2, api: 0.155.5+26.1.2, player: 26.1.2, legacy: true }
+          - { minecraft: "26.2", api: 0.161.2+26.2, player: "", legacy: true }
+          - { minecraft: "26.3", api: 0.170.0+26.3, player: "", legacy: false }
+          - { minecraft: "26.4", api: 0.169.4+26.4, player: "", legacy: true }
+          - { minecraft: 26.4.1, api: 0.170.1+26.4.1, player: "", legacy: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -325,11 +326,13 @@ jobs:
           PLAYER_VERSION: ${{ matrix.player }}
           VERSION: ${{ needs.build.outputs.version }}
           TEST_MOD_JAR: ../dist/testmod.jar
+          LEGACY: ${{ matrix.legacy }}
           DATABASE: 127.0.0.1:3306/test
           DATABASE_USER: test
           DATABASE_PASSWORD: test
         run: |
           export SERVER_JAR="$RUNNER_TEMP/fabric/server.jar" FABRIC_API_JAR="$RUNNER_TEMP/fabric/fabric-api.jar"
+          if [ "$LEGACY" = true ]; then export LEGACY_API_JAR="$RUNNER_TEMP/fabric/legacy-api.jar"; fi
           FABRIC_MOD_JAR="../dist/MyPermissions-Fabric-$VERSION.jar" npm run test:fabric
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

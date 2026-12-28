@@ -18,6 +18,8 @@ essentialsx = "net.essentialsx:EssentialsX:2.21.2"
 fabric-api = { module = "net.fabricmc.fabric-api:fabric-api", version.ref = "fabric-api" }
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
 fabric-loader-junit = { module = "net.fabricmc:fabric-loader-junit", version.ref = "fabric-loader" }
+# The permission API from before Fabric had its own one. Many mods still bring it.
+fabric-permissions-legacy = "me.lucko:fabric-permissions-api:0.7.2"
 findsecbugs = "com.h3xstream.findsecbugs:findsecbugs-plugin:1.14.0"
 # Every Minecraft server brings it. This is the version of the oldest supported one.
 gson = "com.google.code.gson:gson:2.11.0"
