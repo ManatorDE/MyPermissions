@@ -2,20 +2,27 @@ package de.manator.mypermissions.web;
 
 import static de.manator.mypermissions.web.Components.path;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
 import de.manator.mypermissions.Main;
+import de.manator.mypermissions.commands.Arguments;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.permissions.KnownPermissions;
+import de.manator.mypermissions.players.PlayerData.Kind;
 import de.manator.mypermissions.players.PlayerHandler;
 
 /**
@@ -28,6 +35,18 @@ class Pages {
      */
     private static final List<Map.Entry<String, String>> MENU = List.of(Map.entry("/", "Overview"), Map.entry("/groups", "Groups"),
             Map.entry("/players", "Players"), Map.entry("/manage", "Settings"));
+
+    /**
+     * How many players are on one page
+     */
+    private static final int PAGE_SIZE = 50;
+
+    /**
+     * How many players the page of a group shows
+     */
+    private static final int MEMBERS = 10;
+
+    private static final int SUGGESTIONS = 20;
 
     private final Main main;
 
@@ -43,7 +62,9 @@ class Pages {
                 "online", online.size(),
                 "slots", Bukkit.getMaxPlayers(),
                 "known", main.getPlayerHandler().getPlayers().size(),
-                "players", Components.rows(online, this::playerRow, "Nobody is online."),
+                "players", Html.join(
+                        Components.rows(online.subList(0, Math.min(PAGE_SIZE, online.size())), this::playerRow, "Nobody is online."),
+                        online.size() > PAGE_SIZE ? Components.more("/players", "Show all players") : Html.EMPTY),
                 "groups", Components.rows(groups(), this::groupRow, "There are no groups yet. Create one on the page Groups."),
                 "default", defaultGroup == null ? "New players join no group, because no default group is set."
                         : "New players join the group " + defaultGroup.getName() + "."));
@@ -54,51 +75,120 @@ class Pages {
                 "heading", Components.heading("Groups", Components.buttonLink("Create group", "/create-group")),
                 "lead", "Highest rank first. Players in several groups show the prefix and suffix of the highest one.",
                 "filter", Components.filter("Search groups"),
-                "rows", Components.rows(groups(), this::groupRow, "There are no groups yet. Create the first one.")));
+                "rows", Components.rows(groups(), this::groupRow, "There are no groups yet. Create the first one."),
+                "pager", Html.EMPTY));
     }
 
-    Page playerList() {
-        List<String> players = new ArrayList<>(main.getPlayerHandler().getPlayers());
-        players.sort(String.CASE_INSENSITIVE_ORDER);
+    /**
+     * The players, optionally only those of a group or with a text in their name
+     */
+    Page playerList(Form query) {
+        String text = query.text("q").trim();
+        Group group = main.getGroupHandler().getGroup(query.text("group"));
+        List<String> players = findPlayers(text, group);
+
+        int pages = Math.max(1, (players.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+        int page = Math.clamp(query.number("page", 1), 1, pages);
+        List<String> visible = players.subList((page - 1) * PAGE_SIZE, Math.min(page * PAGE_SIZE, players.size()));
+
+        String groupName = group == null ? "" : group.getName();
+        List<String> choices = new ArrayList<>(List.of(""));
+        groups().forEach(g -> choices.add(g.getName()));
+        Html search = Template.render("components/player-search",
+                "text", Components.input("q", "search", "Name", "", text, Map.of()),
+                "group", Components.select("group", "Group", "", choices, name -> name, name -> name.isEmpty() ? "All groups" : name, groupName));
+
         return new Page("Players", "/players", Template.render("pages/list",
                 "heading", Components.heading("Players"),
-                "lead", "Everyone who has joined the server.",
-                "filter", Components.filter("Search players"),
-                "rows", Components.rows(players, this::playerRow, "Nobody has joined the server yet.")));
+                "lead", players.size() + (players.size() == 1 ? " player" : " players"),
+                "filter", search,
+                "rows", Components.rows(visible, this::playerRowWithStatus, main.getPlayerHandler().getPlayers().isEmpty()
+                        ? "Nobody has joined the server yet." : "No player matches. Try a shorter name or all groups."),
+                "pager", Components.pager(page, pages, number -> "/players?q=" + encode(text) + "&group=" + encode(groupName) + "&page=" + number)));
+    }
+
+    /**
+     * Gets the names of the first players that match a text, for suggestions while typing
+     */
+    List<String> suggestPlayers(String text) {
+        return findPlayers(text.trim(), null).stream().limit(SUGGESTIONS).toList();
+    }
+
+    /**
+     * Gets the permissions of the server with their descriptions
+     *
+     * @param text Only gets the first ones that contain it, or all if it is empty
+     */
+    Map<String, String> suggestPermissions(String text) {
+        Map<String, String> known = KnownPermissions.get();
+        if (text.isBlank()) {
+            return known;
+        }
+        String part = text.trim().toLowerCase(Locale.ROOT);
+        Map<String, String> found = new LinkedHashMap<>();
+        known.entrySet().stream().filter(entry -> entry.getKey().toLowerCase(Locale.ROOT).contains(part)).limit(SUGGESTIONS)
+                .forEach(entry -> found.put(entry.getKey(), entry.getValue()));
+        return found;
+    }
+
+    private List<String> findPlayers(String text, Group group) {
+        PlayerHandler ph = main.getPlayerHandler();
+        String part = text.toLowerCase(Locale.ROOT);
+        return (group == null ? ph.getPlayers() : ph.getPlayers(group)).stream()
+                .filter(name -> name.toLowerCase(Locale.ROOT).contains(part)).sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
     Page group(Group g) {
         GroupHandler gh = main.getGroupHandler();
-        PlayerHandler ph = main.getPlayerHandler();
         String name = g.getName();
+        List<String> members = main.getPlayerHandler().getPlayers(g);
 
-        List<String> members = new ArrayList<>();
-        List<String> others = new ArrayList<>();
-        ph.getPlayers().stream().sorted(String.CASE_INSENSITIVE_ORDER)
-                .forEach(player -> (ph.getGroups(player).contains(name) ? members : others).add(player));
+        List<Group> ancestors = g.getLineage().reversed().stream().skip(1).toList();
 
-        Html permissions = Components.panel("Permissions", Components.permissionForm(path("groups", name, "permissions"), "",
-                gh.getPermissions(g), gh.getNegatedPermissions(g)));
+        Html permissions = Components.panel("Permissions", Components.permissionForm(path("groups", name, "permissions"),
+                ancestors.isEmpty() ? "" : "Also has the permissions of " + names(ancestors) + ", unless you set them differently here.",
+                gh.getPermissions(g), gh.getNegatedPermissions(g), Map.of(), Map.of()));
 
         Html settings = Components.panel("Settings", Components.form(path("groups", name, "settings"), "Save settings",
-                Template.render("components/preview", "name-tag", groupTag(g)),
-                Components.input("group-prefix", "text", "Prefix", "", editable(g.getPrefix()), Map.of("data-preview", "prefix")),
-                Components.input("group-suffix", "text", "Suffix", "", editable(g.getSuffix()), Map.of("data-preview", "suffix")),
-                Components.input("group-rank", "number", "Rank", "The highest rank decides on prefix and suffix", g.getRank(), Map.of()),
-                Components.check("group-default", "Default group", "New players join it automatically", isDefault(g)),
+                Template.render("components/preview", "text", "Players of this group look like this:", "name-tag", groupTag(g)),
+                Components.input("group-prefix", "text", "Prefix", "", editable(g.getPrefix()),
+                        previewed("prefix", g.getShownPrefix())),
+                Components.input("group-suffix", "text", "Suffix", "", editable(g.getSuffix()),
+                        previewed("suffix", g.getShownSuffix())),
+                Components.input("group-rank", "number", "Rank", main.getConfigFile().isRankDecisive()
+                        ? "The highest rank decides on permissions, prefix and suffix" : "The highest rank decides on prefix and suffix", g.getRank(), Map.of()),
+                Components.check("group-default", "Default group", "Players join it automatically, those who are online immediately", isDefault(g)),
                 Components.check("group-op", "OP", "All players of the group become operators", g.isOp())));
 
+        List<Group> children = gh.getChildren(g);
+        List<String> parents = new ArrayList<>(List.of(""));
+        groups().stream().filter(other -> !other.getLineage().contains(g)).forEach(other -> parents.add(other.getName()));
+        Html inheritance = Components.panel("Inheritance",
+                Components.form(path("groups", name, "parent"), "Save inheritance",
+                        Components.select("parent", "Inherits from", "Permissions, and prefix and suffix if this group has none. Not rank and OP.",
+                                parents, value -> value, value -> value.isEmpty() ? "No group" : value,
+                                g.getParent() == null ? "" : g.getParent().getName())),
+                ancestors.isEmpty() ? Html.EMPTY : Components.rows(ancestors, this::ancestorRow, ""),
+                Components.note(children.isEmpty() ? "" : "Passed on to " + names(children) + "."));
+
         Html players = Components.panel("Players: " + members.size(),
-                Components.form(path("groups", name, "add-player"), "Add player", playerSelect("player-name", "Add", others)),
-                Components.form(path("groups", name, "remove-player"), "Remove player", playerSelect("remove-player-name", "Remove", members)));
+                Components.form(path("groups", name, "add-player"), "Add player",
+                        Components.input("player-name", "text", "Player", "", "", Map.of("required", "", "autocomplete", "off", "data-suggest", "/api/players")),
+                        Components.duration("duration")),
+                Components.rows(members.subList(0, Math.min(MEMBERS, members.size())),
+                        player -> Components.item(Components.avatar(player), path("players", player), player, end(player, Kind.GROUP, name),
+                                Components.itemAction(path("groups", name, "remove-player"), "player-name", player, "Remove")),
+                        "Nobody is in this group yet."),
+                members.size() > MEMBERS ? Components.more("/players?group=" + encode(name), "Show all " + members.size() + " players") : Html.EMPTY);
 
         Html delete = Components.panel("Delete group", Components.dangerForm(path("groups", name, "delete"), "Delete group",
-                "Delete the group " + name + "? This can't be undone."));
+                "Delete the group " + name + "? This can't be undone."
+                        + (children.isEmpty() ? "" : " These groups lose what they inherit from it: " + names(children) + ".")));
 
         return new Page(name, "/groups", Template.render("pages/manage",
                 "heading", Components.heading(name),
                 "first", permissions,
-                "second", Html.join(settings, players, delete)));
+                "second", Html.join(settings, inheritance, players, delete)));
     }
 
     Page player(String player) {
@@ -106,16 +196,39 @@ class Pages {
         List<ChatColor> colors = Arrays.stream(ChatColor.values()).filter(color -> color.isColor() || color == ChatColor.RESET).toList();
 
         Html permissions = Components.panel("Permissions", Components.permissionForm(path("players", player, "permissions"),
-                "These permissions are stronger than those of the groups.", ph.getPermissions(player), ph.getNegatedPermissions(player)));
+                "These permissions are stronger than those of the groups.", ph.getPermissions(player), ph.getNegatedPermissions(player),
+                ends(player, Kind.PERMISSION), ends(player, Kind.NEGATION)));
 
-        Html color = Components.panel("Name", Components.form(path("players", player, "name-color"), "Save color",
-                Components.select("name-color", "Name color", "", colors, c -> String.valueOf(c.getChar()), Pages::label,
-                        String.valueOf(ph.getPlayerNameColor(player).getChar()))));
+        Html temporary = Components.panel("Add a permission for some time", Components.form(path("players", player, "add-permission"), "Add permission",
+                Components.input("permission", "text", "Permission", "", "",
+                        Map.of("required", "", "autocomplete", "off", "spellcheck", "false", "data-suggest", "/api/permissions")),
+                Components.select("effect", "Effect", "", List.of("allow", "deny"), value -> value, value -> value.equals("allow") ? "Allow" : "Deny", ""),
+                Components.duration("permission-duration")));
+
+        List<String> memberOf = ph.getGroups(player);
+        List<Group> own = groups().stream().filter(g -> memberOf.contains(g.getName())).toList();
+        // The time can be extended
+        List<String> others = groups().stream().filter(g -> !own.contains(g) || !end(player, Kind.GROUP, g.getName()).isEmpty())
+                .map(Group::getName).toList();
+        Html groups = Components.panel("Groups",
+                Components.rows(own, g -> Components.item(Components.rank(g.getRank()), path("groups", g.getName()), g.getName(),
+                        end(player, Kind.GROUP, g.getName()), Components.itemAction(path("players", player, "remove-group"), "group", g.getName(), "Remove")),
+                        player + " is in no group."),
+                others.isEmpty() ? Html.EMPTY : Components.form(path("players", player, "add-group"), "Add to group",
+                        Components.select("group", "Group", "", others, name -> name, name -> name, ""),
+                        Components.duration("duration")));
+
+        Html settings = Components.panel("Settings", Components.form(path("players", player, "settings"), "Save settings",
+                Template.render("components/preview", "text", player + " looks like this:", "name-tag", playerTag(player)),
+                Components.select("name-color", "Name color", own.isEmpty() ? "Only shows for players in a group" : "", colors,
+                        color -> String.valueOf(color.getChar()), Pages::label, String.valueOf(ph.getPlayerNameColor(player).getChar()),
+                        own.isEmpty() ? Map.of() : Map.of("data-preview", "color")),
+                Components.check("exclude", "Keep out of the default group", "The player doesn't join it automatically", ph.isExcluded(player))));
 
         return new Page(player, "/players", Template.render("pages/manage",
                 "heading", Components.heading(player, Components.avatar(player)),
-                "first", permissions,
-                "second", color));
+                "first", Html.join(permissions, temporary),
+                "second", Html.join(groups, settings)));
     }
 
     Page createGroup() {
@@ -127,7 +240,7 @@ class Pages {
                         Components.input("new-group-name", "text", "Name", "Letters, digits, _ and -", "",
                                 Map.of("required", "", "autofocus", "", "autocomplete", "off", "pattern", "[\\p{L}\\p{N}_\\-]+",
                                         "title", "Only letters, digits, _ and -")),
-                        Components.select("new-group-super", "Copy from", "Takes over the allowed permissions and the rank once", templates,
+                        Components.select("new-group-super", "Copy from", "Takes over the permissions and the rank once", templates,
                                 name -> name, name -> name.isEmpty() ? "No group" : name, ""))));
     }
 
@@ -172,13 +285,85 @@ class Pages {
                 isDefault(g) ? Components.badge("Default") : Html.EMPTY, g.isOp() ? Components.badge("OP") : Html.EMPTY);
     }
 
+    /**
+     * A group from which another one inherits
+     */
+    private Html ancestorRow(Group g) {
+        GroupHandler gh = main.getGroupHandler();
+        return Components.row(path("groups", g.getName()), Components.rank(g.getRank()), g.getName(),
+                Components.note(gh.getPermissions(g).size() + " allowed, " + gh.getNegatedPermissions(g).size() + " denied"));
+    }
+
     private Html playerRow(String player) {
-        return Components.row(path("players", player), Components.avatar(player), player);
+        return Components.row(path("players", player), Components.avatar(player), player, playerTag(player));
+    }
+
+    /**
+     * A row for lists that also have offline players
+     */
+    private Html playerRowWithStatus(String player) {
+        return Components.row(path("players", player), Components.avatar(player), player, playerTag(player),
+                Bukkit.getPlayerExact(player) != null ? Components.badge("Online") : Html.EMPTY);
     }
 
     private Html groupTag(Group g) {
-        return Components.nameTag(new NameTag(nonNull(g.getPrefix()), "Player", ChatColor.WHITE, nonNull(g.getSuffix()),
+        return nameTag(g, "Player", ChatColor.WHITE);
+    }
+
+    /**
+     * Shows a player with the prefix and suffix of the highest group, see {@link Main#reloadPlayer}
+     */
+    private Html playerTag(String player) {
+        PlayerHandler ph = main.getPlayerHandler();
+        Group highest = null;
+        for (String name : ph.getGroups(player)) {
+            Group g = main.getGroupHandler().getGroup(name);
+            if (g != null && (highest == null || highest.getRank() < g.getRank())) {
+                highest = g;
+            }
+        }
+        // Without a group, the plugin leaves the name as it is
+        return nameTag(highest, player, highest == null ? ChatColor.WHITE : ph.getPlayerNameColor(player));
+    }
+
+    private Html nameTag(Group g, String player, ChatColor color) {
+        return Components.nameTag(new NameTag(g == null ? "" : nonNull(g.getShownPrefix()), player, color,
+                g == null ? "" : nonNull(g.getShownSuffix()),
                 main.getConfigFile().isPrefixSpaceEnabled(), main.getConfigFile().isSuffixSpaceEnabled()));
+    }
+
+    /**
+     * Lets a field for the prefix or suffix update the preview. If it is empty, it shows what the group inherits.
+     */
+    private static Map<String, String> previewed(String part, String shown) {
+        return Map.of("data-preview", part, "placeholder", editable(shown));
+    }
+
+    /**
+     * Tells when something of a player ends
+     *
+     * @return For example "until 2027-01-31 12:00, 29d 3h left", empty if it is permanent
+     */
+    private String end(String player, Kind kind, String value) {
+        return Arguments.describeEnd(main.getPlayerHandler().getData(player).getExpiry(kind, value)).replaceAll("^ \\(|\\)$", "");
+    }
+
+    /**
+     * Gets everything in one of the lists of a player that is not permanent, and when it ends
+     */
+    private Map<String, String> ends(String player, Kind kind) {
+        Map<String, String> ends = new TreeMap<>();
+        for (String value : main.getPlayerHandler().getData(player).get(kind)) {
+            String end = end(player, kind, value);
+            if (!end.isEmpty()) {
+                ends.put(value, end);
+            }
+        }
+        return ends;
+    }
+
+    private static String names(List<Group> groups) {
+        return String.join(", ", groups.stream().map(Group::getName).toList());
     }
 
     /**
@@ -193,8 +378,8 @@ class Pages {
         return defaultGroup != null && defaultGroup.getName().equals(g.getName());
     }
 
-    private static Html playerSelect(String id, String label, List<String> players) {
-        return Components.select(id, label, "", players, name -> name, name -> name, "");
+    private static String encode(String text) {
+        return URLEncoder.encode(text, StandardCharsets.UTF_8);
     }
 
     /**
