@@ -1,6 +1,7 @@
 package de.manator.mypermissions.players;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.players.PermissionResolver.Setting;
 
 class PermissionResolverTest {
 
@@ -79,5 +81,46 @@ class PermissionResolverTest {
 	@Test
 	void theInternalPermissionOfAPlayerCanNotBeGranted() {
 		assertTrue(PermissionResolver.resolve(List.of(), player(List.of("MyPermissions.player.x"), List.of())).isEmpty());
+	}
+
+	@Test
+	void theHigherRankDecides() {
+		Group admin = group("Admin", List.of("a"), List.of());
+		Group player = group("Player", List.of(), List.of("a"));
+		groups.setRank(admin, 10);
+
+		List<Group> saved = List.of(admin, player);
+
+		assertEquals(Map.of("a", true), PermissionResolver.resolve(PermissionResolver.sort(saved, true), PlayerData.EMPTY));
+		assertEquals(Map.of("a", false), PermissionResolver.resolve(PermissionResolver.sort(saved, false), PlayerData.EMPTY));
+	}
+
+	@Test
+	void betweenEqualRanksTheLastGroupDecides() {
+		Group first = group("First", List.of("a"), List.of());
+		Group second = group("Second", List.of(), List.of("a"));
+
+		assertEquals(Map.of("a", false),
+				PermissionResolver.resolve(PermissionResolver.sort(List.of(first, second), true), PlayerData.EMPTY));
+	}
+
+	@Test
+	void findsPermissionsInsideOfOthers() {
+		Map<String, Map<String, Boolean>> registered = Map.of(
+				"shop.*", Map.of("shop.user", true, "shop.closed", false),
+				"shop.user", Map.of("shop.buy", true, "shop.*", true)); // The loop must not hang
+
+		Setting granted = new Setting(null, "Shop.*", true);
+		Setting negated = new Setting(null, "shop.*", false);
+
+		assertEquals(true, effect(granted, "shop.buy", registered));
+		assertEquals(false, effect(granted, "shop.closed", registered));
+		assertEquals(false, effect(negated, "shop.buy", registered));
+		assertEquals(true, effect(negated, "shop.closed", registered));
+		assertNull(effect(granted, "other", registered));
+	}
+
+	private static Boolean effect(Setting setting, String permission, Map<String, Map<String, Boolean>> registered) {
+		return PermissionResolver.effect(setting, permission, node -> registered.getOrDefault(node, Map.of()));
 	}
 }

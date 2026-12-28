@@ -39,6 +39,7 @@ public class ConfigFile {
 	 */
 	public ConfigFile(File dataFolder, String name) {
 		this.config = new File(dataFolder.getAbsolutePath() + "/" + name);
+		boolean newServer = !config.exists();
 		if(!config.exists()) {
 			try {
 				config.createNewFile();
@@ -73,6 +74,10 @@ public class ConfigFile {
         }
         if(getStringField("Prefix-Space") == null) {
             setField("Prefix-Space", "false");
+        }
+        if(getStringField("Rank-Decides") == null) {
+            // Permissions of existing servers must not change until somebody runs /mp migrate
+            setField("Rank-Decides", newServer);
         }
         if(getStringField("UUID-Check") == null) {
             setField("UUID-Check", "true");
@@ -250,6 +255,18 @@ public class ConfigFile {
      */
     public boolean isUuidCheckEnabled() {
         return getField("UUID-Check");
+    }
+
+    /**
+     * Checks which group wins if two groups disagree about a permission
+     * @return True if it is the one with the higher rank, false if it is the last one of the player, like before version 2.0.0
+     */
+    public boolean isRankDecisive() {
+        return getField("Rank-Decides");
+    }
+
+    public void setRankDecisive(boolean decisive) {
+        setField("Rank-Decides", decisive);
     }
 
 }

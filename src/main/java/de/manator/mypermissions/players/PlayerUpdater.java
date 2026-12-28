@@ -155,8 +155,7 @@ public class PlayerUpdater {
 			state = new State(p);
 			states.put(p.getUniqueId(), state);
 		}
-		List<Group> groups = ph.getGroups(p.getName()).stream().map(main.getGroupHandler()::getGroup)
-				.filter(Objects::nonNull).toList();
+		List<Group> groups = main.getGroups(p.getName());
 
 		boolean changed = updatePermissions(state, PermissionResolver.resolve(groups, ph.getData(p.getName())));
 		main.updateOp(p);

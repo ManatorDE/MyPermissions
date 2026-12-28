@@ -2,20 +2,34 @@ package de.manator.mypermissions.commands;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.permissions.Permission;
 
 import com.earth2me.essentials.Essentials;
 
 import de.manator.mypermissions.Main;
+import de.manator.mypermissions.players.Migration;
+import de.manator.mypermissions.players.PermissionResolver;
+import de.manator.mypermissions.players.PermissionResolver.Setting;
 
 /**
  * The mp command
  * @author ManatorDE
  */
 public class MP extends SubCommands {
+
+	private static final Argument<Boolean> CONFIRM = new Argument<>("confirm", text -> {
+		if (!text.equalsIgnoreCase("confirm")) {
+			throw new CommandFailedException("Usage: %s", "/mp migrate [confirm]");
+		}
+		return true;
+	}, before -> List.of("confirm"));
 
 	/**
 	 * The constructor of MP
@@ -26,6 +40,8 @@ public class MP extends SubCommands {
 		add("help", "Lists all commands", in -> sendHelp(in.sender()));
 		add("reload", "Reads the config, groups and players again", in -> reload(in.sender()));
 		addAlias("rl", "reload");
+		add("check", "Shows why a player has a permission or not", this::checkPermission, arguments.player, Arguments.PERMISSION);
+		add("migrate", "Shows what changes with the rules of version 2.0.0, and applies them with confirm", 0, this::migrate, CONFIRM);
 		add("setnamecolor", "Sets the name color of a player", this::setNameColor, arguments.player, Arguments.COLOR);
 		add("setprefixspace", "Adds a space between prefix and name", in -> {
 			main.getConfigFile().setPrefixSpaceEnabled(in.get(Arguments.BOOLEAN));
@@ -54,6 +70,60 @@ public class MP extends SubCommands {
 		super.sendHelp(sender);
 		CMD.success(sender, "Use for example %s for all commands of a group. More information: %s", "/group help",
 				"https://github.com/ManatorDE/MyPermissions");
+	}
+
+	private void checkPermission(Input in) {
+		CommandSender sender = in.sender();
+		String name = in.get(arguments.player);
+		String permission = in.get(Arguments.PERMISSION);
+		Player online = Bukkit.getPlayerExact(name);
+		List<Setting> settings = PermissionResolver.settings(main.getGroups(name), main.getPlayerHandler().getData(name));
+		List<Setting> matching = settings.stream().filter(setting -> effect(setting, permission) != null).toList();
+		Boolean result = matching.isEmpty() ? null : effect(matching.getLast(), permission);
+
+		boolean allowed = online != null ? online.hasPermission(permission) : Boolean.TRUE.equals(result);
+		if (online == null && result == null) {
+			CMD.success(sender, "Nothing is set about %s for %s. It depends on the plugin that uses it and on OP.", permission, name);
+		} else {
+			CMD.sendMessage(sender, CMD.highlight(allowed ? ChatColor.GREEN : ChatColor.RED,
+					allowed ? "%s has the permission %s." : "%s doesn't have the permission %s.", name, permission));
+		}
+		for (int i = matching.size() - 1; i >= 0; i--) {
+			Setting setting = matching.get(i);
+			CMD.sendMessage(sender, ChatColor.GRAY + "- " + describe(setting, permission)
+					+ (i == matching.size() - 1 ? ChatColor.GOLD + " (decides)" : ChatColor.DARK_GRAY + " (overruled)"));
+		}
+		if (online != null && (result == null || result != allowed)) {
+			CMD.sendMessage(sender, ChatColor.GRAY + "- " + (online.isOp() ? "The player has OP. " : "")
+					+ "The default of the permission or another plugin " + (allowed ? "grants" : "denies") + " it"
+					+ ChatColor.GOLD + " (decides)");
+		}
+		if (result == null) {
+			settings.stream().filter(setting -> setting.node().endsWith("*")
+					&& permission.regionMatches(true, 0, setting.node(), 0, setting.node().length() - 1)).findFirst()
+					.ifPresent(setting -> CMD.sendMessage(sender, ChatColor.GRAY + "- " + describe(setting, setting.node())
+							+ ", but the plugin that uses this permission has to support the *"));
+		}
+	}
+
+	private static String describe(Setting setting, String permission) {
+		String origin = setting.group() == null ? "The player" : "The group " + setting.group().getName() + " (rank " + setting.group().getRank() + ")";
+		String part = setting.node().equalsIgnoreCase(permission) ? "" : ", which contains it";
+		return origin + " has " + (setting.value() ? "" : "negated ") + setting.node() + part;
+	}
+
+	private static Boolean effect(Setting setting, String permission) {
+		return PermissionResolver.effect(setting, permission, node -> {
+			Permission known = Bukkit.getPluginManager().getPermission(node);
+			return known == null ? Map.of() : known.getChildren();
+		});
+	}
+
+	private void migrate(Input in) {
+		CommandSender sender = in.sender();
+		boolean confirmed = in.get(CONFIRM) != null;
+		CMD.success(sender, "Checking all players...");
+		new Migration(main).run(confirmed, report -> report.forEach(line -> CMD.sendMessage(sender, line)));
 	}
 
 	private void setNameColor(Input in) throws CommandFailedException {

@@ -2,7 +2,7 @@
 
 MyPermissions is a permissions plugin for Spigot and Paper servers. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
 
-This README describes version 1.4.0.
+This README describes version 2.0.0.
 
 ## Features
 
@@ -95,6 +95,8 @@ Names of new groups may only contain letters, digits, `_` and `-`.
 | Command | Description |
 | --- | --- |
 | `/mp help` | Lists the commands |
+| `/mp check <player> <permission>` | Shows if a player has a permission and why |
+| `/mp migrate [confirm]` | Shows what changes with the rules of version 2.0.0. With `confirm`, it applies them. |
 | `/mp reload` | Reads the config, groups and players again. `/mp rl` does the same. |
 | `/mp setnamecolor <player> <color>` | Sets the name color of a player, for example `&b` |
 | `/mp setprefixspace <true\|false>` | Adds a space between prefix and name |
@@ -109,7 +111,9 @@ Names of new groups may only contain letters, digits, `_` and `-`.
 - A player gets the permissions of all their groups.
 - Permissions and negations set for the player directly override those of the groups.
 - If the same permission is both added and negated in one place, the negation wins.
-- If two groups disagree about a permission, the group listed last in the player's `groups.yml` wins.
+- If two groups disagree about a permission, the group with the higher rank wins. If both have the same rank, the one listed last in the player's `groups.yml` wins.
+- **Updating from a version before 2.0.0:** The rank doesn't decide until you run `/mp migrate confirm`, so that no permissions change by surprise. `/mp migrate` shows what would change.
+- `/mp check <player> <permission>` shows which group or setting decides.
 - Wildcards such as `essentials.*` only work if the other plugin supports them. MyPermissions does not expand them.
 
 ### Players and names
@@ -118,7 +122,7 @@ Groups and permissions belong to the UUID of a player. The folders in `players` 
 
 - **A player has a new name:** The folder is renamed at the next join, and the player keeps everything.
 - **Somebody else has the name now:** The new player starts without the old groups and permissions. The old folder gets the UUID as its name until its owner joins again.
-- **Updating from a version before 1.4.0:** Every player is bound at the next join. The console warns if a player who has never been on the server gets rights that way.
+- **Updating from a version before 2.0.0:** Every player is bound at the next join. The console warns if a player who has never been on the server gets rights that way.
 - **Switching to online mode:** Players keep everything if they join with the same name. After switching to offline mode, everyone starts without rights, because anybody could join with the name of an admin. They come back when the server is in online mode again.
 
 Behind a proxy, set up IP forwarding, so that the server gets the real UUIDs. If your players have changing UUIDs for another reason, set `UUID-Check: false`.
@@ -169,6 +173,7 @@ You are logged out after 30 minutes without a click. After 5 wrong passwords, yo
 | `Web-Password` | random | Password for the web interface |
 | `Prefix-Space` | `false` | Space between prefix and name |
 | `Suffix-Space` | `false` | Space between name and suffix |
+| `Rank-Decides` | `true` | The group with the higher rank wins if two groups disagree. `false` on servers that were updated and not migrated yet. |
 | `UUID-Check` | `true` | Binds groups and permissions to the UUID of a player instead of the name, see [Players and names](#players-and-names) |
 | `essentials-displayname-disabled` | `true` | Turns the display name of EssentialsX off |
 

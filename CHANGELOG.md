@@ -2,7 +2,12 @@
 
 The section of a version is published as its changelog on CurseForge.
 
-## 1.4.0
+## 2.0.0
+
+**Before you update**
+
+- If two groups of a player disagree about a permission, the group with the higher rank wins now. Until now, it was the group that the player got last. Existing servers keep the old rule until you run `/mp migrate`: it first shows which players would get or lose permissions, and `/mp migrate confirm` applies it.
+- `/mp migrate confirm` also binds the files of players who are offline to their UUID
 
 **In-game menu**
 
@@ -21,6 +26,7 @@ The section of a version is published as its changelog on CurseForge.
 
 **Commands**
 
+- `/mp check <player> <permission>` shows if a player has a permission, and which group or setting decides that
 - Every command answers now. Mistakes are explained, with the right usage or a suggestion if you mistyped a command or group.
 - `/group help`, `/permissions help` and `/mp help` list all commands with their arguments
 - Upper and lower case no longer matter for the names of players
