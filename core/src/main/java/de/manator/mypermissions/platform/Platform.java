@@ -85,6 +85,16 @@ public interface Platform {
 	Map<String, String> getCommands();
 
 	/**
+	 * Gets how a command of MyPermissions is called here. The same commands can have other names, so that
+	 * a proxy doesn't hide those of the servers behind it.
+	 * @param command The usual name, for example group
+	 * @return What has to be typed instead, without the slash
+	 */
+	default String getCommandLabel(String command) {
+		return command;
+	}
+
+	/**
 	 * Gets all permissions that the server and its plugins or mods know
 	 * @return The names in alphabetical order with their descriptions, which can be empty
 	 */

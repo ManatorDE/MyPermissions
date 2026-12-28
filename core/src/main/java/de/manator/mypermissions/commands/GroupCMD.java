@@ -164,7 +164,7 @@ public class GroupCMD extends SubCommands {
 		CMD.success(in.sender(), "The permission %s was added to the group %s!", permission, g.getName());
 		if (g.getNegatedPermissions().contains(permission)) {
 			CMD.error(in.sender(), "It has no effect yet, because it is also negated. Use %s to change that.",
-					"/group removenegation " + g.getName() + " " + permission);
+					core.command("group removenegation " + g.getName() + " " + permission));
 		}
 	}
 
@@ -215,7 +215,7 @@ public class GroupCMD extends SubCommands {
 		CMD.success(in.sender(), "Removed %s from the group %s!", name, g.getName());
 		if (g.equals(gh.getDefault()) && !ph.isExcluded(name)) {
 			CMD.error(in.sender(), "This is the default group, so %s gets it again at the next join. Use %s to prevent that.", name,
-					"/excludefromdefault " + name + " true");
+					core.command("excludefromdefault " + name + " true"));
 		}
 	}
 

@@ -1,6 +1,6 @@
 # MyPermissions
 
-MyPermissions is a permissions plugin for Spigot, Paper and Folia servers. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
+MyPermissions is a permissions plugin for Spigot, Paper and Folia servers, and for the proxy Velocity. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
 
 This README describes version 2.0.0.
 
@@ -17,6 +17,7 @@ This README describes version 2.0.0.
 ## Requirements
 
 - A Spigot or Paper server for Minecraft 1.21 or newer, or a Folia server for Minecraft 1.21.11 or newer
+- For the proxy: Velocity 3.4.0 or newer, see [Velocity](#velocity)
 - Java 21 or newer
 - Optional: [EssentialsX](https://essentialsx.net/), see [EssentialsX](#essentialsx)
 
@@ -163,6 +164,27 @@ Weights become ranks, and temporary groups and permissions of players keep their
 
 EssentialsX sets its own display names, which would hide the prefixes of MyPermissions. MyPermissions therefore sets `change-displayname: false` in the EssentialsX configuration. Use `/mp disableEssentialsFix` if you don't want that.
 
+### Velocity
+
+A proxy has commands of its own, for example `/server`, `/glist` and `/send`. To manage who can use them, put `MyPermissions-Velocity-<version>.jar` into the `plugins` folder of Velocity and restart it. The files are in `plugins/mypermissions`.
+
+All commands are the same as on a server, but start with `/mpv`, so that they don't hide those of the servers behind the proxy:
+
+| On a server | On the proxy |
+| --- | --- |
+| `/group …` | `/mpv group …` |
+| `/permissions …` | `/mpv permissions …` |
+| `/excludefromdefault …` | `/mpv excludefromdefault …` |
+| `/mp …` | `/mpv …` |
+
+The first admin needs the permission from the console: `mpv permissions add Steve mypermissions.admin`. A player has to be online or have been on the proxy with MyPermissions before.
+
+- The proxy only decides about itself and its plugins. The servers behind it still need MyPermissions for theirs.
+- To use the same groups everywhere, enter the same [database](#database) on the proxy and all servers. Without it, the proxy has its own groups.
+- Everybody can use `/server` unless it is negated: `/mpv group negate Player velocity.command.server`.
+- A proxy has no OP, so OP of groups is ignored. The console names these groups. Prefixes, suffixes and name colors only appear on the servers.
+- The menu `/group config` only exists on servers. The [web interface](#web-interface) works on the proxy, too. If it also runs on a server on the same machine, they need different ports.
+
 ## Web interface
 
 The web interface is turned off by default. To use it:
@@ -249,14 +271,15 @@ cd MyPermissions
 mvn package
 ```
 
-The finished plugin is `spigot/target/MyPermissions-<version>.jar`.
+The finished plugin is `spigot/target/MyPermissions-<version>.jar`, the one for Velocity is `velocity/target/MyPermissions-Velocity-<version>.jar`.
 
 ### Modules
 
 - `core` has everything that works without a Minecraft server: groups, players, permissions, commands, files, database and the `config.yml`. It must never depend on Bukkit, so that other platforms can use it. What it needs from the server is in the interface `Platform`, which every platform implements.
 - `web` is the web interface. It only needs the `core`.
 - `folia` has the scheduler for Folia, which needs the API of Paper. The rest of the plugin must not use that API, because Spigot doesn't have it.
-- `spigot` is the plugin for Spigot, Paper and Folia: menus and events. Its JAR contains the other modules.
+- `spigot` is the plugin for Spigot, Paper and Folia: menus and events. Its JAR contains `core`, `web` and `folia`.
+- `velocity` is the plugin for the proxy Velocity. Its JAR contains `core` and `web`.
 
 ### Tests
 
@@ -265,7 +288,7 @@ The finished plugin is `spigot/target/MyPermissions-<version>.jar`.
 - unit tests in `src/test` of each module, in `spigot` also tests on the simulated server of [MockBukkit](https://mockbukkit.org/)
 - the tests of the database. They use a database in the memory, or a real one if `TEST_DATABASE` has its address, for example `localhost:3306/test`, with `TEST_DATABASE_USER` and `TEST_DATABASE_PASSWORD`. **They delete all tables of MyPermissions in it.**
 - [SpotBugs](https://spotbugs.github.io/) with rules for security problems. Accepted findings are in `spotbugs-exclude.xml`.
-- a check that the test coverage doesn't drop below the limit in the `pom.xml`. Every module has to reach it with its own tests. The report for all modules together is `spigot/target/site/jacoco-aggregate/index.html`.
+- a check that the test coverage doesn't drop below the limit in the `pom.xml`. Every module has to reach it with its own tests. The report for all modules of the Spigot plugin together is `spigot/target/site/jacoco-aggregate/index.html`.
 
 The end-to-end tests in `e2e` install the finished plugin on a real Paper or Folia server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR, or a [Folia](https://papermc.io/downloads/folia) JAR together with `SERVER_TYPE=folia`. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
 
@@ -274,6 +297,13 @@ cd e2e
 npm ci
 npx playwright install chromium
 SERVER_JAR=paper.jar PLUGIN_JAR=../spigot/target/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm test
+```
+
+The tests for Velocity also need a [Velocity](https://papermc.io/downloads/velocity) JAR. They start the proxy with a Paper server behind it:
+
+```
+PROXY_JAR=velocity.jar SERVER_JAR=paper.jar VELOCITY_PLUGIN_JAR=../velocity/target/MyPermissions-Velocity-<version>.jar \
+  PLUGIN_JAR=../spigot/target/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm run test:velocity
 ```
 
 The tests in `web/src/test/web` open every page of the web interface in a browser and search for accessibility problems. They use a simulated server with example data, which is also handy to look at the web interface while you change it. It runs on `http://localhost:8080`, log in with `admin` and `preview`:
@@ -305,7 +335,7 @@ A placeholder looks like `{{name}}`. Values are escaped automatically, and a mis
 
 ### Publishing a version
 
-GitHub Actions publishes a new version on CurseForge and Modrinth when it is merged into `main` and all tests succeed:
+GitHub Actions publishes a new version on CurseForge and Modrinth when it is merged into `main` and all tests succeed. The JAR for Velocity is only built, not published yet. The steps are:
 
 1. Raise the `revision` in `pom.xml` and the version in `spigot/src/main/resources/plugin.yml`.
 2. Add a section `## <version>` to `CHANGELOG.md`.

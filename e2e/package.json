@@ -6,7 +6,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=1 --test-timeout=300000"
+    "test": "node --test --test-timeout=300000 plugin.test.js",
+    "test:velocity": "node --test --test-timeout=300000 velocity.test.js"
   },
   "devDependencies": {
     "mineflayer": "4.39.1",

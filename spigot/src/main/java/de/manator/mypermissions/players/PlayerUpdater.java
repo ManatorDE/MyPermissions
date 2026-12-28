@@ -159,9 +159,7 @@ public class PlayerUpdater {
 	 */
 	public void update(Player p) {
 		PlayerHandler ph = main.getPlayerHandler();
-		if (!ph.isKnown(p.getName())
-				|| main.getConfigFile().isUuidCheckEnabled() && ph.belongsToOther(p.getUniqueId(), p.getName())
-				|| !ph.load(p.getName())) { // The player keeps everything until the database is back
+		if (!main.getCore().canApply(p.getUniqueId(), p.getName())) {
 			return;
 		}
 		State state = states.get(p.getUniqueId());

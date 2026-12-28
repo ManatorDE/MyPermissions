@@ -59,7 +59,7 @@ public class Migration {
 					report.add(ChatColor.GREEN + "The migration is finished.");
 				} else {
 					report.add(ChatColor.GREEN + "Nothing was changed yet. Make a backup of the folder plugins/MyPermissions and apply it with "
-							+ ChatColor.GOLD + "/mp migrate confirm");
+							+ ChatColor.GOLD + core.command("mp migrate confirm"));
 				}
 				done.accept(report);
 			});

@@ -3,6 +3,7 @@ package de.manator.mypermissions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -85,7 +86,7 @@ public class MyPermissions {
 			platform.getLogger().info("Loaded groups!");
 		} else {
 			platform.getLogger().severe(database != null ? "The groups can't be loaded. Nobody can join until it works:"
-					: "Some groups have mistakes in their files and are missing until you fix them and run /mp rl:");
+					: "Some groups have mistakes in their files and are missing until you fix them and run " + command("mp rl") + ":");
 			gh.getLoadErrors().forEach(platform.getLogger()::severe);
 		}
 
@@ -97,7 +98,7 @@ public class MyPermissions {
 		platform.getLogger().info("Players loaded!");
 		if (!configFile.isRankDecisive()) {
 			platform.getLogger().warning("Since version 2.0.0, the group with the higher rank wins if two groups disagree about a permission. "
-					+ "This server still uses the old rule. Run /mp migrate to see what would change.");
+					+ "This server still uses the old rule. Run " + command("mp migrate") + " to see what would change.");
 		}
 	}
 
@@ -117,6 +118,16 @@ public class MyPermissions {
 	 */
 	public Platform getPlatform() {
 		return platform;
+	}
+
+	/**
+	 * Gets a command as it has to be typed on this server
+	 * @param text The usual command without the slash, for example {@code group info Admin}
+	 * @return The command with the slash
+	 */
+	public String command(String text) {
+		String[] parts = text.split(" ", 2);
+		return "/" + platform.getCommandLabel(parts[0]) + (parts.length > 1 ? " " + parts[1] : "");
 	}
 
 	private Storage openStorage() {
@@ -170,7 +181,7 @@ public class MyPermissions {
 	 * @return False if the storage couldn't be reached since the start
 	 */
 	public boolean isReady() {
-		return gh.isLoaded() && ph.isLoaded();
+		return ph != null && gh.isLoaded() && ph.isLoaded();
 	}
 
 	/**
@@ -356,6 +367,17 @@ public class MyPermissions {
 			ph.addGroup(gh.getDefault(), name);
 		}
 		return true;
+	}
+
+	/**
+	 * Checks if the player may get what is saved for the name now. Otherwise the player keeps everything.
+	 * 
+	 * @param uuid The UUID of the player
+	 * @param name The name of the player
+	 * @return False if it belongs to somebody else or can't be read at the moment
+	 */
+	public boolean canApply(UUID uuid, String name) {
+		return ph.isKnown(name) && !(configFile.isUuidCheckEnabled() && ph.belongsToOther(uuid, name)) && ph.load(name);
 	}
 
 	/**

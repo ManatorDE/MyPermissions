@@ -1,4 +1,4 @@
-// Starts a real Paper server with the plugin in a temporary folder and talks to its console.
+// Starts real Paper servers and Velocity proxies with the plugin in a temporary folder and talks to their console.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
@@ -41,15 +41,74 @@ function rconPacket (type, text) {
   return packet
 }
 
-export class PaperServer {
+/** What a server and a proxy have in common */
+class MinecraftProcess {
   lines = []
+
+  constructor (jar, folder, port) {
+    Object.assign(this, { jar, folder, port })
+  }
+
+  async start () {
+    const start = this.lines.length
+    this.process = spawn('java', ['-Dterminal.jline=false', '-Dterminal.ansi=false', ...this.javaOptions, '-jar', this.jar, ...this.options],
+      { cwd: this.folder, stdio: ['pipe', 'pipe', 'pipe'] })
+    this.exit = once(this.process, 'exit')
+    for (const stream of [this.process.stdout, this.process.stderr]) {
+      let rest = ''
+      stream.setEncoding('utf8').on('data', data => {
+        const parts = (rest + data).split(/\r?\n/)
+        rest = parts.pop()
+        this.lines.push(...parts.map(line => line.replace(/\x1b\[[\d;]*m|\u00a7./g, '')))
+      })
+    }
+    await eventually('the server to start', () => {
+      if (this.process.exitCode !== null) throw new Error(`The server stopped:\n${this.lines.slice(-60).join('\n')}`)
+      return this.lines.slice(start).some(line => /Done \([\d.,]+s\)!/.test(line))
+    }, 240_000)
+  }
+
+  /** Runs a console command and waits for the expected answer */
+  async command (command, answer) {
+    const start = this.lines.length
+    this.process.stdin.write(`${command}\n`)
+    if (answer) {
+      await eventually(`"${answer}" after "${command}"`, () => this.lines.slice(start).some(line => line.includes(answer)))
+    }
+  }
+
+  async stop () {
+    if (!this.process || this.process.exitCode !== null) return
+    this.process.stdin.write(`${this.stopCommand}\n`)
+    const stopped = await Promise.race([this.exit.then(() => true), sleep(60_000, false, { ref: false })])
+    if (!stopped) {
+      this.process.kill('SIGKILL')
+      throw new Error('The server did not stop')
+    }
+  }
+
+  file (path) {
+    return readFile(join(this.folder, path), 'utf8')
+  }
+
+  /** All lines that point to an error in the plugin */
+  problems () {
+    return this.lines.filter(line => /de\.manator\.mypermissions|(Could not (load|pass event)|Error occurred while (en|dis)abling|Unhandled exception).*MyPermissions|(Couldn't pass|Can't (load|create)).*mypermissions|Could not start web interface/i.test(line))
+  }
+
+  async saveLog (file) {
+    await appendFile(file, this.lines.join('\n') + '\n')
+  }
+}
+
+export class PaperServer extends MinecraftProcess {
+  javaOptions = ['-Xmx1500M']
+  options = ['--nogui']
+  stopCommand = 'stop'
 
   /** Creates the folder of the server. Running it accepts the Minecraft EULA. */
   static async create (serverJar, pluginJar) {
-    const server = new PaperServer()
-    server.jar = serverJar
-    server.folder = await mkdtemp(join(tmpdir(), 'mypermissions-e2e-'))
-    server.port = await freePort()
+    const server = new PaperServer(serverJar, await mkdtemp(join(tmpdir(), 'mypermissions-e2e-')), await freePort())
     server.webPort = await freePort()
     server.rconPort = await freePort()
     server.webUrl = `http://127.0.0.1:${server.webPort}`
@@ -88,34 +147,6 @@ export class PaperServer {
     return server
   }
 
-  async start () {
-    const start = this.lines.length
-    this.process = spawn('java', ['-Xmx1500M', '-Dterminal.jline=false', '-Dterminal.ansi=false', '-jar', this.jar, '--nogui'],
-      { cwd: this.folder, stdio: ['pipe', 'pipe', 'pipe'] })
-    this.exit = once(this.process, 'exit')
-    for (const stream of [this.process.stdout, this.process.stderr]) {
-      let rest = ''
-      stream.setEncoding('utf8').on('data', data => {
-        const parts = (rest + data).split(/\r?\n/)
-        rest = parts.pop()
-        this.lines.push(...parts.map(line => line.replace(/\x1b\[[\d;]*m|\u00a7./g, '')))
-      })
-    }
-    await eventually('the server to start', () => {
-      if (this.process.exitCode !== null) throw new Error(`The server stopped:\n${this.lines.slice(-60).join('\n')}`)
-      return this.lines.slice(start).some(line => /Done \([\d.,]+s\)!/.test(line))
-    }, 240_000)
-  }
-
-  /** Runs a console command and waits for the expected answer */
-  async command (command, answer) {
-    const start = this.lines.length
-    this.process.stdin.write(`${command}\n`)
-    if (answer) {
-      await eventually(`"${answer}" after "${command}"`, () => this.lines.slice(start).some(line => line.includes(answer)))
-    }
-  }
-
   /** Runs a command over RCON and returns the answer without colors */
   async rcon (command) {
     const socket = connect(this.rconPort, '127.0.0.1')
@@ -142,20 +173,6 @@ export class PaperServer {
     }
   }
 
-  async stop () {
-    if (!this.process || this.process.exitCode !== null) return
-    this.process.stdin.write('stop\n')
-    const stopped = await Promise.race([this.exit.then(() => true), sleep(60_000, false, { ref: false })])
-    if (!stopped) {
-      this.process.kill('SIGKILL')
-      throw new Error('The server did not stop')
-    }
-  }
-
-  file (path) {
-    return readFile(join(this.folder, path), 'utf8')
-  }
-
   /** Changes settings in the config.yml of the plugin */
   async changeConfig (settings) {
     const path = 'plugins/MyPermissions/config.yml'
@@ -169,13 +186,40 @@ export class PaperServer {
     const content = await eventually('ops.json', () => this.file('ops.json'))
     return JSON.parse(content).map(operator => operator.name)
   }
+}
 
-  /** All lines that point to an error in the plugin */
-  problems () {
-    return this.lines.filter(line => /de\.manator\.mypermissions|(Could not (load|pass event)|Error occurred while (en|dis)abling|Unhandled exception).*MyPermissions|Could not start web interface/i.test(line))
-  }
+export class VelocityProxy extends MinecraftProcess {
+  // The tests expect English answers
+  javaOptions = ['-Xmx512M', '-Duser.language=en', '-Duser.country=US']
+  options = []
+  stopCommand = 'shutdown'
 
-  async saveLog (file) {
-    await appendFile(file, this.lines.join('\n') + '\n')
+  /** Creates the folder of a proxy in front of a single server */
+  static async create (proxyJar, pluginJar, server) {
+    const proxy = new VelocityProxy(proxyJar, await mkdtemp(join(tmpdir(), 'mypermissions-velocity-')), await freePort())
+
+    await mkdir(join(proxy.folder, 'plugins/bStats'), { recursive: true })
+    await copyFile(pluginJar, join(proxy.folder, 'plugins/MyPermissions-Velocity.jar'))
+    // Test proxies must not show up in the statistics of Velocity
+    await writeFile(join(proxy.folder, 'plugins/bStats/config.txt'), 'enabled=false\nserver-uuid=00000000-0000-0000-0000-000000000000\n')
+    await writeFile(join(proxy.folder, 'forwarding.secret'), 'unused')
+    await writeFile(join(proxy.folder, 'velocity.toml'), [
+      'config-version = "2.7"',
+      `bind = "127.0.0.1:${proxy.port}"`,
+      'online-mode = false',
+      'force-key-authentication = false',
+      'player-info-forwarding-mode = "none"',
+      'forwarding-secret-file = "forwarding.secret"',
+      '[servers]',
+      `lobby = "127.0.0.1:${server.port}"`,
+      'try = ["lobby"]',
+      '[forced-hosts]',
+      '[advanced]',
+      'login-ratelimit = 0',
+      '[query]',
+      'enabled = false',
+      ''
+    ].join('\n'))
+    return proxy
   }
 }
