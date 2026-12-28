@@ -10,14 +10,30 @@ jobs:
   # Fails if a pull request adds a dependency with a known security problem
   dependencies:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # to submit the dependencies
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # GitHub can't read the dependencies from the files of Gradle. This also checks the Gradle wrapper.
+      - name: Submit the dependencies to GitHub
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        env:
+          # Only what is in the finished plugins. Everything else counts as a development dependency.
+          DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS: runtimeClasspath
+
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+          # The submitted dependencies can arrive a bit later
+          retry-on-snapshot-warnings: true
 
   # Searches the workflows for mistakes and security problems
   workflows:
@@ -46,7 +62,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: maven
+          cache: gradle
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -62,8 +78,8 @@ jobs:
 
       - name: Start the web interface with example data
         run: |
-          mvn --batch-mode --no-transfer-progress test-compile
-          mvn --batch-mode test-compile exec:exec > "$RUNNER_TEMP/preview.log" 2>&1 &
+          ./gradlew :web:testClasses
+          ./gradlew :web:preview > "$RUNNER_TEMP/preview.log" 2>&1 &
           curl --silent --show-error --output /dev/null --retry 60 --retry-delay 1 --retry-connrefused \
             http://localhost:8080/login || { cat "$RUNNER_TEMP/preview.log"; exit 1; }
 

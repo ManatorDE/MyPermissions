@@ -13,7 +13,7 @@ import de.manator.mypermissions.text.ChatColor;
 
 /**
  * Runs the web interface with example data on a simulated server, to look at it and for the browser
- * tests. Start it with "mvn test-compile exec:exec", then log in with admin and preview.
+ * tests. Start it with "./gradlew :web:preview", then log in with admin and preview.
  */
 public final class WebPreview {
 

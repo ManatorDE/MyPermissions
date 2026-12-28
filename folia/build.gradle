@@ -1,0 +1,13 @@
+// What needs the API of Paper and Folia. The module spigot can't use it by accident this way.
+
+plugins {
+	id 'mypermissions.module'
+}
+
+dependencies {
+	// It has the schedulers of Folia, too
+	compileOnly libs.paper.api
+
+	testImplementation libs.paper.api
+	testImplementation libs.mockbukkit
+}

@@ -1,0 +1,35 @@
+rootProject.name = 'mypermissions'
+
+dependencyResolutionManagement {
+	repositories {
+		mavenCentral()
+		// Paper, Velocity and a copy of the Spigot API
+		maven {
+			url = 'https://repo.papermc.io/repository/maven-public/'
+			content {
+				includeGroupAndSubgroups 'io.papermc'
+				includeGroup 'com.velocitypowered'
+				includeGroup 'com.mojang'
+				includeGroup 'net.md-5'
+				includeGroup 'org.spigotmc'
+			}
+		}
+		maven {
+			url = 'https://repo.essentialsx.net/releases/'
+			content {
+				includeGroup 'net.essentialsx'
+			}
+		}
+	}
+}
+
+// Everything that works without a Minecraft server
+include 'core'
+// The web interface, for all platforms
+include 'web'
+// The scheduler for Folia, part of the plugin for Spigot and Paper
+include 'folia'
+// The plugin for Spigot, Paper and Folia
+include 'spigot'
+// The plugin for the proxy Velocity
+include 'velocity'

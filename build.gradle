@@ -1,0 +1,38 @@
+// The coverage of all modules by all tests is in build/reports/jacoco/testCodeCoverageReport
+
+plugins {
+	id 'base'
+	id 'jacoco-report-aggregation'
+}
+
+jacoco {
+	toolVersion = libs.versions.jacoco.get()
+}
+
+dependencies {
+	subprojects.each {
+		jacocoAggregation project(it.path)
+	}
+}
+
+reporting {
+	reports {
+		testCodeCoverageReport(JacocoCoverageReport) {
+			testSuiteName = 'test'
+		}
+	}
+}
+
+tasks.named('testCodeCoverageReport') {
+	reports {
+		csv.required = true
+	}
+	// Copied from bStats
+	classDirectories.setFrom(files(classDirectories.files).asFileTree.matching {
+		exclude 'de/manator/mypermissions/Metrics*'
+	})
+}
+
+tasks.named('check') {
+	dependsOn 'testCodeCoverageReport'
+}

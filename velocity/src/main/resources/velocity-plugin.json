@@ -1,7 +1,7 @@
 {
   "id": "mypermissions",
   "name": "MyPermissions",
-  "version": "${project.version}",
+  "version": "${version}",
   "description": "Permissions and groups for the commands of the proxy",
   "url": "https://github.com/ManatorDE/MyPermissions",
   "authors": ["ManatorDE"],
