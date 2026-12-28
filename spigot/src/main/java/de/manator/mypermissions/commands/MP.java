@@ -59,7 +59,7 @@ public class MP extends SubCommands {
 		add("check", "Shows why a player has a permission or not", this::checkPermission, arguments.player, Arguments.PERMISSION);
 		add("migrate", "Shows what changes with the rules of version 2.0.0, applies them with confirm, or moves everything to a database or back to files", 0,
 				this::migrate, MIGRATION);
-		luckPerms = new LuckPermsImport(main);
+		luckPerms = new LuckPermsImport(main.getCore());
 		Argument<File> export = new Argument<>("export", this::parseExport,
 				before -> luckPerms.getFiles().stream().map(LuckPermsImport::getName).toList());
 		add("import", "Shows what an export of LuckPerms contains, and imports it with confirm", 1, in -> importLuckPerms(in, export), export, CONFIRM);
@@ -146,12 +146,12 @@ public class MP extends SubCommands {
 		String migration = in.get(MIGRATION);
 		if (DATABASE.equals(migration) || FILES.equals(migration)) {
 			CMD.success(sender, "Copying all groups and players...");
-			new StorageMigration(main).run(DATABASE.equals(migration), message -> CMD.sendMessage(sender, message));
+			new StorageMigration(main.getCore()).run(DATABASE.equals(migration), message -> CMD.sendMessage(sender, message));
 			return;
 		}
 		boolean confirmed = migration != null;
 		CMD.success(sender, "Checking all players...");
-		new Migration(main).run(confirmed, report -> report.forEach(line -> CMD.sendMessage(sender, line)));
+		new Migration(main.getCore()).run(confirmed, report -> report.forEach(line -> CMD.sendMessage(sender, line)));
 	}
 
 	private File parseExport(String name) throws CommandFailedException {

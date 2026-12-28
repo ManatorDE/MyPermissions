@@ -7,9 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-import org.bukkit.Bukkit;
-
-import de.manator.mypermissions.Main;
+import de.manator.mypermissions.MyPermissions;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
 import de.manator.mypermissions.players.PlayerData;
@@ -26,16 +24,16 @@ public class LuckPermsImport {
 	private static final String ENDING = ".json.gz";
 
 	/**
-	 * A reference to the Main object of MyPermissions
+	 * The groups, players and settings
 	 */
-	private final Main main;
+	private final MyPermissions core;
 
 	/**
 	 * The constructor of LuckPermsImport
-	 * @param main A reference to the Main object of MyPermissions
+	 * @param core The groups, players and settings
 	 */
-	public LuckPermsImport(Main main) {
-		this.main = main;
+	public LuckPermsImport(MyPermissions core) {
+		this.core = core;
 	}
 
 	/**
@@ -44,7 +42,7 @@ public class LuckPermsImport {
 	 */
 	public List<File> getFiles() {
 		List<File> files = new ArrayList<>();
-		for (File folder : List.of(new File(main.getDataFolder().getAbsoluteFile().getParentFile(), "LuckPerms"), main.getDataFolder())) {
+		for (File folder : List.of(new File(core.getPlatform().getDataFolder().getAbsoluteFile().getParentFile(), "LuckPerms"), core.getPlatform().getDataFolder())) {
 			File[] found = folder.listFiles((dir, name) -> name.endsWith(ENDING));
 			if (found != null) {
 				files.addAll(List.of(found));
@@ -69,7 +67,7 @@ public class LuckPermsImport {
 	 * @param done Gets the report on the main thread
 	 */
 	public void run(File file, boolean confirmed, Consumer<List<String>> done) {
-		Bukkit.getScheduler().runTaskAsynchronously(main, () -> {
+		core.getPlatform().runAsync(() -> {
 			List<String> report = new ArrayList<>();
 			String defaultGroup = null;
 			try {
@@ -80,19 +78,17 @@ public class LuckPermsImport {
 			} catch (IOException e) {
 				report.add(ChatColor.RED + file.getName() + " can't be read: " + e.getMessage());
 			}
-			if (main.isEnabled()) {
-				String name = defaultGroup;
-				Bukkit.getScheduler().runTask(main, () -> {
-					if (confirmed) {
-						if (name != null) {
-							main.setDefaultGroup(main.getGroupHandler().getGroup(name));
-						}
-						main.getConfigs().updateGroups();
-						main.reloadPlayers();
+			String name = defaultGroup;
+			core.getPlatform().runOnMainThread(() -> {
+				if (confirmed) {
+					if (name != null) {
+						core.setDefaultGroup(core.getGroupHandler().getGroup(name));
 					}
-					done.accept(report);
-				});
-			}
+					core.getPlatform().groupsChanged();
+					core.reloadPlayers();
+				}
+				done.accept(report);
+			});
 		});
 	}
 
@@ -100,7 +96,7 @@ public class LuckPermsImport {
 	 * @return The name of the new default group, null if it doesn't change
 	 */
 	private String run(LuckPermsExport export, boolean confirmed, List<String> report) {
-		GroupHandler gh = main.getGroupHandler();
+		GroupHandler gh = core.getGroupHandler();
 		List<String> notes = new ArrayList<>(export.getNotes());
 		List<GroupData> groups = new ArrayList<>();
 		for (GroupData group : export.getGroups()) {
@@ -131,7 +127,7 @@ public class LuckPermsImport {
 		}
 		export.getSkipped().forEach((reason, count) -> report.add(ChatColor.GRAY + "- Not supported and left out: " + count + " " + reason));
 		notes.forEach(note -> report.add(ChatColor.GRAY + "- " + note));
-		if (!main.getConfigFile().isRankDecisive()) {
+		if (!core.getConfigFile().isRankDecisive()) {
 			report.add(ChatColor.GRAY + "- In LuckPerms, the group with the higher weight wins. This server still uses the old rule, "
 					+ "use /mp migrate to change that.");
 		}
@@ -147,7 +143,7 @@ public class LuckPermsImport {
 	 * @return How many players could not be saved
 	 */
 	private int apply(List<GroupData> groups, List<LuckPermsExport.Player> players, List<String> notes) {
-		GroupHandler gh = main.getGroupHandler();
+		GroupHandler gh = core.getGroupHandler();
 		for (GroupData group : groups) {
 			if (!gh.addGroup(group)) {
 				notes.add("The group " + group.name() + " could not be saved! The console shows the reason.");
@@ -160,7 +156,7 @@ public class LuckPermsImport {
 		}
 		int failed = 0;
 		for (LuckPermsExport.Player player : players) {
-			if (!main.getPlayerHandler().importPlayer(player.uuid(), getExactName(player), player.data())) {
+			if (!core.getPlayerHandler().importPlayer(player.uuid(), getExactName(player), player.data())) {
 				failed++;
 			}
 		}
@@ -170,8 +166,8 @@ public class LuckPermsImport {
 	/**
 	 * LuckPerms only saves names in lower case, but the server often knows the right one
 	 */
-	private static String getExactName(LuckPermsExport.Player player) {
-		String name = Bukkit.getOfflinePlayer(player.uuid()).getName();
+	private String getExactName(LuckPermsExport.Player player) {
+		String name = core.getPlatform().getName(player.uuid());
 		return name != null && (player.name() == null || name.equalsIgnoreCase(player.name())) ? name : player.name();
 	}
 }
