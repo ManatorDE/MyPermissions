@@ -2,16 +2,14 @@ package de.manator.mypermissions;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.HashMap;
 import java.util.LinkedList;
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import de.manator.mypermissions.web.WebServerHTTPD;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
-import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
@@ -30,6 +28,7 @@ import de.manator.mypermissions.config.ConfigFile;
 import de.manator.mypermissions.events.ConfigEvents;
 import de.manator.mypermissions.events.OpCommands;
 import de.manator.mypermissions.events.PlayerJoin;
+import de.manator.mypermissions.events.PlayerLogin;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
 import de.manator.mypermissions.players.PlayerHandler;
@@ -60,9 +59,14 @@ public class Main extends JavaPlugin {
 	private PlayerHandler ph;
 
 	/**
-	 * A map storing all permission nodes of all players
+	 * Applies all changes to the online players
 	 */
-	private HashMap<UUID, PermissionAttachment> perms;
+	private PlayerUpdater updater;
+
+	/**
+	 * True while the files are read again
+	 */
+	private final AtomicBoolean reloading = new AtomicBoolean();
 
 	/**
 	 * A reference to the events used for group configuration
@@ -128,7 +132,8 @@ public class Main extends JavaPlugin {
 		registerCommands();
 		getLogger().info("Commands loaded!");
 
-		perms = new HashMap<>();
+		updater = new PlayerUpdater(this);
+		reloading.set(false); // A reload that was running when the plugin stopped never ended
 
 		getLogger().info("Registering listeners...");
 		registerListeners();
@@ -153,6 +158,9 @@ public class Main extends JavaPlugin {
 		if (configs != null) {
 			configs.closeAll();
 		}
+		if (updater != null) {
+			updater.stop();
+		}
 		getLogger().info("Resetting scoreboard...");
 		Scoreboard sb = Bukkit.getScoreboardManager().getMainScoreboard();
 		for (Group g : gh.getGroups()) {
@@ -171,6 +179,7 @@ public class Main extends JavaPlugin {
 	 */
 	private void registerListeners() {
 		Bukkit.getPluginManager().registerEvents(new PlayerJoin(this), this);
+		Bukkit.getPluginManager().registerEvents(new PlayerLogin(this), this);
 		Bukkit.getPluginManager().registerEvents(new OpCommands(this), this);
 
 		configs = new ConfigEvents(this);
@@ -269,93 +278,76 @@ public class Main extends JavaPlugin {
 	}
 
 	/**
-	 * A method used to reload the player data - Permissions - Grouos - Prefixes and
-	 * suffixes
+	 * Gets the reference to the PlayerUpdater of MyPermissions
+	 * 
+	 * @return A reference to the PlayerUpdater
 	 */
-	public void reloadPlayers() {
-		Bukkit.getScheduler().runTaskAsynchronously(this, new PlayerUpdater(this));
+	public PlayerUpdater getPlayerUpdater() {
+		return updater;
 	}
 
 	/**
-	 * A method used to reload the player data of a single player
+	 * Reads all groups and players from the disk again without blocking the server, and applies them
+	 * to the online players. Can be called from any thread.
 	 * 
-	 * @param p The player that should be reloaded
+	 * @param done Runs afterwards on the main thread. It gets false if the groups have mistakes and
+	 *             stayed as they were, see {@link GroupHandler#getLoadErrors()}.
+	 * @return False if the last reload is still running, so nothing was started
 	 */
-	public void reloadPlayer(Player p) {
-		// Every reload starts with an empty attachment, otherwise removed permissions would stay active
-		PermissionAttachment old = getPerms().remove(p.getUniqueId());
-		if (old != null) {
+	public boolean reload(Consumer<Boolean> done) {
+		if (!reloading.compareAndSet(false, true)) {
+			return false;
+		}
+		Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
 			try {
-				old.remove();
-			} catch (IllegalArgumentException e) {
-				// The attachment belongs to an earlier connection of the player and is already gone
+				configFile.reload();
+				ph.reload();
+			} catch (RuntimeException e) {
+				reloading.set(false);
+				throw e;
 			}
+			Bukkit.getScheduler().runTask(this, () -> {
+				reloading.set(false);
+				boolean loaded = gh.loadGroups();
+				updater.updateAll();
+				done.accept(loaded);
+			});
+		});
+		return true;
+	}
+
+	/**
+	 * Checks if the files are being read again
+	 * 
+	 * @return True while a reload is running
+	 */
+	public boolean isReloading() {
+		return reloading.get();
+	}
+
+	/**
+	 * Applies changed permissions, groups, prefixes and suffixes to all online players in the next
+	 * tick. Can be called from any thread.
+	 */
+	public void reloadPlayers() {
+		updater.updateAll();
+	}
+
+	/**
+	 * Adds a player to MyPermissions and the default group if needed, and applies the permissions
+	 * 
+	 * @param p The player that logs in or joins
+	 */
+	public void playerConnected(Player p) {
+		String name = p.getName();
+		if (ph.addPlayer(name) && p.isOp()) {
+			// A new player can only have OP if it was given manually
+			ph.setManualOp(name, true);
 		}
-		PermissionAttachment attachment = p.addAttachment(this);
-		getPerms().put(p.getUniqueId(), attachment);
-		if (ph.isKnown(p.getName())) {
-			Group prefix = null;
-			for (String gr : ph.getGroups(p.getName())) {
-				Group g = gh.getGroup(gr);
-				if (g != null) {
-					if (prefix == null || prefix.getRank() < g.getRank()) {
-						prefix = g;
-					}
-					for (String perm : gh.getPermissions(gh.getGroup(gr))) {
-						attachment.setPermission(perm, true);
-					}
-					for (String nperm : gh.getNegatedPermissions(gh.getGroup(gr))) {
-						attachment.setPermission(nperm, false);
-					}
-				}
-			}
-
-			updateOp(p);
-
-			for (String perm : ph.getPermissions(p.getName())) {
-				attachment.setPermission(perm, true);
-			}
-			for (String nperm : ph.getNegatedPermissions(p.getName())) {
-				attachment.setPermission(nperm, false);
-			}
-			String name = "";
-			Team t = null;
-			if (prefix != null) {
-				Scoreboard s = Bukkit.getScoreboardManager().getMainScoreboard();
-
-				if (s.getTeam(prefix.getName()) == null) {
-					t = Bukkit.getScoreboardManager().getMainScoreboard().registerNewTeam(prefix.getName());
-				} else {
-					t = s.getTeam(prefix.getName());
-				}
-				t.setPrefix(prefix.getPrefix() != null ? prefix.getPrefix() : "");
-				t.setSuffix(prefix.getSuffix() != null ? prefix.getSuffix() : "");
-				if (prefix.getPrefix() != null) {
-                    if(configFile.isPrefixSpaceEnabled()) {
-                        name += prefix.getPrefix() + " ";
-                    } else {
-                        name += prefix.getPrefix();
-                    }
-                }
-                name += ph.getPlayerNameColor(p.getName()) + p.getName() + ChatColor.WHITE;
-                if (prefix.getSuffix() != null) {
-                    if(configFile.isSuffixSpaceEnabled()) {
-                        name += " " + prefix.getSuffix();
-                    } else {
-                        name += prefix.getSuffix();
-                    }
-                }
-			}
-
-			if (t != null) {
-				t.addEntry(p.getName());
-				p.setCustomName(name);
-				p.setDisplayName(name);
-				p.setPlayerListName(name);
-				p.setCustomNameVisible(true);
-			}
-			p.updateCommands();
+		if (!ph.isExcluded(name)) {
+			ph.addGroup(gh.getDefault(), name);
 		}
+		updater.update(p);
 	}
 
 	/**
@@ -364,7 +356,7 @@ public class Main extends JavaPlugin {
 	 * 
 	 * @param p The player
 	 */
-	private void updateOp(Player p) {
+	public void updateOp(Player p) {
 		boolean groupOp = isOpByGroup(p.getName());
 		boolean manualOp = ph.isManualOp(p.getName());
 		if (p.isOp()) {
@@ -459,15 +451,6 @@ public class Main extends JavaPlugin {
 	 */
 	public ConfigEvents getConfigs() {
 		return configs;
-	}
-
-	/**
-	 * Gets the perms HashMap
-	 * 
-	 * @return A HashMap of all permissions of all player
-	 */
-	public HashMap<UUID, PermissionAttachment> getPerms() {
-		return perms;
 	}
 
 	/**

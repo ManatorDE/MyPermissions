@@ -386,6 +386,7 @@ class WebInterfaceTest extends PluginTest {
 
 	@Test
 	void theKnownPermissionsAreListed() throws Exception {
+		server.addPlayer("Steve");
 		assertLoginRequired(get("/api/permissions"));
 		login();
 
@@ -393,5 +394,6 @@ class WebInterfaceTest extends PluginTest {
 
 		assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("application/json"));
 		assertTrue(response.body().contains("\"mypermissions.admin\":"));
+		assertFalse(response.body().contains("mypermissions.player."), "internal permissions must not be listed");
 	}
 }

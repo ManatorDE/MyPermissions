@@ -50,18 +50,16 @@ public abstract class PluginTest {
 		return answer.toString();
 	}
 
-	/**
-	 * Waits until the change made before is applied to all players. The plugin starts such updates
-	 * asynchronously and then continues on the main thread. Fails if no update was started.
-	 */
+	/** Waits until the changes made before are applied to all players */
 	protected void settle() {
 		long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-		while (server.getScheduler().getPendingTasks().stream().noneMatch(task -> task.getOwner() == plugin && task.isSync())) {
+		do {
 			if (System.nanoTime() > timeout) {
-				throw new AssertionError("The players were not updated");
+				throw new AssertionError("Reloading the files doesn't end");
 			}
-			Thread.onSpinWait();
-		}
+			server.getScheduler().performOneTick();
+		} while (plugin.isReloading());
+		// One more for the update of the players that a reload starts
 		server.getScheduler().performOneTick();
 	}
 

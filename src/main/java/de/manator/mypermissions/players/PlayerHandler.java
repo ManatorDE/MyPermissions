@@ -3,10 +3,12 @@ package de.manator.mypermissions.players;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
 
@@ -40,7 +42,18 @@ public class PlayerHandler {
 	/**
 	 * The names of all known players with their groups
 	 */
-	private volatile Map<String, List<String>> index;
+	private volatile Map<String, List<String>> index = new ConcurrentHashMap<>();
+
+	/**
+	 * Only one reload may run at the same time
+	 */
+	private final Object reloadLock = new Object();
+
+	/**
+	 * The players that changed since the last reload started. What the reload read about them could
+	 * be outdated. Only used while holding the lock of this object.
+	 */
+	private final Set<String> changedWhileReading = new HashSet<>();
 
 	/**
 	 * The players that were used last. Only used while holding the lock of this object.
@@ -68,9 +81,27 @@ public class PlayerHandler {
 
 	/**
 	 * Reads all files again. This can take a while on servers with many players, so it shouldn't
-	 * run on the main thread while players are online.
+	 * run on the main thread while players are online. Everything else can go on in the meantime.
 	 */
-	public final synchronized void reload() {
+	public final void reload() {
+		synchronized (reloadLock) {
+			synchronized (this) {
+				changedWhileReading.clear();
+				cache.clear();
+			}
+			Map<String, List<String>> players = readIndex();
+			synchronized (this) {
+				for (String name : changedWhileReading) {
+					players.put(name, index.get(name));
+				}
+				index = players;
+				changedWhileReading.clear();
+				cache.clear();
+			}
+		}
+	}
+
+	private Map<String, List<String>> readIndex() {
 		Map<String, List<String>> players = new ConcurrentHashMap<>();
 		File[] folders = playersFolder.listFiles(File::isDirectory);
 		if (folders != null) {
@@ -81,8 +112,7 @@ public class PlayerHandler {
 				players.put(folder.getName(), shared.computeIfAbsent(groups, list -> list));
 			}
 		}
-		cache.clear();
-		index = players;
+		return players;
 	}
 
 	/**
@@ -96,7 +126,7 @@ public class PlayerHandler {
 			return false;
 		}
 		if (folder.isDirectory()) { // Somebody copied it there since the last reload
-			index.put(name, read(name).groups());
+			setGroups(name, read(name).groups());
 			return false;
 		}
 		if (!folder.mkdirs()) {
@@ -111,8 +141,13 @@ public class PlayerHandler {
 				&& FileHandler.writeLines(data.negatedPermissions(), new File(folder, NEGATED_PERMISSIONS))
 				&& FileHandler.writeLines(toLines(settings), new File(folder, CONFIG));
 		cache.put(name, data);
-		index.put(name, data.groups());
+		setGroups(name, data.groups());
 		return saved;
+	}
+
+	private void setGroups(String name, List<String> groups) {
+		index.put(name, groups);
+		changedWhileReading.add(name);
 	}
 
 	/**
@@ -175,7 +210,7 @@ public class PlayerHandler {
 			return false;
 		}
 		cache.put(name, data);
-		index.put(name, data.groups());
+		setGroups(name, data.groups());
 		return true;
 	}
 

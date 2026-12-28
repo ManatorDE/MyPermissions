@@ -7,6 +7,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.permissions.Permission;
 import org.bukkit.plugin.Plugin;
 
+import de.manator.mypermissions.players.PermissionResolver;
+
 /**
  * Collects the permissions that the server and its plugins know
  * @author ManatorDE
@@ -38,7 +40,8 @@ public final class KnownPermissions {
 				}
 			}
 		}
-		permissions.keySet().removeIf(String::isBlank);
+		// The plugin registers a permission for each player, which is of no use for anyone else
+		permissions.keySet().removeIf(name -> name.isBlank() || name.startsWith(PermissionResolver.PLAYER_PERMISSION));
 		return permissions;
 	}
 }
