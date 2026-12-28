@@ -24,17 +24,19 @@ final class Assets {
     /**
      * All files that can be requested, with their types. Everything else in the plugin stays private.
      */
-    private static final Map<String, String> TYPES = Map.of(
-            "logo.png", "image/png",
-            "style.css", "text/css; charset=utf-8",
-            "head.js", SCRIPT,
-            "app.js", SCRIPT,
-            "minecraft-text.js", SCRIPT,
-            "name-tag.js", SCRIPT,
-            "fonts/atkinson-next.woff2", FONT,
-            "fonts/atkinson-mono.woff2", FONT,
-            "fonts/monocraft.woff2", FONT,
-            "fonts/monocraft-extra.woff2", FONT);
+    private static final Map<String, String> TYPES = Map.ofEntries(
+            Map.entry("logo.png", "image/png"),
+            Map.entry("style.css", "text/css; charset=utf-8"),
+            Map.entry("head.js", SCRIPT),
+            Map.entry("app.js", SCRIPT),
+            Map.entry("minecraft-text.js", SCRIPT),
+            Map.entry("name-tag.js", SCRIPT),
+            Map.entry("permission-editor.js", SCRIPT),
+            Map.entry("color-picker.js", SCRIPT),
+            Map.entry("fonts/atkinson-next.woff2", FONT),
+            Map.entry("fonts/atkinson-mono.woff2", FONT),
+            Map.entry("fonts/monocraft.woff2", FONT),
+            Map.entry("fonts/monocraft-extra.woff2", FONT));
 
     private static final Map<String, Asset> LOADED = new ConcurrentHashMap<>();
 

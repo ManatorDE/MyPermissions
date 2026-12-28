@@ -77,15 +77,13 @@ class Pages {
         ph.getPlayers().stream().sorted(String.CASE_INSENSITIVE_ORDER)
                 .forEach(player -> (ph.getGroups(player).contains(name) ? members : others).add(player));
 
-        Html permissions = Components.panel("Permissions", Components.form(path("groups", name, "permissions"), "Save allowed permissions",
-                Components.textarea("group-permissions", "Allowed", "One permission per line", gh.getPermissions(g))),
-                Components.form(path("groups", name, "negated-permissions"), "Save denied permissions",
-                        Components.textarea("group-negated-permissions", "Denied", "One permission per line. Denied is stronger than allowed.",
-                                gh.getNegatedPermissions(g))));
+        Html permissions = Components.panel("Permissions", Components.permissionForm(path("groups", name, "permissions"), "",
+                gh.getPermissions(g), gh.getNegatedPermissions(g)));
 
         Html settings = Components.panel("Settings", Components.form(path("groups", name, "settings"), "Save settings",
-                Components.input("group-prefix", "text", "Prefix", "", nonNull(g.getPrefix()), Map.of()),
-                Components.input("group-suffix", "text", "Suffix", "", nonNull(g.getSuffix()), Map.of()),
+                Template.render("components/preview", "name-tag", groupTag(g)),
+                Components.input("group-prefix", "text", "Prefix", "", editable(g.getPrefix()), Map.of("data-preview", "prefix")),
+                Components.input("group-suffix", "text", "Suffix", "", editable(g.getSuffix()), Map.of("data-preview", "suffix")),
                 Components.input("group-rank", "number", "Rank", "The highest rank decides on prefix and suffix", g.getRank(), Map.of()),
                 Components.check("group-default", "Default group", "New players join it automatically", isDefault(g)),
                 Components.check("group-op", "OP", "All players of the group become operators", g.isOp())));
@@ -98,7 +96,7 @@ class Pages {
                 "Delete the group " + name + "? This can't be undone."));
 
         return new Page(name, "/groups", Template.render("pages/manage",
-                "heading", Components.heading(name, groupTag(g)),
+                "heading", Components.heading(name),
                 "first", permissions,
                 "second", Html.join(settings, players, delete)));
     }
@@ -107,12 +105,8 @@ class Pages {
         PlayerHandler ph = main.getPlayerHandler();
         List<ChatColor> colors = Arrays.stream(ChatColor.values()).filter(color -> color.isColor() || color == ChatColor.RESET).toList();
 
-        Html permissions = Components.panel("Permissions", Components.form(path("players", player, "permissions"), "Save allowed permissions",
-                Components.textarea("player-permissions", "Allowed", "One permission per line. They are stronger than those of the groups.",
-                        ph.getPermissions(player))),
-                Components.form(path("players", player, "negated-permissions"), "Save denied permissions",
-                        Components.textarea("player-negated-permissions", "Denied", "One permission per line. Denied is stronger than allowed.",
-                                ph.getNegatedPermissions(player))));
+        Html permissions = Components.panel("Permissions", Components.permissionForm(path("players", player, "permissions"),
+                "These permissions are stronger than those of the groups.", ph.getPermissions(player), ph.getNegatedPermissions(player)));
 
         Html color = Components.panel("Name", Components.form(path("players", player, "name-color"), "Save color",
                 Components.select("name-color", "Name color", "", colors, c -> String.valueOf(c.getChar()), Pages::label,
@@ -183,9 +177,15 @@ class Pages {
     }
 
     private Html groupTag(Group g) {
-        String prefixSpace = g.getPrefix() != null && main.getConfigFile().isPrefixSpaceEnabled() ? " " : "";
-        String suffixSpace = g.getSuffix() != null && main.getConfigFile().isSuffixSpaceEnabled() ? " " : "";
-        return Components.nameTag(nonNull(g.getPrefix()) + prefixSpace, "Player", ChatColor.WHITE, suffixSpace + nonNull(g.getSuffix()));
+        return Components.nameTag(new NameTag(nonNull(g.getPrefix()), "Player", ChatColor.WHITE, nonNull(g.getSuffix()),
+                main.getConfigFile().isPrefixSpaceEnabled(), main.getConfigFile().isSuffixSpaceEnabled()));
+    }
+
+    /**
+     * Gets a prefix or suffix like it is typed, with & for colors
+     */
+    private static String editable(String text) {
+        return text == null ? "" : text.replace(ChatColor.COLOR_CHAR, '&');
     }
 
     private boolean isDefault(Group g) {

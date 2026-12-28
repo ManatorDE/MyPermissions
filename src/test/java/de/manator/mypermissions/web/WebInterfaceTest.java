@@ -263,8 +263,7 @@ class WebInterfaceTest extends PluginTest {
 
 		change("/create-group", "new-group-name", "Admin", "new-group-super", "");
 		change("/groups/Admin/settings", "group-op", "on", "group-default", "on", "group-prefix", "[A] ", "group-suffix", "", "group-rank", "4");
-		change("/groups/Admin/permissions", "group-permissions", "a.b\r\n\r\n c.d \r\n");
-		change("/groups/Admin/negated-permissions", "group-negated-permissions", "e.f");
+		change("/groups/Admin/permissions", "allowed", "a.b\r\n\r\n c.d \r\na.b", "denied", "e.f");
 		change("/groups/Admin/add-player", "player-name", "Steve");
 
 		assertTrue(steve.isOp());
@@ -292,8 +291,7 @@ class WebInterfaceTest extends PluginTest {
 		PlayerMock steve = server.addPlayer("Steve");
 		login();
 
-		change("/players/Steve/permissions", "player-permissions", "a.b\nc.d");
-		change("/players/Steve/negated-permissions", "player-negated-permissions", "c.d");
+		change("/players/Steve/permissions", "allowed", "a.b\nc.d", "denied", "c.d");
 		change("/players/Steve/name-color", "name-color", "c");
 
 		assertTrue(steve.hasPermission("a.b"));
@@ -360,7 +358,7 @@ class WebInterfaceTest extends PluginTest {
 		login();
 
 		assertNotice("error", "not a whole number", change("/groups/Admin/settings", "group-op", "on", "group-rank", "high"));
-		assertNotice("error", "could not be saved", change("/groups/Admin/permissions"));
+		assertNotice("error", "could not be saved", change("/groups/Admin/permissions", "allowed", ""));
 		assertNotice("error", "Could not add", change("/groups/Admin/add-player", "player-name", "Nobody"));
 		assertNotice("error", "could not be saved", changePlayer("name-color", "zz"));
 
@@ -372,5 +370,30 @@ class WebInterfaceTest extends PluginTest {
 	private HttpResponse<String> changePlayer(String field, String value) throws Exception {
 		server.addPlayer("Steve");
 		return change("/players/Steve/" + field, field, value);
+	}
+
+	@Test
+	void colorsAreTypedWithAnAmpersand() throws Exception {
+		console("group create Admin");
+		login();
+
+		HttpResponse<String> response = change("/groups/Admin/settings", "group-prefix", "&c[A & B]", "group-rank", "25");
+
+		assertEquals("\u00a7c[A & B]", plugin.getGroupHandler().getGroup("Admin").getPrefix());
+		assertEquals(25, plugin.getGroupHandler().getGroup("Admin").getRank());
+		assertTrue(response.body().contains("value=\"&amp;c[A &amp; B]\""));
+	}
+
+	@Test
+	void theKnownPermissionsAreListed() throws Exception {
+		server.addPlayer("Steve");
+		assertLoginRequired(get("/api/permissions"));
+		login();
+
+		HttpResponse<String> response = get("/api/permissions");
+
+		assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("application/json"));
+		assertTrue(response.body().contains("\"mypermissions.admin\":"));
+		assertFalse(response.body().contains("mypermissions.player."), "internal permissions must not be listed");
 	}
 }

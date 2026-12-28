@@ -70,6 +70,18 @@ final class Components {
     }
 
     /**
+     * A form for the permissions of a group or player
+     *
+     * @param hint Explains which permissions are stronger
+     */
+    static Html permissionForm(String action, String hint, Collection<String> allowed, Collection<String> denied) {
+        return form(action, "Save permissions", Template.render("components/permission-editor",
+                "allowed", textarea("allowed", "Allowed", "One permission per line", allowed),
+                "denied", textarea("denied", "Denied", "One permission per line. Denied is stronger than allowed.", denied)),
+                hint("permissions", hint));
+    }
+
+    /**
      * A list to choose from
      *
      * @param value    Gets the value that is sent for an item
@@ -133,8 +145,9 @@ final class Components {
     /**
      * Shows a player like in the game
      */
-    static Html nameTag(String prefix, String player, ChatColor color, String suffix) {
-        return Template.render("components/name-tag", "prefix", prefix, "player", player, "color", color.getChar(),
-                "suffix", suffix, "plain", ChatColor.stripColor(prefix + player + suffix));
+    static Html nameTag(NameTag tag) {
+        return Template.render("components/name-tag", "prefix", tag.prefix(), "player", tag.player(), "color", tag.color().getChar(),
+                "suffix", tag.suffix(), "attributes", Html.join(Html.flag("prefix-space", tag.prefixSpace()), Html.flag("suffix-space", tag.suffixSpace())),
+                "plain", ChatColor.stripColor(tag.prefix() + tag.player() + tag.suffix()));
     }
 }
