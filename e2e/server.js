@@ -1,10 +1,10 @@
-// Starts real Paper servers and Velocity proxies with the plugin in a temporary folder and talks to their console.
+// Starts real Paper and Fabric servers and Velocity proxies with the plugin in a temporary folder and talks to their console.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 export const WEB_USER = 'e2e'
@@ -93,7 +93,7 @@ class MinecraftProcess {
 
   /** All lines that point to an error in the plugin */
   problems () {
-    return this.lines.filter(line => /de\.manator\.mypermissions|(Could not (load|pass event)|Error occurred while (en|dis)abling|Unhandled exception).*MyPermissions|(Couldn't pass|Can't (load|create)).*mypermissions|Could not start web interface/i.test(line))
+    return this.lines.filter(line => /de\.manator\.mypermissions|(Could not (load|pass event)|Error occurred while (en|dis)abling|Unhandled exception).*MyPermissions|(Couldn't pass|Can't (load|create)).*mypermissions|Could not start web interface|mypermissions\.mixins/i.test(line))
   }
 
   async saveLog (file) {
@@ -101,25 +101,22 @@ class MinecraftProcess {
   }
 }
 
-export class PaperServer extends MinecraftProcess {
+/** What all servers have in common, no matter if they use plugins or mods */
+class MinecraftServer extends MinecraftProcess {
   javaOptions = ['-Xmx1500M']
   options = ['--nogui']
   stopCommand = 'stop'
 
-  /** Creates the folder of the server. Running it accepts the Minecraft EULA. */
-  static async create (serverJar, pluginJar) {
-    const server = new PaperServer(serverJar, await mkdtemp(join(tmpdir(), 'mypermissions-e2e-')), await freePort())
+  /** Creates the folder with the settings of the server and MyPermissions. Running it accepts the Minecraft EULA. */
+  static async createFolder (serverJar) {
+    const server = new this(serverJar, await mkdtemp(join(tmpdir(), 'mypermissions-e2e-')), await freePort())
     server.webPort = await freePort()
     server.rconPort = await freePort()
     server.webUrl = `http://127.0.0.1:${server.webPort}`
 
-    await mkdir(join(server.folder, 'plugins/MyPermissions'), { recursive: true })
-    await mkdir(join(server.folder, 'plugins/bStats'), { recursive: true })
-    await copyFile(pluginJar, join(server.folder, 'plugins/MyPermissions.jar'))
+    await mkdir(join(server.folder, server.dataFolder), { recursive: true })
     await writeFile(join(server.folder, 'eula.txt'), 'eula=true\n')
-    // Test servers must not show up in the statistics of the plugin
-    await writeFile(join(server.folder, 'plugins/bStats/config.yml'), 'enabled: false\nserverUuid: 00000000-0000-0000-0000-000000000000\n')
-    await writeFile(join(server.folder, 'plugins/MyPermissions/config.yml'), [
+    await writeFile(join(server.folder, server.dataFolder, 'config.yml'), [
       `Web-Username: ${WEB_USER}`,
       `Web-Password: ${WEB_PASSWORD}`,
       `Webserver-Port: ${server.webPort}`,
@@ -130,6 +127,7 @@ export class PaperServer extends MinecraftProcess {
       'server-ip=127.0.0.1',
       `server-port=${server.port}`,
       'online-mode=false',
+      'white-list=false',
       'enable-rcon=true',
       `rcon.port=${server.rconPort}`,
       `rcon.password=${RCON_PASSWORD}`,
@@ -140,6 +138,8 @@ export class PaperServer extends MinecraftProcess {
       'gamemode=creative',
       'view-distance=2',
       'simulation-distance=2',
+      // Only used if the tests join without mineflayer, see raw-player.js
+      'network-compression-threshold=-1',
       // An empty server would pause, and the plugin updates players in the next tick
       'pause-when-empty-seconds=-1',
       ''
@@ -175,7 +175,7 @@ export class PaperServer extends MinecraftProcess {
 
   /** Changes settings in the config.yml of the plugin */
   async changeConfig (settings) {
-    const path = 'plugins/MyPermissions/config.yml'
+    const path = `${this.dataFolder}/config.yml`
     const lines = (await this.file(path)).split(/\r?\n/).filter(line => line && !(line.split(':')[0] in settings))
     lines.push(...Object.entries(settings).map(([key, value]) => `${key}: ${value}`), '')
     await writeFile(join(this.folder, path), lines.join('\n'))
@@ -185,6 +185,31 @@ export class PaperServer extends MinecraftProcess {
     // The file is empty for a moment while the server writes it
     const content = await eventually('ops.json', () => this.file('ops.json'))
     return JSON.parse(content).map(operator => operator.name)
+  }
+}
+
+export class PaperServer extends MinecraftServer {
+  dataFolder = 'plugins/MyPermissions'
+
+  static async create (serverJar, pluginJar) {
+    const server = await this.createFolder(serverJar)
+    await mkdir(join(server.folder, 'plugins/bStats'), { recursive: true })
+    await copyFile(pluginJar, join(server.folder, 'plugins/MyPermissions.jar'))
+    // Test servers must not show up in the statistics of the plugin
+    await writeFile(join(server.folder, 'plugins/bStats/config.yml'), 'enabled: false\nserverUuid: 00000000-0000-0000-0000-000000000000\n')
+    return server
+  }
+}
+
+export class FabricServer extends MinecraftServer {
+  dataFolder = 'config/mypermissions'
+
+  /** Creates a server with the given mods */
+  static async create (serverJar, modJars) {
+    const server = await this.createFolder(serverJar)
+    await mkdir(join(server.folder, 'mods'))
+    for (const jar of modJars) await copyFile(jar, join(server.folder, 'mods', basename(jar)))
+    return server
   }
 }
 

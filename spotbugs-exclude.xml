@@ -33,6 +33,12 @@
 		<Bug pattern="SQL_INJECTION_JDBC"/>
 	</Match>
 
+	<!-- Mixins become a part of the class that they are cast to -->
+	<Match>
+		<Class name="~de\.manator\.mypermissions\.fabric\.mixin\..*"/>
+		<Bug pattern="BC_IMPOSSIBLE_CAST"/>
+	</Match>
+
 	<!-- The password is only generated once -->
 	<Match>
 		<Class name="de.manator.mypermissions.config.ConfigFile"/>

@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
           cache: gradle
 
       - name: Build
@@ -104,6 +104,15 @@ jobs:
         with:
           name: plugin-velocity
           path: velocity/build/libs/MyPermissions-Velocity-${{ steps.version.outputs.version }}.jar
+          if-no-files-found: error
+
+      # Not published yet. The test mod is only for the tests below.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: plugin-fabric
+          path: |
+            fabric/build/libs/MyPermissions-Fabric-${{ steps.version.outputs.version }}.jar
+            fabric/build/libs/testmod.jar
           if-no-files-found: error
 
   # Installs the plugin on real Paper and Folia servers and uses it with a player and a browser
@@ -253,8 +262,85 @@ jobs:
           path: e2e/results/
           if-no-files-found: ignore
 
+  # Installs the mod on real Fabric servers, together with another mod that asks for permissions
+  e2e-fabric:
+    name: e2e (fabric ${{ matrix.minecraft }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        env:
+          MARIADB_DATABASE: test
+          MARIADB_USER: test
+          MARIADB_PASSWORD: test
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports: ["3306:3306"]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # All versions that fabric.mod.json allows. Without "player", a simple player joins that can't type anything.
+          - { minecraft: 26.1.2, api: 0.155.5+26.1.2, player: 26.1.2 }
+          - { minecraft: "26.2", api: 0.161.2+26.2, player: "" }
+          - { minecraft: "26.3", api: 0.170.0+26.3, player: "" }
+          - { minecraft: "26.4", api: 0.169.4+26.4, player: "" }
+          - { minecraft: 26.4.1, api: 0.170.1+26.4.1, player: "" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: plugin-fabric
+          path: dist
+
+      - name: Download the server
+        env:
+          MINECRAFT: ${{ matrix.minecraft }}
+          FABRIC_API: ${{ matrix.api }}
+        run: .github/scripts/download-fabric.sh "$MINECRAFT" "$FABRIC_API" "$RUNNER_TEMP/fabric"
+
+      - name: Install the test tools
+        working-directory: e2e
+        run: npm ci --ignore-scripts
+
+      - name: Test
+        working-directory: e2e
+        env:
+          PLAYER_VERSION: ${{ matrix.player }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TEST_MOD_JAR: ../dist/testmod.jar
+          DATABASE: 127.0.0.1:3306/test
+          DATABASE_USER: test
+          DATABASE_PASSWORD: test
+        run: |
+          export SERVER_JAR="$RUNNER_TEMP/fabric/server.jar" FABRIC_API_JAR="$RUNNER_TEMP/fabric/fabric-api.jar"
+          FABRIC_MOD_JAR="../dist/MyPermissions-Fabric-$VERSION.jar" npm run test:fabric
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-fabric-${{ matrix.minecraft }}
+          path: e2e/results/
+          if-no-files-found: ignore
+
   publish:
-    needs: [build, e2e, e2e-velocity]
+    needs: [build, e2e, e2e-velocity, e2e-fabric]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
@@ -304,7 +390,7 @@ jobs:
   # A job of its own, so a problem with one site doesn't stop the other. It needs no tag, because
   # Modrinth tells which versions it already has.
   publish-modrinth:
-    needs: [build, e2e, e2e-velocity]
+    needs: [build, e2e, e2e-velocity, e2e-fabric]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:

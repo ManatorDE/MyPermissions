@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "de.manator.mypermissions.fabric.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "server": [
+    "PlayerListMixin",
+    "PlayerMixin",
+    "ServerPlayerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,3 +1,11 @@
+pluginManagement {
+	repositories {
+		// Loom, which gets Minecraft for the module fabric
+		maven { url = 'https://maven.fabricmc.net/' }
+		gradlePluginPortal()
+	}
+}
+
 rootProject.name = 'mypermissions'
 
 dependencyResolutionManagement {
@@ -33,3 +41,5 @@ include 'folia'
 include 'spigot'
 // The plugin for the proxy Velocity
 include 'velocity'
+// The mod for Fabric servers
+include 'fabric'

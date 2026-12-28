@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
 
       # GitHub can't read the dependencies from the files of Gradle. This also checks the Gradle wrapper.
       - name: Submit the dependencies to GitHub
@@ -28,6 +28,8 @@ jobs:
         env:
           # Only what is in the finished plugins. Everything else counts as a development dependency.
           DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS: runtimeClasspath
+          # For Fabric, it also contains Minecraft with its libraries, which aren't part of the mod
+          DEPENDENCY_GRAPH_RUNTIME_EXCLUDE_PROJECTS: ":fabric"
 
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
@@ -61,7 +63,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
           cache: gradle
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
