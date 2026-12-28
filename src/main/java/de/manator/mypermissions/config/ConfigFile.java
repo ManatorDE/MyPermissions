@@ -75,13 +75,7 @@ public class ConfigFile {
         if(getStringField("Prefix-Space") == null) {
             setField("Prefix-Space", "false");
         }
-        if(getStringField("Storage") == null) {
-            setField("Storage", "files");
-            setField("Database-Host", "localhost:3306");
-            setField("Database-Name", "minecraft");
-            setField("Database-User", "root");
-            setField("Database-Password", "");
-        }
+        addDatabaseSettings();
         if(getStringField("Rank-Decides") == null) {
             // Permissions of existing servers must not change until somebody runs /mp migrate
             setField("Rank-Decides", newServer);
@@ -92,6 +86,20 @@ public class ConfigFile {
         if(getStringField("Suffix-Space") == null) {
             setField("Suffix-Space", "false");
         }
+	}
+	
+	private void addDatabaseSettings() {
+		addIfMissing("Storage", "files");
+		addIfMissing("Database-Host", "localhost:3306");
+		addIfMissing("Database-Name", "minecraft");
+		addIfMissing("Database-User", "root");
+		addIfMissing("Database-Password", "");
+	}
+	
+	private void addIfMissing(String field, String value) {
+		if (getStringField(field) == null) {
+			setField(field, value);
+		}
 	}
 	
 	/**
@@ -195,6 +203,7 @@ public class ConfigFile {
 	 */
 	public final void reload() {
 		lines = List.copyOf(FileHandler.getLines(config));
+		addDatabaseSettings(); // Somebody could have deleted single lines
 	}
 	
 	/**
