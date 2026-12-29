@@ -2,27 +2,33 @@ package de.manator.mypermissions.fabric;
 
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
-import java.util.function.Function;
+import java.util.function.Predicate;
 
+import com.mojang.brigadier.CommandDispatcher;
+
+import de.manator.mypermissions.mod.ModPermissions;
+import de.manator.mypermissions.mod.ServerMod;
 import net.fabricmc.fabric.api.permission.v1.MutablePermissionContext;
 import net.fabricmc.fabric.api.permission.v1.PermissionContext;
 import net.fabricmc.fabric.api.permission.v1.PermissionEvents;
 import net.fabricmc.fabric.api.permission.v1.PermissionNode;
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import net.fabricmc.fabric.api.util.TriState;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionLevel;
 
 /**
  * Answers mods that use the permission API of Fabric
  * @author ManatorDE
  */
-class FabricPermissions extends ModPermissions implements PermissionEvents.OnRequest {
+public class FabricPermissions extends ModPermissions implements PermissionEvents.OnRequest {
 
 	/**
 	 * The permission for the commands of MyPermissions
@@ -44,21 +50,38 @@ class FabricPermissions extends ModPermissions implements PermissionEvents.OnReq
 
 	/**
 	 * The constructor of FabricPermissions
-	 * @param online Gets the permissions of a player in lower case, null if the player isn't on the server
 	 */
-	FabricPermissions(Function<UUID, Map<String, Boolean>> online) {
-		super(online);
+	public FabricPermissions() {
 		keys.put(ADMIN_NAME, ADMIN);
 	}
 
-	@Override
-	void register(FabricMod mod) {
+	/**
+	 * Checks if a mod brings the older API
+	 * @return True if {@link LegacyPermissions} can be used
+	 */
+	static boolean hasLegacyApi() {
+		return FabricLoader.getInstance().isModLoaded("fabric-permissions-api-v0");
+	}
+
+	/**
+	 * Starts to answer
+	 * @param mod Knows all players
+	 */
+	public void register(ServerMod mod) {
 		PermissionEvents.ON_REQUEST.register(this);
 		PermissionEvents.PREPARE_OFFLINE_PLAYER.register((context, server) -> prepareOffline(mod, context));
+		if (hasLegacyApi()) {
+			LegacyPermissions.register(this, mod);
+		}
+	}
+
+	@Override
+	protected Predicate<CommandSourceStack> isAdmin(CommandDispatcher<CommandSourceStack> dispatcher) {
+		return PermissionPredicates.require(ADMIN, PermissionLevel.ADMINS);
 	}
 
 	/** A mod is about to ask for the permissions of a player who is offline */
-	private static CompletableFuture<Consumer<MutablePermissionContext>> prepareOffline(FabricMod mod, PermissionContext context) {
+	private static CompletableFuture<Consumer<MutablePermissionContext>> prepareOffline(ServerMod mod, PermissionContext context) {
 		return mod.loadPermissions(context.uuid(), context.get(PermissionContext.NAME))
 				.thenApply(found -> found == null ? null : target -> target.set(OFFLINE, found));
 	}
@@ -100,7 +123,7 @@ class FabricPermissions extends ModPermissions implements PermissionEvents.OnReq
 	}
 
 	@Override
-	Map<String, Boolean> find(CommandSourceStack source) {
+	public Map<String, Boolean> find(CommandSourceStack source) {
 		return find(source.getPermissionContext());
 	}
 
@@ -114,15 +137,16 @@ class FabricPermissions extends ModPermissions implements PermissionEvents.OnReq
 
 	/** The name can have dots or look like on Fabric */
 	@Override
-	TriState check(ServerPlayer player, String permission) {
+	protected Optional<Boolean> check(ServerPlayer player, String permission) {
 		String name = permission.toLowerCase(Locale.ROOT);
 		Identifier key = keys.get(name);
 		if (key == null) {
-			if (getKnown().containsKey(name) && FabricLoader.getInstance().isModLoaded(LegacyPermissions.MOD)) {
+			if (getKnown().containsKey(name) && hasLegacyApi()) {
 				return LegacyPermissions.check(player, name);
 			}
 			key = Identifier.tryParse(name.indexOf(':') < 0 ? name.replaceFirst("\\.", ":") : name);
 		}
-		return key == null ? TriState.DEFAULT : player.checkPermission(key);
+		TriState result = key == null ? TriState.DEFAULT : player.checkPermission(key);
+		return result == TriState.DEFAULT ? Optional.empty() : Optional.of(result.get());
 	}
 }

@@ -9,10 +9,10 @@ base {
 	archivesName = 'MyPermissions-Fabric-mc1.21.9-1.21.11'
 }
 
-fabricMod {
+serverMod {
 	minecraft = '>=1.21.9 <=1.21.11'
 	java = 21
-	ownPermissionApi = false
+	game = '1.21.9'
 }
 
 sourceSets {

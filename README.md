@@ -303,7 +303,8 @@ The finished plugin is `spigot/build/libs/MyPermissions-<version>.jar`, the one 
 - `spigot` is the plugin for Spigot, Paper and Folia: menus and events. Its JAR contains `core`, `web` and `folia`.
 - `velocity` is the plugin for the proxy Velocity. Its JAR contains `core` and `web`.
 - `fabric`, `fabric-1.21.1` and `fabric-1.21.9` are the mods for Fabric servers with Minecraft 26, 1.21.1 to 1.21.8 and 1.21.9 to 1.21.11. Their JARs contain `core` and `web`.
-  - Most of the code is in `fabric/src/shared` and gets built for each of them. What differs is in the class `Game` of each module, and both modules for 1.21 share `fabric-1.21.1/src/shared`. The tests in `sharedTest` work the same way.
+  - Everything that a server with mods needs, no matter which mod loader it has, is in the folder `mod` and gets built for each of them. `mod/main/shared` never uses anything of a mod loader, and what differs between versions of Minecraft is in the class `Game` in the other folders. The tests in `mod/test` work the same way.
+  - `fabric/src/shared` connects it with Fabric, and both modules for 1.21 share `fabric-1.21.1/src/shared`. Tests that need Fabric are in `sharedTest`.
   - Every module is built for one Minecraft version, but also has to run on all others it supports, so only use what all of them have.
   - `src/testmod` is a small mod for the end-to-end tests.
 

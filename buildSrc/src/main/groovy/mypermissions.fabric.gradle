@@ -1,30 +1,10 @@
-// A mod for Fabric. Every module supports other versions of Minecraft, but most of the code is the same and is in
-// fabric/src/shared. Loom has to be applied first.
+// A mod for Fabric. What all versions have in common is in fabric/src/shared. Loom has to be applied first.
 
 plugins {
-	id 'mypermissions.plugin'
+	id 'mypermissions.mod'
 }
 
 def libs = extensions.getByType(VersionCatalogsExtension).named('libs')
-
-// What has to be in every build.gradle
-interface FabricMod {
-	/** The versions of Minecraft, like in fabric.mod.json */
-	Property<String> getMinecraft()
-	/** The version of Java that Minecraft needs */
-	Property<Integer> getJava()
-	/** True if Fabric has its own permission API for these versions */
-	Property<Boolean> getOwnPermissionApi()
-	/** Mixins that only this module has */
-	ListProperty<String> getExtraMixins()
-}
-def mod = extensions.create('fabricMod', FabricMod)
-
-configurations {
-	// The modules that get into the JAR. Everything else comes from the server.
-	bundle
-	implementation.extendsFrom bundle
-}
 
 def shared = rootProject.file('fabric/src')
 sourceSets {
@@ -35,51 +15,13 @@ sourceSets {
 	test {
 		java.srcDir "$shared/sharedTest/java"
 	}
-	// A small mod for the tests with real servers. It asks for permissions like any other mod.
-	testmod {
-		compileClasspath += sourceSets.main.compileClasspath
-	}
 }
 
 dependencies {
-	bundle project(':core')
-	bundle project(':web')
-
 	testImplementation libs.findLibrary('fabric-loader-junit').get()
-	testImplementation libs.findLibrary('mockito').get()
-}
-
-tasks.withType(JavaCompile).configureEach {
-	options.release = mod.java
-}
-
-tasks.named('processResources') {
-	inputs.property('version', version)
-	inputs.property('minecraft', mod.minecraft)
-	inputs.property('java', mod.java)
-	inputs.property('ownPermissionApi', mod.ownPermissionApi)
-	inputs.property('extraMixins', mod.extraMixins)
-	def properties = inputs.properties
-	filesMatching(['fabric.mod.json', 'mypermissions.mixins.json']) {
-		expand(properties)
-	}
 }
 
 tasks.named('test') {
 	// Otherwise the tests would run like a client, without the mixins
 	systemProperty 'fabric.side', 'server'
-}
-
-tasks.named('shadowJar') {
-	configurations = [project.configurations.bundle]
-}
-
-tasks.register('testmodJar', Jar) {
-	from sourceSets.testmod.output
-	archiveBaseName = 'testmod'
-	archiveVersion = ''
-}
-
-tasks.named('assemble') {
-	dependsOn 'testmodJar'
 }

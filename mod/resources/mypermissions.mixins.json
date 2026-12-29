@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "de.manator.mypermissions.mod.mixin",
+  "compatibilityLevel": "JAVA_${java}",
+  "server": [
+<% if (game == "1.21.1") { %>    "StoredUserEntryInvoker",
+<% } %>    "PlayerListMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
