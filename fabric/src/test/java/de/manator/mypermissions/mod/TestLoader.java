@@ -25,6 +25,11 @@ final class TestLoader {
 	private TestLoader() {
 	}
 
+	/** Runs before Minecraft */
+	static void start() {
+		// Nothing is missing
+	}
+
 	static ModPermissions createPermissions() {
 		return new FabricPermissions();
 	}

@@ -1,0 +1,36 @@
+// The mod for Minecraft 1.21.9 to 1.21.10. Most of the code is in other modules.
+
+plugins {
+	alias(libs.plugins.forge.gradle)
+	id 'mypermissions.forge'
+}
+
+base {
+	archivesName = 'MyPermissions-Forge-mc1.21.9-1.21.10'
+}
+
+serverMod {
+	minecraft = '[1.21.9,1.21.10]'
+	java = 21
+	game = '1.21.9'
+}
+
+sourceSets {
+	main {
+		java.srcDirs '../forge/src/eventbus7/java', '../forge-1.21.1/src/shared/java'
+	}
+	test {
+		java.srcDir '../forge-1.21.1/src/sharedTest/java'
+	}
+	testmod {
+		java.srcDir '../forge/src/testmodEventbus7/java'
+	}
+}
+
+minecraft {
+	mappings channel: 'official', version: '1.21.9'
+}
+
+dependencies {
+	implementation minecraft.dependency(libs.forge.mc1219)
+}

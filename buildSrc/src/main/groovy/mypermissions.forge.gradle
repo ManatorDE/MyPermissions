@@ -1,0 +1,36 @@
+// A mod for Forge. What all versions have in common is in forge/src/shared. ForgeGradle has to be applied first.
+
+plugins {
+	id 'mypermissions.mod'
+}
+
+def shared = rootProject.file('forge/src')
+sourceSets {
+	main {
+		java.srcDir "$shared/shared/java"
+		resources.srcDir "$shared/shared/resources"
+	}
+	test {
+		java.srcDir "$shared/sharedTest/java"
+	}
+	testmod {
+		java.srcDir "$shared/testmodShared/java"
+		resources.srcDir "$shared/testmodShared/resources"
+	}
+}
+
+// ForgeGradle puts Minecraft together itself. A project with own repositories doesn't get the ones from settings.gradle.
+repositories {
+	minecraft.mavenizer(it)
+	maven fg.forgeMaven
+	maven fg.minecraftLibsMaven
+	mavenCentral()
+}
+
+tasks.named('shadowJar') {
+	// Forge doesn't start if two mods have the same package
+	relocate 'fi.iki.elonen', 'de.manator.mypermissions.lib.nanohttpd'
+	manifest {
+		attributes 'MixinConfigs': fileTree('src/main/resources') { include '*.mixins.json' }.files*.name.plus('mypermissions.mixins.json').join(',')
+	}
+}

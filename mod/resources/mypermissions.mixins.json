@@ -1,10 +1,13 @@
 {
   "required": true,
+  "minVersion": "0.8.5",
   "package": "de.manator.mypermissions.mod.mixin",
   "compatibilityLevel": "JAVA_${java}",
   "server": [
 <% if (game == "1.21.1") { %>    "StoredUserEntryInvoker",
-<% } %>    "PlayerListMixin"
+<% } %>    "PlayerListMixin",
+    "PlayerMixin",
+    "ServerPlayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

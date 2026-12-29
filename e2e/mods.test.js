@@ -1,11 +1,13 @@
-// Tests the finished mod on a real Fabric server, with a player without mods and another mod that asks for permissions.
+// Tests the finished mod on a real Fabric or Forge server, with a player without mods and another mod that asks for permissions.
 // Environment:
-//   SERVER_JAR       the launcher of a Fabric server
-//   FABRIC_API_JAR   the Fabric API for the version of the server
-//   FABRIC_MOD_JAR   the built mod
-//   TEST_MOD_JAR     the built test mod, fabric/build/libs/testmod.jar or for Minecraft 1.21 fabric-1.21.1/build/libs/testmod-1.21.jar
-//   LEGACY_API_JAR   fabric-permissions-api, which some mods use instead of the API of Fabric. Without it, its test is skipped.
-//                    Minecraft 1.21 always needs it, because there is no other API.
+//   SERVER_TYPE      fabric or forge
+//   SERVER_JAR       the launcher of a Fabric server, or the JAR in the folder of an installed Forge server that ends with -shim.jar
+//   MOD_JAR          the built mod
+//   TEST_MOD_JAR     the built test mod. For Fabric, it is fabric/build/libs/testmod.jar or for Minecraft 1.21
+//                    fabric-1.21.1/build/libs/testmod-1.21.jar. For Forge, every module has its own build/libs/testmod.jar.
+//   FABRIC_API_JAR   only for Fabric: the Fabric API for the version of the server
+//   LEGACY_API_JAR   only for Fabric: fabric-permissions-api, which some mods use instead of the API of Fabric. Without it, its
+//                    test is skipped. Minecraft 1.21 always needs it, because there is no other API.
 //   PLAYER_VERSION   the Minecraft version for the player. Without it, a simple player joins that can't type anything.
 //   DATABASE         the address of an empty MariaDB or MySQL database, for example localhost:3306/test, with
 //                    DATABASE_USER and DATABASE_PASSWORD. Without it, the test with a database is skipped.
@@ -17,16 +19,20 @@ import { after, before, describe, test } from 'node:test'
 import mineflayer from 'mineflayer'
 
 import { joinRaw } from './raw-player.js'
-import { eventually, FabricServer, WEB_PASSWORD, WEB_USER } from './server.js'
+import { eventually, FabricServer, ForgeServer, WEB_PASSWORD, WEB_USER } from './server.js'
 
-const { SERVER_JAR, FABRIC_API_JAR, FABRIC_MOD_JAR, TEST_MOD_JAR, LEGACY_API_JAR, PLAYER_VERSION, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
-assert.ok(SERVER_JAR && FABRIC_API_JAR && FABRIC_MOD_JAR && TEST_MOD_JAR,
-  'SERVER_JAR, FABRIC_API_JAR, FABRIC_MOD_JAR and TEST_MOD_JAR have to be set')
+const { SERVER_TYPE, SERVER_JAR, FABRIC_API_JAR, MOD_JAR, TEST_MOD_JAR, LEGACY_API_JAR, PLAYER_VERSION, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
+assert.ok(['fabric', 'forge'].includes(SERVER_TYPE), 'SERVER_TYPE has to be fabric or forge')
+assert.ok(SERVER_JAR && MOD_JAR && TEST_MOD_JAR, 'SERVER_JAR, MOD_JAR and TEST_MOD_JAR have to be set')
+assert.ok(SERVER_TYPE === 'forge' || FABRIC_API_JAR, 'FABRIC_API_JAR has to be set')
 
 const results = resolve('results')
+const forge = SERVER_TYPE === 'forge'
 const onlyLegacy = TEST_MOD_JAR.endsWith('testmod-1.21.jar')
-// The older API only has names with dots
-const HOME = onlyLegacy ? 'testmod.command.home' : 'testmod:command/home'
+// Only the newer API of Fabric has other names
+const HOME = forge || onlyLegacy ? 'testmod.command.home' : 'testmod:command/home'
+// Forge doesn't tell mods if a permission isn't set, they get the default of the test mod
+const NOT_SET = forge ? 'FALSE' : 'DEFAULT'
 const withBothApis = { skip: LEGACY_API_JAR && !onlyLegacy ? false : 'there is only one API' }
 const withChat = { skip: PLAYER_VERSION ? false : 'the player does not support this Minecraft version yet' }
 
@@ -73,10 +79,13 @@ async function type (command, ...answers) {
 }
 
 const UNKNOWN = 'Unknown or incomplete command'
+// Mods for Forge check the permission when somebody uses the command
+const BLOCKED = forge ? 'You are not allowed to do that' : UNKNOWN
 
 before(async () => {
   await mkdir(results, { recursive: true })
-  server = await FabricServer.create(resolve(SERVER_JAR), [FABRIC_API_JAR, FABRIC_MOD_JAR, TEST_MOD_JAR, LEGACY_API_JAR].filter(Boolean).map(jar => resolve(jar)))
+  const mods = [FABRIC_API_JAR, MOD_JAR, TEST_MOD_JAR, LEGACY_API_JAR].filter(Boolean).map(jar => resolve(jar))
+  server = await (forge ? ForgeServer : FabricServer).create(resolve(SERVER_JAR), mods)
   await server.start()
 })
 
@@ -111,7 +120,7 @@ describe('player without mods', () => {
   })
 
   test('other mods decide themselves about permissions that are not set', async () => {
-    await permission('DEFAULT')
+    await permission(NOT_SET)
   })
 
   test('other mods get permissions of the group and of the player', async () => {
@@ -135,11 +144,11 @@ describe('player without mods', () => {
     })
   })
 
-  test('commands appear and disappear with the permission', withChat, async () => {
-    assert.equal(await type('/testhome', 'Welcome home', UNKNOWN), 'Welcome home')
-    assert.equal(await type('/testspawn', 'Welcome to the spawn', UNKNOWN), 'Welcome to the spawn')
+  test('commands of other mods need the permission', withChat, async () => {
+    assert.equal(await type('/testhome', 'Welcome home', BLOCKED), 'Welcome home')
+    assert.equal(await type('/testspawn', 'Welcome to the spawn', BLOCKED), 'Welcome to the spawn')
     await server.command('permissions negate Steve testmod.command.spawn', 'testmod.command.spawn')
-    await eventually('/testspawn to be blocked', async () => await type('/testspawn', 'Welcome to the spawn', UNKNOWN) === UNKNOWN)
+    await eventually('/testspawn to be blocked', async () => await type('/testspawn', 'Welcome to the spawn', BLOCKED) === BLOCKED)
   })
 
   test('can only use the commands of MyPermissions with the permission', withChat, async () => {

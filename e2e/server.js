@@ -1,10 +1,10 @@
-// Starts real Paper and Fabric servers and Velocity proxies with the plugin in a temporary folder and talks to their console.
+// Starts real Paper, Fabric and Forge servers and Velocity proxies with the plugin in a temporary folder and talks to their console.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { appendFile, copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 export const WEB_USER = 'e2e'
@@ -93,7 +93,7 @@ class MinecraftProcess {
 
   /** All lines that point to an error in the plugin */
   problems () {
-    return this.lines.filter(line => /de\.manator\.mypermissions|(Could not (load|pass event)|Error occurred while (en|dis)abling|Unhandled exception).*MyPermissions|(Couldn't pass|Can't (load|create)).*mypermissions|Could not start web interface|mypermissions\.mixins/i.test(line))
+    return this.lines.filter(line => /de\.manator\.mypermissions|(Could not (load|pass event)|Error occurred while (en|dis)abling|Unhandled exception).*MyPermissions|(Couldn't pass|Can't (load|create)).*mypermissions|Could not start web interface|mypermissions\.(\w+\.)?mixins/i.test(line))
   }
 
   async saveLog (file) {
@@ -201,7 +201,8 @@ export class PaperServer extends MinecraftServer {
   }
 }
 
-export class FabricServer extends MinecraftServer {
+/** What servers with mods have in common */
+class ModServer extends MinecraftServer {
   dataFolder = 'config/mypermissions'
 
   /** Creates a server with the given mods */
@@ -209,6 +210,17 @@ export class FabricServer extends MinecraftServer {
     const server = await this.createFolder(serverJar)
     await mkdir(join(server.folder, 'mods'))
     for (const jar of modJars) await copyFile(jar, join(server.folder, 'mods', basename(jar)))
+    return server
+  }
+}
+
+export class FabricServer extends ModServer {}
+
+export class ForgeServer extends ModServer {
+  /** The installed server stays as it is, only the libraries are used from there */
+  static async create (serverJar, modJars) {
+    const server = await super.create(serverJar, modJars)
+    await symlink(join(dirname(serverJar), 'libraries'), join(server.folder, 'libraries'))
     return server
   }
 }

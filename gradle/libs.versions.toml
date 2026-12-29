@@ -12,6 +12,11 @@ minecraft-mc1211 = "1.21.1"
 fabric-api-mc1211 = "0.116.19+1.21.1"
 minecraft-mc1219 = "1.21.9"
 fabric-api-mc1219 = "0.134.1+1.21.9"
+# Each mod for Forge is built for the newest or the oldest version it supports
+forge = "26.4.1-68.0.2"
+forge-mc1211 = "1.21.1-52.1.22"
+forge-mc1216 = "1.21.6-56.0.9"
+forge-mc1219 = "1.21.9-59.0.5"
 paper = "1.21.11-R0.1-SNAPSHOT"
 # The oldest supported version. Version 4 needs Java 25, but its API is compatible.
 velocity = "3.4.0"
@@ -30,6 +35,10 @@ fabric-permissions-legacy = "me.lucko:fabric-permissions-api:0.7.2"
 fabric-permissions-mc1211 = "me.lucko:fabric-permissions-api:0.3.1"
 fabric-permissions-mc1219 = "me.lucko:fabric-permissions-api:0.5.0"
 findsecbugs = "com.h3xstream.findsecbugs:findsecbugs-plugin:1.14.0"
+forge = { module = "net.minecraftforge:forge", version.ref = "forge" }
+forge-mc1211 = { module = "net.minecraftforge:forge", version.ref = "forge-mc1211" }
+forge-mc1216 = { module = "net.minecraftforge:forge", version.ref = "forge-mc1216" }
+forge-mc1219 = { module = "net.minecraftforge:forge", version.ref = "forge-mc1219" }
 # Every Minecraft server brings it. This is the version of the oldest supported one.
 gson = "com.google.code.gson:gson:2.11.0"
 h2 = "com.h2database:h2:2.4.240"
@@ -55,3 +64,4 @@ spotbugs-plugin = "com.github.spotbugs.snom:spotbugs-gradle-plugin:6.5.15"
 fabric-loom = "net.fabricmc.fabric-loom:1.19.7"
 # For Minecraft before 26.1, where the names in the code are obfuscated
 fabric-loom-remap = "net.fabricmc.fabric-loom-remap:1.19.7"
+forge-gradle = "net.minecraftforge.gradle:7.0.42"

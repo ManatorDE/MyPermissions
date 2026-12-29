@@ -116,6 +116,15 @@ jobs:
             fabric-1.21.1/build/libs/testmod-1.21.jar
           if-no-files-found: error
 
+      # Not published yet. The test mods are only for the tests below.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: plugin-forge
+          path: |
+            forge*/build/libs/MyPermissions-Forge-*${{ steps.version.outputs.version }}.jar
+            forge*/build/libs/testmod.jar
+          if-no-files-found: error
+
   # Installs the plugin on real Paper and Folia servers and uses it with a player and a browser
   e2e:
     name: e2e (${{ matrix.server }} ${{ matrix.minecraft }})
@@ -346,14 +355,14 @@ jobs:
         run: |
           export SERVER_JAR="$RUNNER_TEMP/fabric/server.jar" FABRIC_API_JAR="$RUNNER_TEMP/fabric/fabric-api.jar"
           if [ -n "$LEGACY_API" ]; then export LEGACY_API_JAR="$RUNNER_TEMP/fabric/legacy-api.jar"; fi
-          FABRIC_MOD_JAR=$(ls ../dist/"$MOD"/build/libs/MyPermissions-Fabric-*.jar)
+          MOD_JAR=$(ls ../dist/"$MOD"/build/libs/MyPermissions-Fabric-*.jar)
           # Both modules for Minecraft 1.21 are tested with the same mod
           case $MOD in
             fabric) TEST_MOD_JAR=../dist/fabric/build/libs/testmod.jar ;;
             *) TEST_MOD_JAR=../dist/fabric-1.21.1/build/libs/testmod-1.21.jar ;;
           esac
-          export FABRIC_MOD_JAR TEST_MOD_JAR
-          npm run test:fabric
+          export MOD_JAR TEST_MOD_JAR SERVER_TYPE=fabric
+          npm run test:mods
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() }}
@@ -362,8 +371,98 @@ jobs:
           path: e2e/results/
           if-no-files-found: ignore
 
+  # Installs the mod on real Forge servers, together with another mod that asks for permissions
+  e2e-forge:
+    name: e2e (forge ${{ matrix.minecraft }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        env:
+          MARIADB_DATABASE: test
+          MARIADB_USER: test
+          MARIADB_PASSWORD: test
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports: ["3306:3306"]
+        options: --health-cmd="mariadb-admin --host=127.0.0.1 --user=test --password=test status" --health-interval=5s --health-timeout=5s --health-retries=20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # All versions that the modules for Forge allow. There is no Forge for 1.21.2. Without "player", a simple
+          # player joins that can't type anything. Some players are from another version with the same protocol.
+          - { minecraft: 1.21.1, forge: 52.1.22, player: 1.21.1, java: 21, mod: forge-1.21.1 }
+          - { minecraft: 1.21.3, forge: 53.1.16, player: 1.21.3, java: 21, mod: forge-1.21.1 }
+          - { minecraft: 1.21.4, forge: 54.1.22, player: 1.21.4, java: 21, mod: forge-1.21.1 }
+          - { minecraft: 1.21.5, forge: 55.1.18, player: 1.21.5, java: 21, mod: forge-1.21.1 }
+          - { minecraft: 1.21.6, forge: 56.0.9, player: 1.21.6, java: 21, mod: forge-1.21.6 }
+          - { minecraft: 1.21.7, forge: 57.0.3, player: 1.21.8, java: 21, mod: forge-1.21.6 }
+          - { minecraft: 1.21.8, forge: 58.1.26, player: 1.21.8, java: 21, mod: forge-1.21.6 }
+          - { minecraft: 1.21.9, forge: 59.0.5, player: 1.21.9, java: 21, mod: forge-1.21.9 }
+          - { minecraft: 1.21.10, forge: 60.1.18, player: 1.21.9, java: 21, mod: forge-1.21.9 }
+          - { minecraft: 1.21.11, forge: 61.2.6, player: 1.21.11, java: 21, mod: forge }
+          - { minecraft: "26.1", forge: 62.0.9, player: 26.1.2, java: 25, mod: forge }
+          - { minecraft: 26.1.1, forge: 63.0.2, player: 26.1.2, java: 25, mod: forge }
+          - { minecraft: 26.1.2, forge: 64.1.8, player: 26.1.2, java: 25, mod: forge }
+          - { minecraft: "26.2", forge: 65.1.10, player: "", java: 25, mod: forge }
+          - { minecraft: "26.3", forge: 66.1.13, player: "", java: 25, mod: forge }
+          - { minecraft: "26.4", forge: 67.0.8, player: "", java: 25, mod: forge }
+          - { minecraft: 26.4.1, forge: 68.0.2, player: "", java: 25, mod: forge }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: plugin-forge
+          path: dist
+
+      - name: Install the server
+        env:
+          VERSION: ${{ matrix.minecraft }}-${{ matrix.forge }}
+        run: .github/scripts/install-forge.sh "$VERSION" "$RUNNER_TEMP/forge"
+
+      - name: Install the test tools
+        working-directory: e2e
+        run: npm ci --ignore-scripts
+
+      - name: Test
+        working-directory: e2e
+        env:
+          PLAYER_VERSION: ${{ matrix.player }}
+          MOD: ${{ matrix.mod }}
+          DATABASE: 127.0.0.1:3306/test
+          DATABASE_USER: test
+          DATABASE_PASSWORD: test
+        run: |
+          SERVER_JAR=$(ls "$RUNNER_TEMP"/forge/forge-*-shim.jar)
+          MOD_JAR=$(ls ../dist/"$MOD"/build/libs/MyPermissions-Forge-*.jar)
+          export SERVER_TYPE=forge SERVER_JAR MOD_JAR TEST_MOD_JAR="../dist/$MOD/build/libs/testmod.jar"
+          npm run test:mods
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-forge-${{ matrix.minecraft }}
+          path: e2e/results/
+          if-no-files-found: ignore
+
   publish:
-    needs: [build, e2e, e2e-velocity, e2e-fabric]
+    needs: [build, e2e, e2e-velocity, e2e-fabric, e2e-forge]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
@@ -413,7 +512,7 @@ jobs:
   # A job of its own, so a problem with one site doesn't stop the other. It needs no tag, because
   # Modrinth tells which versions it already has.
   publish-modrinth:
-    needs: [build, e2e, e2e-velocity, e2e-fabric]
+    needs: [build, e2e, e2e-velocity, e2e-fabric, e2e-forge]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:

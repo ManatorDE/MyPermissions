@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import java.util.Map;
 import java.util.Optional;
@@ -14,6 +15,7 @@ import java.util.function.Predicate;
 
 import com.mojang.authlib.GameProfile;
 
+import de.manator.mypermissions.mod.mixin.StoredUserEntryInvoker;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
@@ -49,8 +51,14 @@ final class TestGame {
 		}).when(players).deop(any());
 		ServerOpList list = mock(ServerOpList.class);
 		when(players.getOps()).thenReturn(list);
-		when(list.getEntries()).thenAnswer(call -> ops.stream()
-				.map(player -> new ServerOpListEntry(new GameProfile(player.id(), player.name()), 4, false)).toList());
+		when(list.getEntries()).thenAnswer(call -> ops.stream().map(TestGame::toEntry).toList());
+	}
+
+	/** Has the method from the mixin, which isn't there without a server */
+	private static ServerOpListEntry toEntry(PlayerId player) {
+		ServerOpListEntry entry = mock(ServerOpListEntry.class, withSettings().extraInterfaces(StoredUserEntryInvoker.class));
+		when(((StoredUserEntryInvoker) entry).mypermissions$getUser()).thenReturn(new GameProfile(player.id(), player.name()));
+		return entry;
 	}
 
 	private static PlayerId toId(GameProfile player) {

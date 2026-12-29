@@ -1,0 +1,33 @@
+// The mod for Minecraft 1.21.1 to 1.21.5. src/shared also belongs to the modules forge-1.21.6 and forge-1.21.9.
+
+plugins {
+	alias(libs.plugins.forge.gradle)
+	id 'mypermissions.forge'
+}
+
+base {
+	archivesName = 'MyPermissions-Forge-mc1.21.1-1.21.5'
+}
+
+serverMod {
+	minecraft = '[1.21.1,1.21.5]'
+	java = 21
+	game = '1.21.1'
+}
+
+sourceSets {
+	main {
+		java.srcDir 'src/shared/java'
+	}
+	test {
+		java.srcDir 'src/sharedTest/java'
+	}
+}
+
+minecraft {
+	mappings channel: 'official', version: '1.21.1'
+}
+
+dependencies {
+	implementation minecraft.dependency(libs.forge.mc1211)
+}
