@@ -383,4 +383,21 @@ class GroupHandlerTest {
 		missing.setRank(missing.getGroup("Player"), 3);
 		assertTrue(Files.readString(folder.resolve("groups/Player/data.yml")).contains("Parent: Nobody"));
 	}
+
+	@Test
+	void unreadablePermissionsAreReportedAndNotOverwritten() throws IOException {
+		assertTrue(handler.loadGroups());
+		handler.addPermission(create("Admin"), "a.b");
+		Path file = folder.resolve("groups/Admin/permissions.yml");
+		Path backup = Files.move(file, file.resolveSibling("backup"));
+		Files.createDirectory(file); // Exists, but nobody can read lines from it
+
+		assertFalse(handler.loadGroups());
+		assertEquals(List.of("a.b"), handler.getGroup("Admin").getPermissions());
+		assertTrue(handler.getLoadErrors().getFirst().contains("permissions.yml"), handler.getLoadErrors().toString());
+
+		Files.delete(file);
+		Files.move(backup, file);
+		assertEquals(List.of("a.b"), restart().getGroup("Admin").getPermissions());
+	}
 }

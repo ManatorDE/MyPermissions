@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -166,8 +167,9 @@ class SqlStorageTest {
 		assertEquals(Connection.RENAMED, first.players.connect(STEVE, "Steve2"));
 		assertEquals(Connection.NEW, first.players.connect(ALEX, "Steve"));
 
-		eventually(() -> second.players.getStoredName(ALEX, "").equals("Steve"));
-		assertEquals("Steve2", second.players.getStoredName(STEVE, ""));
+		// The other server gets both players one after the other
+		eventually(() -> second.players.getStoredName(ALEX, "").equals("Steve")
+				&& second.players.getStoredName(STEVE, "").equals("Steve2"));
 		assertEquals(List.of("a.b"), second.players.getPermissions("Steve2"));
 		assertEquals(List.of(), second.players.getPermissions("Steve"));
 	}
@@ -283,5 +285,40 @@ class SqlStorageTest {
 		assertEquals(files.readGroups(), back.readGroups());
 		eventually(() -> second.players.isKnown("Steve"));
 		assertNotNull(second.groups.getDefault());
+	}
+
+	/** Lets a group of Steve end while no server looks at it, so it stays in the database */
+	private void saveEndedGroup() throws Exception {
+		first.groups.addGroup("Vip");
+		first.players.connect(STEVE, "Steve");
+		eventually(() -> second.players.isKnown("Steve") && !second.storage.isSaving("Steve"));
+		database.run("UPDATE mypermissions_players SET player_groups = 'Vip until " + Instant.now().minus(Duration.ofDays(3)) + "'");
+		assertTrue(first.players.prepare(STEVE, "Steve"));
+		assertEquals(List.of(), first.players.getGroups("Steve"));
+	}
+
+	@Test
+	void aGroupThatEndedLongAgoStartsAgainNow() throws Exception {
+		saveEndedGroup();
+
+		assertTrue(first.players.give("Steve", Kind.GROUP, "Vip", Duration.ofDays(1)));
+		eventually(() -> !first.storage.isSaving("Steve"));
+
+		Instant end = first.storage.readPlayer("Steve").getExpiry(Kind.GROUP, "Vip");
+		assertTrue(end.isAfter(Instant.now().plus(Duration.ofHours(23))), "Ends " + end);
+		assertEquals(List.of("Vip"), first.players.getGroups("Steve"));
+	}
+
+	@Test
+	void aGroupThatEndedLongAgoCanBecomePermanent() throws Exception {
+		saveEndedGroup();
+
+		assertTrue(first.players.addGroup(first.groups.getGroup("Vip"), "Steve"));
+		eventually(() -> !first.storage.isSaving("Steve"));
+
+		PlayerData saved = first.storage.readPlayer("Steve");
+		assertEquals(List.of("Vip"), saved.groups());
+		assertNull(saved.getExpiry(Kind.GROUP, "Vip"));
+		assertEquals(List.of("Vip"), first.players.getGroups("Steve"));
 	}
 }

@@ -45,6 +45,7 @@ The section of a version is published as its changelog, also for its alpha and b
 - Groups and players can be saved in a MariaDB or MySQL database instead of files, and several servers can share them. Changes reach all servers within about a second.
 - `/mp migrate database` copies everything from the files, `/mp migrate files` copies it back
 - If the database fails, the servers go on and save all changes as soon as it is back
+- If a file of a player or group can't be read, nothing overwrites it. Until now, it counted as empty, and the next change deleted what was in it.
 - Files stay the default, and nothing changes in them
 
 **Commands**
