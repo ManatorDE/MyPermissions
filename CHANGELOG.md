@@ -97,6 +97,7 @@ The section of a version is published as its changelog, also for its alpha and b
 - Every change is confirmed, and errors say what went wrong
 - You can log out. You stay logged in as long as you use the web interface, and are logged out after 30 minutes without a click.
 - After 5 wrong passwords, an address has to wait a minute
+- Requests have a maximum size, and the number of connections is limited. Until now, anybody who could reach the page could fill the disk of the server without logging in.
 - Unknown groups and players show a page that says so
 - The browser only loads scripts of the plugin itself, which protects against injected code
 
