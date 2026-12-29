@@ -14,7 +14,7 @@
       "color": 16705372,
       "fields": [
         { "name": "Modrinth", "value": "[Download beta]({modrinth})", "inline": true },
-        { "name": "CurseForge", "value": "[Download beta]({curseforge})", "inline": true },
+        { "name": "CurseForge", "value": "{curseforge}", "inline": true },
         { "name": "Plugin page", "value": "[dev.manator.org]({site})", "inline": true },
         { "name": "Found a bug?", "value": "[Report it]({issues})", "inline": true }
       ]

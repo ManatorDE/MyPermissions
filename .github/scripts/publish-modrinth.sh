@@ -20,9 +20,13 @@ versions=$(get "project/$project_id/version?include_changelog=false") || fail "M
 
 # Uploads one JAR with its entry from builds.json
 upload() {
-  local build=$1 jar=$2 data response id
+  local build=$1 jar=$2 data response id slug required dependencies='[]'
+  for slug in $(jq -r '.requires // [] | .[]' <<< "$build"); do
+    required=$(get "project/$slug") || fail "Modrinth did not return the project $slug: $required"
+    dependencies=$(jq -c --argjson project "$required" '. + [{ project_id: $project.id, dependency_type: "required" }]' <<< "$dependencies")
+  done
   data=$(jq -nc --arg project "$project_id" --arg version "$version" --arg type "$(release_type "$version")" \
-    --arg changelog "$(changelog "$version")" --argjson build "$build" '{
+    --arg changelog "$(changelog "$version")" --argjson build "$build" --argjson dependencies "$dependencies" '{
       project_id: $project,
       name: "MyPermissions \($version)",
       version_number: $version,
@@ -30,7 +34,7 @@ upload() {
       changelog: $changelog,
       game_versions: $build.minecraft,
       loaders: $build.platforms,
-      dependencies: [],
+      $dependencies,
       featured: false,
       status: "listed",
       file_parts: ["file"],

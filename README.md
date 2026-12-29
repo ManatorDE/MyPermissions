@@ -310,7 +310,7 @@ Changes usually go from `development` to `alpha`, then to `beta` and `main`, but
 
 1. Raise the version in `pom.xml` and `src/main/resources/plugin.yml`, once for each stable version.
 2. Add a section `## <version>` to `CHANGELOG.md`. Alpha and beta versions use the same section, so keep it up to date.
-3. For new Minecraft versions, extend `.github/builds.json` and the versions of the `e2e` job in `.github/workflows/build.yml`. `builds.json` lists each published JAR with its platforms and Minecraft versions.
+3. For new Minecraft versions, extend `.github/builds.json` and the versions of the `e2e` job in `.github/workflows/build.yml`. `builds.json` lists each published JAR with its platforms and Minecraft versions. `curseforge` is the ID of the project on CurseForge: 269115 for plugins, 1917508 for mods. Leave it out if a JAR only goes to Modrinth. Mods that a JAR needs are listed in `requires`, for example `["fabric-api"]`.
 4. If features or commands changed, update `website/mypermissions.json`. It is the entry on dev.manator.org.
 5. For `alpha` and `beta`, describe the known risks of the version in `.github/discord/known-risks.md`. They are part of the message on Discord. The texts of the messages are in the same folder, one file for each channel.
 6. Merge into `alpha`, `beta` or `main`.
