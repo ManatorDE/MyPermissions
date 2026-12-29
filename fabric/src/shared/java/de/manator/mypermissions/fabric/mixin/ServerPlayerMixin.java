@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 
-import de.manator.mypermissions.fabric.FabricMod;
+import de.manator.mypermissions.mod.ServerMod;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -18,6 +18,6 @@ abstract class ServerPlayerMixin {
 
 	@ModifyReturnValue(method = "getTabListDisplayName", at = @At("RETURN"))
 	private Component mypermissions$name(Component original) {
-		return original != null ? original : FabricMod.getDisplayName(((ServerPlayer) (Object) this).getUUID());
+		return original != null ? original : ServerMod.getDisplayName(((ServerPlayer) (Object) this).getUUID());
 	}
 }

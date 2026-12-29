@@ -15,11 +15,11 @@
   "entrypoints": {
     "server": ["de.manator.mypermissions.fabric.FabricMod"]
   },
-  "mixins": ["mypermissions.mixins.json"],
+  "mixins": ["mypermissions.mixins.json", "mypermissions.fabric.mixins.json"],
   "depends": {
     "fabricloader": ">=0.18.4",
     "fabric-api": "*",
-<% if (ownPermissionApi) { %>    "fabric-permission-api-v1": "*",
+<% if (game == "26") { %>    "fabric-permission-api-v1": "*",
 <% } %>    "java": ">=${java}",
     "minecraft": "${minecraft}"
   }

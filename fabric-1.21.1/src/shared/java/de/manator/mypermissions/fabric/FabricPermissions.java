@@ -1,42 +1,38 @@
 package de.manator.mypermissions.fabric;
 
-import java.util.Map;
-import java.util.UUID;
-import java.util.function.Function;
+import java.util.Optional;
 
-import net.fabricmc.fabric.api.util.TriState;
+import de.manator.mypermissions.mod.ModPermissions;
+import de.manator.mypermissions.mod.ServerMod;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Fabric has no permission API for Minecraft 1.21, so all mods use the one in {@link LegacyPermissions}
  * @author ManatorDE
  */
-class FabricPermissions extends ModPermissions {
+public class FabricPermissions extends ModPermissions {
 
 	/**
-	 * The constructor of FabricPermissions
-	 * @param online Gets the permissions of a player in lower case, null if the player isn't on the server
+	 * Checks if a mod brings the older API
+	 * @return True if {@link LegacyPermissions} can be used
 	 */
-	FabricPermissions(Function<UUID, Map<String, Boolean>> online) {
-		super(online);
+	static boolean hasLegacyApi() {
+		return FabricLoader.getInstance().isModLoaded("fabric-permissions-api-v0");
+	}
+
+	/**
+	 * Starts to answer
+	 * @param mod Knows all players
+	 */
+	public void register(ServerMod mod) {
+		if (hasLegacyApi()) {
+			LegacyPermissions.register(this, mod);
+		}
 	}
 
 	@Override
-	void register(FabricMod mod) {
-		// FabricMod already connects the only API that exists
-	}
-
-	@Override
-	Map<String, Boolean> find(CommandSourceStack source) {
-		ServerPlayer player = source.getPlayer();
-		return player == null ? null : getOnline(player.getUUID());
-	}
-
-	@Override
-	TriState check(ServerPlayer player, String permission) {
-		return FabricLoader.getInstance().isModLoaded(LegacyPermissions.MOD) ? LegacyPermissions.check(player, permission)
-				: get(getOnline(player.getUUID()), permission);
+	protected Optional<Boolean> check(ServerPlayer player, String permission) {
+		return hasLegacyApi() ? LegacyPermissions.check(player, permission) : get(getOnline(player.getUUID()), permission);
 	}
 }

@@ -1,0 +1,76 @@
+// A mod for servers. Every module supports other mod loaders and versions of Minecraft, but most of the code is the
+// same and is in the folder mod. The plugin of the mod loader has to be applied first.
+
+plugins {
+	id 'mypermissions.plugin'
+}
+
+def libs = extensions.getByType(VersionCatalogsExtension).named('libs')
+
+// What has to be in every build.gradle
+interface ServerMod {
+	/** The versions of Minecraft, in the format of the mod loader */
+	Property<String> getMinecraft()
+	/** The oldest version of Java that these versions need */
+	Property<Integer> getJava()
+	/** The folder in mod/main and mod/test with the code for these versions */
+	Property<String> getGame()
+}
+def mod = extensions.create('serverMod', ServerMod)
+
+configurations {
+	// The modules that get into the JAR. Everything else comes from the server.
+	bundle
+	implementation.extendsFrom bundle
+}
+
+def folder = rootProject.file('mod')
+sourceSets {
+	main {
+		java.srcDirs "$folder/main/shared", mod.game.map { "$folder/main/$it" }
+		resources.srcDir "$folder/resources"
+	}
+	test {
+		java.srcDirs "$folder/test/shared", mod.game.map { "$folder/test/$it" }
+	}
+	// A small mod for the tests with real servers. It asks for permissions like any other mod.
+	testmod {
+		compileClasspath += sourceSets.main.compileClasspath
+	}
+}
+
+dependencies {
+	bundle project(':core')
+	bundle project(':web')
+
+	testImplementation libs.findLibrary('mockito').get()
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = mod.java
+}
+
+tasks.named('processResources') {
+	inputs.property('version', version)
+	inputs.property('minecraft', mod.minecraft)
+	inputs.property('java', mod.java)
+	inputs.property('game', mod.game)
+	def properties = inputs.properties
+	filesMatching(['fabric.mod.json', '*.mixins.json', 'META-INF/mods.toml']) {
+		expand(properties)
+	}
+}
+
+tasks.named('shadowJar') {
+	configurations = [project.configurations.bundle]
+}
+
+tasks.register('testmodJar', Jar) {
+	from sourceSets.testmod.output
+	archiveBaseName = 'testmod'
+	archiveVersion = ''
+}
+
+tasks.named('assemble') {
+	dependsOn 'testmodJar'
+}

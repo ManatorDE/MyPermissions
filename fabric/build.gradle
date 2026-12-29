@@ -9,10 +9,10 @@ base {
 	archivesName = 'MyPermissions-Fabric'
 }
 
-fabricMod {
+serverMod {
 	minecraft = '>=26.1.2 <=26.4.1'
 	java = 25
-	ownPermissionApi = true
+	game = '26'
 }
 
 dependencies {
