@@ -298,15 +298,29 @@ A placeholder looks like `{{name}}`. Values are escaped automatically, and a mis
 
 ### Publishing a version
 
-GitHub Actions publishes a new version on CurseForge and Modrinth when it is merged into `main` and all tests succeed:
+GitHub Actions publishes on CurseForge and Modrinth when something is merged into one of these branches and all tests succeed:
 
-1. Raise the version in `pom.xml` and `src/main/resources/plugin.yml`.
-2. Add a section `## <version>` to `CHANGELOG.md`.
-3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`.
+| Branch | Channel | Published version |
+| --- | --- | --- |
+| `main` | Stable | `2.0.0`, the version from `pom.xml` |
+| `beta` | Beta | `2.0.0-beta.1`, `2.0.0-beta.2` and so on |
+| `alpha` | Alpha | `2.0.0-alpha.1`, `2.0.0-alpha.2` and so on |
+
+Changes usually go from `development` to `alpha`, then to `beta` and `main`, but you can skip a branch. The version in the files stays `2.0.0` everywhere, the pipeline adds the rest itself.
+
+1. Raise the version in `pom.xml` and `src/main/resources/plugin.yml`, once for each stable version.
+2. Add a section `## <version>` to `CHANGELOG.md`. Alpha and beta versions use the same section, so keep it up to date.
+3. For new Minecraft versions, extend `.github/builds.json` and the versions of the `e2e` job in `.github/workflows/build.yml`. `builds.json` lists each published JAR with its platforms and Minecraft versions.
 4. If features or commands changed, update `website/mypermissions.json`. It is the entry on dev.manator.org.
-5. Merge into `main`.
+5. Merge into `alpha`, `beta` or `main`.
 
-A version published on CurseForge gets the Git tag `v<version>`. Versions that a site already has are not published there again. After publishing, the version is announced on Discord if the repository secret `DISCORD_WEBHOOK_URL` is set.
+After publishing, the version is announced on Discord and entered on dev.manator.org. A version published on CurseForge gets the Git tag `v<version>`. Don't delete these tags, because the pipeline finds the next number with them.
+
+Nothing is published if:
+
+- `main` has a version that is already published
+- the stable version is already published, so `alpha` and `beta` need a higher one
+- `alpha` or `beta` only got changes to tests, workflows or documentation
 
 ### Changing the plugin description
 

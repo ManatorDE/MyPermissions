@@ -1,6 +1,6 @@
 # Changelog
 
-The section of a version is published as its changelog on CurseForge.
+The section of a version is published as its changelog, also for its alpha and beta versions.
 
 ## 2.0.0
 
