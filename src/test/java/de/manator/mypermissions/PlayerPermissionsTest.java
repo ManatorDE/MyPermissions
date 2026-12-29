@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.UUID;
+
 import org.bukkit.ChatColor;
 import org.bukkit.scoreboard.Team;
 import org.junit.jupiter.api.Test;
@@ -29,11 +33,23 @@ class PlayerPermissionsTest extends PluginTest {
 	}
 
 	@Test
-	void excludedPlayersDoNotJoinTheDefaultGroup() {
+	void onlinePlayersGetANewDefaultGroupImmediately() {
 		PlayerMock steve = server.addPlayer("Steve");
 		console("group create Player");
+		console("group add Player essentials.home");
+
 		console("group setdefault Player");
+
+		assertTrue(steve.hasPermission("essentials.home"));
+	}
+
+	@Test
+	void excludedPlayersDoNotJoinTheDefaultGroup() {
+		PlayerMock steve = server.addPlayer("Steve");
 		console("excludefromdefault Steve true");
+		console("group create Player");
+		console("group setdefault Player");
+		assertFalse(plugin.getPlayerHandler().getGroups("Steve").contains("Player"));
 
 		steve.disconnect();
 		steve.reconnect();
@@ -165,5 +181,94 @@ class PlayerPermissionsTest extends PluginTest {
 
 		assertFalse(steve.hasPermission("a.b"));
 		assertNull(server.getScoreboardManager().getMainScoreboard().getTeam("Admin"));
+	}
+
+	@Test
+	void aMistakeInAGroupFileTakesNothingAway() throws IOException {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("group create Admin");
+		console("group addplayer Steve Admin");
+		console("group add Admin a.b");
+		console("group setop Admin true");
+		Files.writeString(plugin.getDataFolder().toPath().resolve("groups/Admin/data.yml"), "Name: Admin\nRank: \n");
+
+		String answer = answer("mp rl");
+
+		assertTrue(answer.contains("were not reloaded"), answer);
+		assertTrue(answer.contains("groups/Admin/data.yml: The rank is missing."), answer);
+		assertTrue(steve.isOp());
+		assertTrue(steve.hasPermission("a.b"));
+	}
+
+	@Test
+	void playersOfABrokenGroupKeepOpAfterARestart() throws IOException {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("group create Admin");
+		console("group create Player");
+		console("group addplayer Steve Admin");
+		console("group setop Admin true");
+		Files.writeString(plugin.getDataFolder().toPath().resolve("groups/Admin/data.yml"), "Name: Admin\nRank: \n");
+
+		server.getPluginManager().disablePlugin(plugin);
+		server.getPluginManager().enablePlugin(plugin);
+		console("group setrank Player 1");
+
+		assertTrue(plugin.isEnabled());
+		assertTrue(steve.isOp());
+	}
+
+	@Test
+	void aNewOwnerOfANameGetsNoRights() {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("permissions add Steve a.b");
+		steve.disconnect();
+
+		PlayerMock stranger = new PlayerMock(server, "Steve", UUID.randomUUID());
+		server.addPlayer(stranger);
+
+		assertFalse(stranger.hasPermission("a.b"));
+	}
+
+	@Test
+	void theUuidCheckCanBeTurnedOff() throws IOException {
+		restartWithConfig("UUID-Check: false\n");
+		PlayerMock steve = server.addPlayer("Steve");
+		console("permissions add Steve a.b");
+		steve.disconnect();
+
+		PlayerMock again = new PlayerMock(server, "Steve", UUID.randomUUID());
+		server.addPlayer(again);
+
+		assertTrue(again.hasPermission("a.b"));
+	}
+
+	@Test
+	void withUnusableFilesAPlayerGetsNothing() throws IOException {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("permissions add Steve a.b");
+		steve.disconnect();
+		Files.createDirectories(plugin.getDataFolder().toPath().resolve("players/" + steve.getUniqueId() + "/x"));
+
+		PlayerMock stranger = new PlayerMock(server, "Steve", UUID.randomUUID());
+		server.addPlayer(stranger);
+		console("mp rl");
+
+		assertFalse(stranger.hasPermission("a.b"));
+	}
+
+	@Test
+	void renamedOperatorsKeepTheirOpWhileOffline() {
+		PlayerMock steve = server.addPlayer("Steve");
+		server.dispatchCommand(server.getConsoleSender(), "op Steve");
+		plugin.getPlayerHandler().setManualOp("Steve", true);
+		steve.setOp(true);
+		steve.disconnect();
+		PlayerMock stranger = new PlayerMock(server, "Steve", UUID.randomUUID());
+		server.addPlayer(stranger);
+
+		console("mp rl");
+
+		assertTrue(server.getOperators().stream().anyMatch(operator -> steve.getUniqueId().equals(operator.getUniqueId())));
+		assertFalse(stranger.isOp());
 	}
 }

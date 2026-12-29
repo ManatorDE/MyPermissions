@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.Objects;
 
 import de.manator.mypermissions.io.FileHandler;
@@ -22,6 +23,11 @@ public class ConfigFile {
 	private final File config;
 	
 	/**
+	 * The lines of the config file. The settings are needed for every update of a player, so the file isn't read each time.
+	 */
+	private volatile List<String> lines = List.of();
+	
+	/**
 	 * True if the default password was replaced during this start
 	 */
 	private boolean passwordGenerated = false;
@@ -33,6 +39,7 @@ public class ConfigFile {
 	 */
 	public ConfigFile(File dataFolder, String name) {
 		this.config = new File(dataFolder.getAbsolutePath() + "/" + name);
+		boolean newServer = !config.exists();
 		if(!config.exists()) {
 			try {
 				config.createNewFile();
@@ -45,6 +52,8 @@ public class ConfigFile {
 			} catch (IOException e) {
 				e.printStackTrace();
 			}
+		} else {
+			reload();
 		}
 		if(getStringField("Web-Username") == null) {
             setField("Web-Username", "admin");
@@ -66,9 +75,31 @@ public class ConfigFile {
         if(getStringField("Prefix-Space") == null) {
             setField("Prefix-Space", "false");
         }
+        addDatabaseSettings();
+        if(getStringField("Rank-Decides") == null) {
+            // Permissions of existing servers must not change until somebody runs /mp migrate
+            setField("Rank-Decides", newServer);
+        }
+        if(getStringField("UUID-Check") == null) {
+            setField("UUID-Check", "true");
+        }
         if(getStringField("Suffix-Space") == null) {
             setField("Suffix-Space", "false");
         }
+	}
+	
+	private void addDatabaseSettings() {
+		addIfMissing("Storage", "files");
+		addIfMissing("Database-Host", "localhost:3306");
+		addIfMissing("Database-Name", "minecraft");
+		addIfMissing("Database-User", "root");
+		addIfMissing("Database-Password", "");
+	}
+	
+	private void addIfMissing(String field, String value) {
+		if (getStringField(field) == null) {
+			setField(field, value);
+		}
 	}
 	
 	/**
@@ -164,7 +195,15 @@ public class ConfigFile {
 	 * @return A LinkedList wit all lines of this config file as Strings 
 	 */
 	private LinkedList<String> getLines() {
-		return FileHandler.getLines(config);
+		return new LinkedList<>(lines);
+	}
+
+	/**
+	 * Reads the file again
+	 */
+	public final void reload() {
+		lines = List.copyOf(FileHandler.getLines(config));
+		addDatabaseSettings(); // Somebody could have deleted single lines
 	}
 	
 	/**
@@ -173,6 +212,7 @@ public class ConfigFile {
 	 */
 	private void writeLines(LinkedList<String> lines) {
 		FileHandler.writeLines(lines, config);
+		this.lines = List.copyOf(lines);
 	}
 
 	/**
@@ -224,5 +264,53 @@ public class ConfigFile {
     public void setSuffixSpaceEnabled(boolean enabled) {
         setField("Suffix-Space", enabled);
     }
-    
+
+    /**
+     * Checks if the files of a player belong to the UUID instead of the name
+     * @return False if everybody with the same name should get the same files
+     */
+    public boolean isUuidCheckEnabled() {
+        return getField("UUID-Check");
+    }
+
+    /**
+     * Checks which group wins if two groups disagree about a permission
+     * @return True if it is the one with the higher rank, false if it is the last one of the player, like before version 2.0.0
+     */
+    public boolean isRankDecisive() {
+        return getField("Rank-Decides");
+    }
+
+    public void setRankDecisive(boolean decisive) {
+        setField("Rank-Decides", decisive);
+    }
+
+    /**
+     * Checks where groups and players are saved
+     * @return True for the database, false for files
+     */
+    public boolean isDatabaseEnabled() {
+        return "database".equalsIgnoreCase(getStringField("Storage"));
+    }
+
+    public void setDatabaseEnabled(boolean enabled) {
+        setField("Storage", enabled ? "database" : "files");
+    }
+
+    /**
+     * Gets the address of the database
+     * @return For example "jdbc:mariadb://localhost:3306/minecraft"
+     */
+    public String getDatabaseUrl() {
+        return "jdbc:mariadb://" + getStringField("Database-Host") + "/" + getStringField("Database-Name");
+    }
+
+    public String getDatabaseUser() {
+        return getStringField("Database-User");
+    }
+
+    public String getDatabasePassword() {
+        return getStringField("Database-Password");
+    }
+
 }

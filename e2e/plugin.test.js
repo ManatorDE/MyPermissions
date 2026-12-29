@@ -2,6 +2,8 @@
 // Environment:
 //   SERVER_JAR   the Paper server
 //   PLUGIN_JAR   the built plugin
+//   DATABASE     the address of an empty MariaDB or MySQL database, for example localhost:3306/test, with
+//                DATABASE_USER and DATABASE_PASSWORD. Without it, the tests with a database are skipped.
 //   PLAYER_VERSION   the Minecraft version for the player. Without it, all tests with a player are skipped.
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
@@ -13,7 +15,7 @@ import { chromium } from 'playwright'
 
 import { eventually, PaperServer, WEB_PASSWORD, WEB_USER } from './server.js'
 
-const { SERVER_JAR, PLUGIN_JAR, PLAYER_VERSION } = process.env
+const { SERVER_JAR, PLUGIN_JAR, PLAYER_VERSION, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
 assert.ok(SERVER_JAR && PLUGIN_JAR, 'SERVER_JAR and PLUGIN_JAR have to be set')
 
 const results = resolve('results')
@@ -39,13 +41,7 @@ async function leave (bot) {
 
 /** Sends the form with the given action and waits for the next page */
 async function submit (page, action) {
-  await Promise.all([page.waitForEvent('load'), page.click(`form[action="${action}"] button`)])
-}
-
-/** Opens a section of the page of a group */
-async function openSection (page, group, section) {
-  await page.goto(`${server.webUrl}/groups/${group}`)
-  await page.locator('summary').getByText(section, { exact: true }).click()
+  await Promise.all([page.waitForEvent('load'), page.click(`form[action="${action}"] button[type=submit]`)])
 }
 
 before(async () => {
@@ -80,6 +76,14 @@ describe('console', () => {
   })
 })
 
+describe('RCON', () => {
+  test('runs the commands and gets their answers', async () => {
+    assert.match(await server.rcon('group getdefault'), /The default group is: Player/)
+    assert.match(await server.rcon('group create Rcon'), /The group Rcon was created!/)
+    await server.command('group delete Rcon', 'The group Rcon was deleted!')
+  })
+})
+
 describe('player', withPlayer, () => {
   let steve
 
@@ -105,6 +109,31 @@ describe('player', withPlayer, () => {
 
   test('sees the prefix of the group', async () => {
     await eventually('the team with the prefix', () => steve.teamMap.Steve?.prefix?.toString() === '[Admin]')
+  })
+
+  test('changes the group in the menu', async () => {
+    const data = () => server.file('plugins/MyPermissions/groups/Admin/data.yml')
+    const click = async (name, button) => {
+      const item = await eventually(`the item ${name}`, () =>
+        steve.currentWindow?.containerItems().find(item => JSON.stringify(item.customName ?? '').includes(name)))
+      await steve.clickWindow(item.slot, button, 0)
+    }
+
+    steve.chat('/group config Admin')
+    await click('Rank', 0)
+    await eventually('the higher rank', async () => /Rank: 11/.test(await data()))
+    await click('Rank', 1)
+    await eventually('the old rank', async () => /Rank: 10/.test(await data()))
+
+    await click('Prefix', 0)
+    await eventually('the menu to close', () => !steve.currentWindow)
+    steve.chat('"&c[Boss] "')
+    await eventually('the new prefix', () => steve.teamMap.Steve?.prefix?.toString() === '[Boss] ')
+    assert.ok(!server.lines.some(line => line.includes('<') && line.includes('[Boss]')), 'the text must not appear in the chat')
+    await eventually('the menu to open again', () => steve.currentWindow)
+    steve.closeWindow(steve.currentWindow)
+
+    await server.command('group setprefix Admin &c[Admin]', 'was set to [Admin]')
   })
 
   test('gets OP through the group and loses it with the group', async () => {
@@ -161,13 +190,15 @@ describe('web interface', () => {
     await page.fill('#new-group-name', 'Web')
     await submit(page, '/create-group')
 
-    await openSection(page, 'Web', 'Settings')
+    await page.goto(`${server.webUrl}/groups/Web`)
     await page.fill('#group-prefix', '[Web] ')
     await page.fill('#group-rank', '9')
     await submit(page, '/groups/Web/settings')
 
-    await openSection(page, 'Web', 'Permissions')
-    await page.fill('#group-permissions', 'a.b\nc.d')
+    for (const permission of ['a.b', 'c.d']) {
+      await page.fill('#permission-search', permission)
+      await page.press('#permission-search', 'Enter')
+    }
     await submit(page, '/groups/Web/permissions')
 
     await page.goto(`${server.webUrl}/groups/Web`)
@@ -179,8 +210,8 @@ describe('web interface', () => {
 
   test('adds an online player to a group', withPlayer, async () => {
     const steve = players.at(-1)
-    await openSection(page, 'Web', 'Add Player')
-    await page.selectOption('#player-name', 'Steve')
+    await page.goto(`${server.webUrl}/groups/Web`)
+    await page.fill('#player-name', 'Steve')
     await submit(page, '/groups/Web/add-player')
 
     await eventually('the new prefix in the game', () => steve.teamMap.Steve?.prefix?.toString() === '[Web] ')
@@ -196,6 +227,28 @@ describe('restart', () => {
     await server.command('group getprefix Web', 'is: [Web]')
     if (PLAYER_VERSION) await server.command('group getgroups Steve', '-Web')
     assert.equal((await fetch(`${server.webUrl}/groups`, { redirect: 'manual' })).status, 303)
+  })
+
+  test('moves to a database', { skip: DATABASE ? false : 'DATABASE is not set' }, async () => {
+    const [host, name] = DATABASE.split('/')
+    await server.changeConfig({ 'Database-Host': host, 'Database-Name': name, 'Database-User': DATABASE_USER, 'Database-Password': DATABASE_PASSWORD })
+    await server.command('mp rl', 'Plugin was reloaded!')
+    await server.command('mp migrate database', 'Restart the server now')
+    assert.match(await server.file('plugins/MyPermissions/config.yml'), /^Storage: database$/m)
+    await server.stop()
+    await server.start()
+
+    await server.command('group getprefix Admin', 'is: [Admin]')
+    if (PLAYER_VERSION) {
+      await server.command('group getgroups Steve', '-Web')
+      const steve = await join('Steve')
+      await eventually('the prefix from the database', () => steve.teamMap.Steve?.prefix?.toString() === '[Web] ')
+    }
+    await server.command('group setprefix Web [Database]', 'was set to [Database]')
+    await server.stop()
+    await server.start()
+    await server.command('group getprefix Web', 'is: [Database]')
+    assert.match(await server.file('plugins/MyPermissions/groups/Web/data.yml'), /Prefix: \[Web\]/)
   })
 
   test('the plugin caused no errors', async () => {

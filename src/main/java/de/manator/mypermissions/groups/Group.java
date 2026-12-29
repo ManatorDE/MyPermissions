@@ -1,5 +1,11 @@
 package de.manator.mypermissions.groups;
 
+import java.util.LinkedList;
+import java.util.List;
+import java.util.function.Function;
+
+import de.manator.mypermissions.storage.GroupData;
+
 /**
  * A class used to represent a group
  * @author ManatorDE
@@ -8,27 +14,47 @@ public class Group {
 	/**
 	 * The rank of the group
 	 */
-	private int rank;
+	private volatile int rank;
 	
 	/**
 	 * The prefix of the group
 	 */
-	private String prefix;
+	private volatile String prefix;
 	
 	/**
 	 * The suffix of the group
 	 */
-	private String suffix;
+	private volatile String suffix;
 	
 	/**
 	 * The name of the group
 	 */
-	private String name;
+	private volatile String name;
 	
 	/**
 	 * The op state of the group
 	 */
-	private boolean op;
+	private volatile boolean op;
+
+	/**
+	 * The permissions of the group. The list itself never changes, so every thread can read it.
+	 */
+	private volatile List<String> permissions = List.of();
+
+	/**
+	 * The negated permissions of the group
+	 */
+	private volatile List<String> negatedPermissions = List.of();
+
+	/**
+	 * The group from which this one inherits, or null
+	 */
+	private volatile Group parent;
+
+	/**
+	 * The name of the parent if it couldn't be loaded
+	 */
+	private volatile String missingParent;
 	
 	/**
 	 * The constructor of Group
@@ -43,6 +69,38 @@ public class Group {
 		this.op = false;
 	}
 	
+	/**
+	 * Creates a saved group. The parent is only known by name until all groups are read.
+	 * @param data The saved values
+	 */
+	Group(GroupData data) {
+		this(data.name(), data.rank());
+		use(data);
+	}
+
+	/**
+	 * Replaces all values
+	 * @param data The saved values
+	 */
+	final void use(GroupData data) {
+		rank = data.rank();
+		prefix = data.prefix();
+		suffix = data.suffix();
+		op = data.op();
+		permissions = data.permissions();
+		negatedPermissions = data.negatedPermissions();
+		parent = null;
+		missingParent = data.parent();
+	}
+
+	/**
+	 * Gets all values to save them
+	 * @return The values
+	 */
+	GroupData toData() {
+		return new GroupData(name, rank, prefix, suffix, op, getParentName(), permissions, negatedPermissions);
+	}
+
 	/**
 	 * Gets the rank of the group
 	 * @return The rank of the group
@@ -121,5 +179,94 @@ public class Group {
 	 */
 	public void setOp(boolean op) {
 		this.op = op;
+	}
+
+	/**
+	 * Gets the permissions of the group
+	 * 
+	 * @return A list that can't be changed
+	 */
+	public List<String> getPermissions() {
+		return permissions;
+	}
+
+	void setPermissions(List<String> permissions) {
+		this.permissions = List.copyOf(permissions);
+	}
+
+	/**
+	 * Gets the negated permissions of the group
+	 * 
+	 * @return A list that can't be changed
+	 */
+	public List<String> getNegatedPermissions() {
+		return negatedPermissions;
+	}
+
+	void setNegatedPermissions(List<String> negatedPermissions) {
+		this.negatedPermissions = List.copyOf(negatedPermissions);
+	}
+
+	/**
+	 * Gets the group from which this one inherits
+	 * 
+	 * @return The parent or null
+	 */
+	public Group getParent() {
+		return parent;
+	}
+
+	/**
+	 * Gets the name of the parent as it is saved
+	 * 
+	 * @return The name or null. The group could be missing, because its file has a mistake.
+	 */
+	String getParentName() {
+		return parent == null ? missingParent : parent.getName();
+	}
+
+	void setParent(Group parent) {
+		this.parent = parent;
+		this.missingParent = null;
+	}
+
+	/**
+	 * Gets this group and all groups from which it inherits
+	 * 
+	 * @return The groups, the oldest ancestor first and this group last
+	 */
+	public List<Group> getLineage() {
+		LinkedList<Group> lineage = new LinkedList<>();
+		for (Group g = this; g != null && !lineage.contains(g); g = g.parent) {
+			lineage.addFirst(g);
+		}
+		return lineage;
+	}
+
+	/**
+	 * Gets the prefix that is shown
+	 * 
+	 * @return The own prefix, the one of the closest ancestor that has one, or null
+	 */
+	public String getShownPrefix() {
+		return getClosest(Group::getPrefix);
+	}
+
+	/**
+	 * Gets the suffix that is shown
+	 * 
+	 * @return The own suffix, the one of the closest ancestor that has one, or null
+	 */
+	public String getShownSuffix() {
+		return getClosest(Group::getSuffix);
+	}
+
+	private String getClosest(Function<Group, String> setting) {
+		String closest = null;
+		for (Group g : getLineage()) {
+			String value = setting.apply(g);
+			closest = value == null ? closest : value;
+		}
+		return closest;
 	}
 }

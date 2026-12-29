@@ -2,31 +2,50 @@ package de.manator.mypermissions.web;
 
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.groups.Group;
-import de.manator.mypermissions.groups.GroupHandler;
-import de.manator.mypermissions.players.PlayerHandler;
+
 import fi.iki.elonen.NanoHTTPD;
-import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
+
+import com.google.gson.Gson;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HashMap;
-import java.util.LinkedList;
-import java.util.List;
 
 public class WebServerHTTPD extends NanoHTTPD {
 
+    /**
+     * After how many seconds the browser checks again if groups and players could be loaded
+     */
+    private static final int REFRESH_SECONDS = 5;
+
     private static final String SESSION_COOKIE = "mypermissions_session";
+
+    private static final String HTML = "text/html; charset=utf-8";
 
     private final Main main;
 
-    private final SessionStore sessions = new SessionStore();
+    /**
+     * Only own files may be loaded, except for the heads of the players. This way, markup that
+     * somehow gets into a page can't run scripts.
+     */
+    private static final String CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; "
+            + "font-src 'self'; img-src 'self' https://cravatar.eu; connect-src 'self'; form-action 'self'; "
+            + "base-uri 'none'; frame-ancestors 'none'";
+
+    private final SessionStore sessions = new SessionStore(System::currentTimeMillis);
+
+    private final LoginThrottle throttle = new LoginThrottle(System::currentTimeMillis);
+
+    private final Pages pages;
+
+    private final Actions actions;
 
     public WebServerHTTPD(Main main, int port) {
         super(port);
         this.main = main;
+        this.pages = new Pages(main);
+        this.actions = new Actions(main);
         try {
             start(SOCKET_READ_TIMEOUT, false);
             main.getLogger().info("Web interface started on port " + port);
@@ -35,248 +54,169 @@ public class WebServerHTTPD extends NanoHTTPD {
         }
     }
 
-    /**
-     * Handles every request. Only the login and the logo are reachable without a valid session,
-     * so new pages are protected without any further check.
-     */
     @Override
     public Response serve(IHTTPSession session) {
+        Response response = handle(session);
+        response.addHeader("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+        response.addHeader("X-Content-Type-Options", "nosniff");
+        response.addHeader("Referrer-Policy", "same-origin");
+        if (response.getHeader("Cache-Control") == null) {
+            // Pages must not be readable with the back button after the session ended
+            response.addHeader("Cache-Control", "no-store");
+        }
+        return response;
+    }
+
+    /**
+     * An answer without content has to stay empty. Compressed, it would have a few bytes that the
+     * browser takes for the start of the next answer.
+     */
+    @Override
+    protected boolean useGzipWhenAccepted(Response r) {
+        return r.getStatus() != Response.Status.NOT_MODIFIED && super.useGzipWhenAccepted(r);
+    }
+
+    /**
+     * Handles every request. Only the login and the assets are reachable without a valid session,
+     * so new pages are protected without any further check.
+     */
+    private Response handle(IHTTPSession session) {
         String path = normalize(session.getUri());
         boolean get = session.getMethod() == Method.GET;
         boolean post = session.getMethod() == Method.POST;
 
-        if (get && path.equals("/logo.png")) {
-            return logo();
+        Response asset = get ? Assets.serve(session, path) : null;
+        if (asset != null) {
+            return asset;
         }
 
-        boolean loggedIn = sessions.isValid(session.getCookies().read(SESSION_COOKIE));
+        String id = session.getCookies().read(SESSION_COOKIE);
+        boolean loggedIn = sessions.use(id);
         if (path.equals("/login")) {
             if (loggedIn) {
                 return redirect("/");
             }
-            return post ? login(session) : page(PageBuilder.getLoginPage());
+            return post ? login(session) : page(Response.Status.OK, pages.login(), null);
         }
         if (!loggedIn) {
-            Response response = redirect("/login");
-            // The body of a rejected request is never read, so the connection can't be reused
-            response.closeConnection(true);
-            return response;
+            return refuse("/login");
+        }
+        if (post && path.equals("/logout")) {
+            sessions.remove(id);
+            return withSession(redirect("/login"), "", 0);
         }
 
-        if (get) {
-            return handleGet(path);
-        } else if (post) {
-            return handlePost(session, path);
-        }
-        return notFound();
-    }
-
-    private Response handleGet(String path) {
-        switch (path) {
-            case "/" -> {
-                return page(PageBuilder.getIndexPage(main));
-            }
-            case "/groups" -> {
-                return page(PageBuilder.getGroupsPage(main));
-            }
-            case "/players" -> {
-                return page(PageBuilder.getPlayersPage(main));
-            }
-            case "/manage" -> {
-                return page(PageBuilder.getManagePlguinPage(main));
-            }
-            case "/create-group" -> {
-                return page(PageBuilder.getCreateGroupPage(main));
-            }
-        }
-        String[] parts = path.split("/");
-        if (parts.length >= 3 && parts[1].equals("players")) {
-            return page(PageBuilder.getPlayerPage(main, parts[2]));
-        } else if (parts.length >= 3 && parts[1].equals("groups")) {
-            return page(PageBuilder.getGroupPage(main, parts[2]));
-        }
-        return notFound();
-    }
-
-    private Response handlePost(IHTTPSession session, String path) {
-        try {
-            session.parseBody(new HashMap<>());
-        } catch (IOException | ResponseException e) {
-            main.getLogger().warning("Could not read web request: " + e.getMessage());
-            Response response = newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Bad request");
-            response.closeConnection(true);
-            return response;
+        if (!main.isReady()) {
+            return get ? notReady() : refuse("/");
         }
 
-        switch (path) {
-            case "/create-group" -> {
-                return createGroup(session);
-            }
-            case "/settings" -> {
-                main.getConfigFile().setPrefixSpaceEnabled(isChecked(session, "prefix-space"));
-                main.getConfigFile().setSuffixSpaceEnabled(isChecked(session, "suffix-space"));
-                main.reloadPlayers();
-                return page(PageBuilder.getManagePlguinPage(main));
-            }
-            case "/settings/reload" -> {
-                main.getGroupHandler().loadGroups();
-                main.reloadPlayers();
-                return page(PageBuilder.getManagePlguinPage(main));
-            }
+        if (get && path.equals("/api/permissions")) {
+            return json(pages.suggestPermissions(new Form(session.getParameters()).text("q")));
+        }
+        if (get && path.equals("/api/players")) {
+            return json(pages.suggestPlayers(new Form(session.getParameters()).text("q")));
         }
 
-        String[] parts = path.split("/");
-        if (parts.length == 4 && parts[1].equals("groups")) {
-            Group g = main.getGroupHandler().getGroup(parts[2]);
-            return g == null ? notFound() : handleGroupPost(session, g, parts[3]);
-        } else if (parts.length == 4 && parts[1].equals("players")) {
-            return main.getPlayerHandler().getPlayers().contains(parts[2])
-                    ? handlePlayerPost(session, parts[2], parts[3]) : notFound();
-        }
-        return notFound();
-    }
-
-    private Response createGroup(IHTTPSession session) {
-        GroupHandler gh = main.getGroupHandler();
-        String name = param(session, "new-group-name", "");
-        String superName = param(session, "new-group-super", "");
-
-        boolean created;
-        if (superName.isEmpty()) {
-            created = gh.addGroup(name);
-        } else {
-            created = gh.addGroup(name, gh.getGroup(superName));
-        }
-        if (!created) {
-            return page(PageBuilder.getCreateGroupPage(main));
-        }
-        Bukkit.getScheduler().runTask(main, () -> main.getConfigs().updateGroups());
-        return page(PageBuilder.getGroupPage(main, name));
-    }
-
-    private Response handleGroupPost(IHTTPSession session, Group g, String action) {
-        GroupHandler gh = main.getGroupHandler();
-        PlayerHandler ph = main.getPlayerHandler();
-        switch (action) {
-            case "settings" -> saveGroupSettings(session, g);
-            case "permissions" -> {
-                String permissions = param(session, "group-permissions", null);
-                if (permissions != null) {
-                    gh.setPermissions(toList(permissions), g);
-                }
-            }
-            case "negated-permissions" -> {
-                String permissions = param(session, "group-negated-permissions", null);
-                if (permissions != null) {
-                    gh.setNegatedPermissions(toList(permissions), g);
-                }
-            }
-            case "add-player" -> {
-                String player = param(session, "player-name", "");
-                if (ph.getPlayers().contains(player)) {
-                    ph.addGroup(g, player);
-                }
-            }
-            case "remove-player" -> {
-                String player = param(session, "remove-player-name", "");
-                if (ph.getPlayers().contains(player)) {
-                    ph.removeGroup(g, player);
-                }
-            }
-            case "delete" -> {
-                gh.deleteGroup(g);
-                Bukkit.getScheduler().runTask(main, () -> main.groupDeleted(g));
-                return redirect("/groups");
-            }
-            default -> {
-                return notFound();
-            }
-        }
-        main.reloadPlayers();
-        return page(PageBuilder.getGroupPage(main, g.getName()));
+        // The cookie has to live as long as the session, which was just extended
+        return withSession(post ? submit(session, path, id) : show(get ? path : "", new Form(session.getParameters()), id), id, SessionStore.LIFETIME_SECONDS);
     }
 
     /**
-     * Saves the settings through the GroupHandler, so they are written to the group files as well
+     * Sends the browser to another page instead of handling its request
      */
-    private void saveGroupSettings(IHTTPSession session, Group g) {
-        GroupHandler gh = main.getGroupHandler();
-        gh.setOp(g, isChecked(session, "group-op"));
-
-        Group defaultGroup = gh.getDefault();
-        if (isChecked(session, "group-default")) {
-            gh.setDefault(g);
-        } else if (defaultGroup != null && defaultGroup.getName().equals(g.getName())) {
-            gh.removeDefault();
-        }
-
-        String prefix = singleLine(param(session, "group-prefix", ""));
-        if (prefix.isBlank()) {
-            gh.deletePrefix(g);
-        } else {
-            gh.setPrefix(g, prefix);
-        }
-        String suffix = singleLine(param(session, "group-suffix", ""));
-        if (suffix.isBlank()) {
-            gh.deleteSuffix(g);
-        } else {
-            gh.setSuffix(g, suffix);
-        }
-
-        String rank = param(session, "group-rank", "0");
-        try {
-            gh.setRank(g, Integer.parseInt(rank));
-        } catch (NumberFormatException e) {
-            main.getLogger().warning("Could not parse the rank for the group " + g.getName());
-        }
+    private static Response refuse(String target) {
+        Response response = redirect(target);
+        // The body of the request is never read, so the connection can't be reused
+        response.closeConnection(true);
+        return response;
     }
 
-    private Response handlePlayerPost(IHTTPSession session, String player, String action) {
-        PlayerHandler ph = main.getPlayerHandler();
-        switch (action) {
-            case "permissions" -> {
-                String permissions = param(session, "player-permissions", null);
-                if (permissions != null) {
-                    ph.setPermissions(toList(permissions), player);
-                }
+    /**
+     * Explains why there is nothing to see. The plugin keeps trying, so the browser loads the page again on its own.
+     */
+    private Response notReady() {
+        Response response = page(Response.Status.SERVICE_UNAVAILABLE, pages.notReady(), null);
+        response.addHeader("Refresh", String.valueOf(REFRESH_SECONDS));
+        return response;
+    }
+
+    private Response show(String path, Form query, String sessionId) {
+        Page page = findPage(path, query);
+        Notice notice = sessions.takeNotice(sessionId);
+        return page == null ? page(Response.Status.NOT_FOUND, pages.notFound(), notice) : page(Response.Status.OK, page, notice);
+    }
+
+    /**
+     * Finds the page of a path
+     *
+     * @param query The part of the address after the ?
+     * @return The page or null if it doesn't exist
+     */
+    private Page findPage(String path, Form query) {
+        switch (path) {
+            case "/" -> {
+                return pages.overview();
             }
-            case "negated-permissions" -> {
-                String permissions = param(session, "player-negated-permissions", null);
-                if (permissions != null) {
-                    ph.setNegatedPermissions(toList(permissions), player);
-                }
+            case "/groups" -> {
+                return pages.groupList();
             }
-            case "name-color" -> {
-                ChatColor color = ChatColor.getByChar(param(session, "name-color", "r"));
-                if (color != null) {
-                    ph.setPlayerNameColor(player, color);
-                }
+            case "/players" -> {
+                return pages.playerList(query);
+            }
+            case "/manage" -> {
+                return pages.settings();
+            }
+            case "/create-group" -> {
+                return pages.createGroup();
             }
             default -> {
-                return notFound();
+                // The page of a group or player
             }
         }
-        main.reloadPlayers();
-        return page(PageBuilder.getPlayerPage(main, player));
+        String[] parts = path.split("/");
+        if (parts.length != 3) {
+            return null;
+        }
+        if (parts[1].equals("players")) {
+            return main.getPlayerHandler().isKnown(parts[2]) ? pages.player(parts[2]) : null;
+        }
+        Group g = parts[1].equals("groups") ? main.getGroupHandler().getGroup(parts[2]) : null;
+        return g == null ? null : pages.group(g);
+    }
+
+    /**
+     * Handles a form. The browser then loads the next page on its own, so reloading it
+     * doesn't send the form again.
+     */
+    private Response submit(IHTTPSession session, String path, String sessionId) {
+        Form form = readForm(session);
+        if (form == null) {
+            return badRequest();
+        }
+        Actions.Result result = actions.handle(path, form);
+        if (result == null) {
+            return page(Response.Status.NOT_FOUND, pages.notFound(), null);
+        }
+        sessions.setNotice(sessionId, result.notice());
+        return redirect(result.target());
     }
 
     private Response login(IHTTPSession session) {
-        try {
-            session.parseBody(new HashMap<>());
-        } catch (IOException | ResponseException e) {
-            Response response = page(PageBuilder.getLoginPage());
-            response.closeConnection(true);
-            return response;
+        Form form = readForm(session);
+        if (form == null) {
+            return badRequest();
         }
-        boolean usernameOk = matches(main.getConfigFile().getUsername(), param(session, "username", ""));
-        boolean passwordOk = matches(main.getConfigFile().getPassword(), param(session, "password", ""));
+        String address = session.getRemoteIpAddress();
+        if (!throttle.tryLogin(address)) {
+            return page(Response.Status.TOO_MANY_REQUESTS, pages.login(), Notice.error("Too many attempts. Try again in a minute."));
+        }
+        boolean usernameOk = matches(main.getConfigFile().getUsername(), form.text("username"));
+        boolean passwordOk = matches(main.getConfigFile().getPassword(), form.text("password"));
         if (!usernameOk || !passwordOk) {
-            return page(PageBuilder.getLoginPage());
+            return page(Response.Status.OK, pages.login(), Notice.error("The user name or password is wrong."));
         }
-        Response response = redirect("/");
-        response.addHeader("Set-Cookie", SESSION_COOKIE + "=" + sessions.create()
-                + "; Path=/; Max-Age=" + SessionStore.LIFETIME_SECONDS + "; HttpOnly; SameSite=Strict");
-        return response;
+        throttle.reset(address);
+        return withSession(redirect("/"), sessions.create(), SessionStore.LIFETIME_SECONDS);
     }
 
     /**
@@ -291,34 +231,33 @@ public class WebServerHTTPD extends NanoHTTPD {
         return uri.length() > 1 && uri.endsWith("/") ? uri.substring(0, uri.length() - 1) : uri;
     }
 
-    private static String param(IHTTPSession session, String name, String fallback) {
-        List<String> values = session.getParameters().get(name);
-        return values == null || values.isEmpty() ? fallback : values.getFirst();
-    }
-
-    private static boolean isChecked(IHTTPSession session, String name) {
-        return param(session, name, "off").equals("on");
-    }
-
     /**
-     * Removes line breaks, because the group files store one value per line
+     * Reads a sent form
+     *
+     * @return The form or null if the request is broken
      */
-    private static String singleLine(String value) {
-        return value.replaceAll("\\R", "");
+    private Form readForm(IHTTPSession session) {
+        try {
+            session.parseBody(new HashMap<>());
+            return new Form(session.getParameters());
+        } catch (IOException | ResponseException e) {
+            main.getLogger().warning("Could not read web request: " + e.getMessage());
+            return null;
+        }
     }
 
-    private static LinkedList<String> toList(String text) {
-        LinkedList<String> lines = new LinkedList<>();
-        text.lines().map(String::trim).filter(line -> !line.isEmpty()).forEach(lines::add);
-        return lines;
+    private static Response badRequest() {
+        Response response = newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Bad request");
+        response.closeConnection(true);
+        return response;
     }
 
-    private static Response page(String html) {
-        return newFixedLengthResponse(html);
+    private static Response page(Response.Status status, Page page, Notice notice) {
+        return newFixedLengthResponse(status, HTML, Pages.render(page, notice));
     }
 
-    private static Response notFound() {
-        return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_HTML, PageBuilder.getNotFoundPage());
+    private static Response json(Object value) {
+        return newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", new Gson().toJson(value));
     }
 
     private static Response redirect(String target) {
@@ -327,16 +266,8 @@ public class WebServerHTTPD extends NanoHTTPD {
         return response;
     }
 
-    private static Response logo() {
-        InputStream logoStream = PageBuilder.getLogoInputStream();
-        if (logoStream == null) {
-            return notFound();
-        }
-        try {
-            return newFixedLengthResponse(Response.Status.OK, "image/png", logoStream, logoStream.available());
-        } catch (IOException e) {
-            return notFound();
-        }
+    private static Response withSession(Response response, String id, int seconds) {
+        response.addHeader("Set-Cookie", SESSION_COOKIE + "=" + id + "; Path=/; Max-Age=" + seconds + "; HttpOnly; SameSite=Strict");
+        return response;
     }
-
 }

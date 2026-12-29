@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.zip.ZipEntry;
 
@@ -59,5 +61,38 @@ class FileHandlerTest {
 
 		assertFalse(Files.exists(root));
 		assertTrue(Files.exists(other));
+	}
+
+	@Test
+	void aFailedWriteKeepsTheOldContent() throws IOException {
+		File file = folder.resolve("data.yml").toFile();
+		assertTrue(FileHandler.writeLines(List.of("old"), file));
+		Files.createDirectory(folder.resolve("data.yml.tmp")); // the new content can't be written
+
+		assertFalse(FileHandler.writeLines(List.of("new"), file));
+
+		assertEquals(List.of("old"), FileHandler.getLines(file));
+	}
+
+	@Test
+	void writesLeaveNoOtherFiles() throws IOException {
+		File file = folder.resolve("data.yml").toFile();
+		FileHandler.writeLines(List.of("first"), file);
+		FileHandler.writeLines(List.of("second"), file);
+
+		try (var files = Files.list(folder)) {
+			assertEquals(List.of(file.toPath()), files.toList());
+		}
+	}
+
+	@Test
+	void writesKeepWhoMayReadTheFile() throws IOException {
+		assumeTrue(Files.getFileStore(folder).supportsFileAttributeView("posix"));
+		Path file = Files.writeString(folder.resolve("config.yml"), "secret");
+		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+
+		FileHandler.writeLine("other", file.toFile());
+
+		assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
 	}
 }
