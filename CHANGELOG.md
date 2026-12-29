@@ -46,6 +46,7 @@ The section of a version is published as its changelog, also for its alpha and b
 - `/mp migrate database` copies everything from the files, `/mp migrate files` copies it back
 - If the database fails, the servers go on and save all changes as soon as it is back
 - If a file of a player or group can't be read, nothing overwrites it. Until now, it counted as empty, and the next change deleted what was in it.
+- Mistakes in the `config.yml` no longer stop the plugin: an impossible port becomes 8080, and `True` or spaces behind a value count as `true`
 - Files stay the default, and nothing changes in them
 
 **Commands**

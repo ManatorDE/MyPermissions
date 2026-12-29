@@ -3,15 +3,20 @@ package de.manator.mypermissions.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ConfigFileTest {
@@ -102,5 +107,66 @@ class ConfigFileTest {
 		assertTrue(reloaded.isPrefixSpaceEnabled());
 		assertTrue(reloaded.isSuffixSpaceEnabled());
 		assertFalse(reloaded.getEssentialsDisplayNameDisabled());
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "true, true", "TRUE, true", "'true  ', true", "false, false", "nottrue, false", "'', false" })
+	void readsSwitchesAsTheyAreTyped(String typed, boolean expected) throws IOException {
+		Files.writeString(folder.resolve("config.yml"), "UUID-Check: " + typed + "\n");
+
+		assertEquals(expected, load().isUuidCheckEnabled());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "abc", "", "0", "70000", "-1" })
+	void anImpossiblePortDoesNotStopTheServer(String port) throws IOException {
+		Files.writeString(folder.resolve("config.yml"), "Webserver-Port: " + port + "\n");
+
+		assertEquals(8080, load().getWebserverPort());
+	}
+
+	@Test
+	void anUnreadableFileIsNotReplaced() throws IOException {
+		ConfigFile config = load();
+		String password = config.getPassword();
+		Path file = folder.resolve("config.yml");
+		Path backup = Files.move(file, folder.resolve("backup"));
+		Files.createDirectory(file); // Exists, but nobody can read lines from it
+
+		config.reload();
+		assertEquals(password, config.getPassword());
+		assertThrows(UncheckedIOException.class, this::load);
+
+		Files.delete(file);
+		Files.move(backup, file);
+		assertEquals(password, load().getPassword());
+	}
+
+	@Test
+	void settingsChangedAtTheSameTimeAreAllSaved() {
+		ConfigFile config = load();
+		for (int i = 0; i < 50; i++) {
+			boolean value = i % 2 == 0;
+			IntStream.range(0, 3).parallel().forEach(setting -> {
+				switch (setting) {
+					case 0 -> config.setPrefixSpaceEnabled(value);
+					case 1 -> config.setSuffixSpaceEnabled(value);
+					default -> config.setRankDecisive(value);
+				}
+			});
+			ConfigFile saved = load();
+			assertEquals(List.of(value, value, value),
+					List.of(saved.isPrefixSpaceEnabled(), saved.isSuffixSpaceEnabled(), saved.isRankDecisive()));
+		}
+	}
+
+	@Test
+	void aNewFileHasEverySettingOnce() throws IOException {
+		load();
+
+		List<String> names = Files.readAllLines(folder.resolve("config.yml")).stream().map(line -> line.split(":")[0]).toList();
+		assertEquals(names.stream().distinct().toList(), names);
+		assertTrue(names.contains("Suffix-Space"));
+		assertFalse(names.contains("Suffix -Space"));
 	}
 }
