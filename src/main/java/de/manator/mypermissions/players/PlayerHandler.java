@@ -629,7 +629,8 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean removeGroup(Group g, String player) {
-		return g != null && change(player, data -> data.with(Kind.GROUP, PlayerData.without(data.groups(), g.getName())));
+		return g != null && change(player, data -> data.with(Kind.GROUP, data.groups().stream()
+				.filter(name -> !name.equalsIgnoreCase(g.getName())).toList()));
 	}
 
 	/**
@@ -660,7 +661,7 @@ public class PlayerHandler {
 		}
 		List<String> players = new ArrayList<>();
 		index.forEach((name, entry) -> {
-			if (entry.groups().contains(g.getName())) {
+			if (contains(entry, g)) {
 				players.add(name);
 			}
 		});
@@ -675,7 +676,15 @@ public class PlayerHandler {
 	 * @return True if the player is in the group, false if not
 	 */
 	public boolean isInGroup(String player, Group g) {
-		return g != null && index.getOrDefault(player, UNKNOWN).groups().contains(g.getName());
+		return g != null && contains(index.getOrDefault(player, UNKNOWN), g);
+	}
+
+	/**
+	 * Upper and lower case don't matter, like in {@code GroupHandler#getGroup}. Otherwise, a player could have the
+	 * rights of a group without being listed in it.
+	 */
+	private static boolean contains(Known player, Group g) {
+		return player.groups().stream().anyMatch(name -> name.equalsIgnoreCase(g.getName()));
 	}
 	
 	/**

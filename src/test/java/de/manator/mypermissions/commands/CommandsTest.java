@@ -313,4 +313,21 @@ class CommandsTest extends PluginTest {
 	private List<String> complete(String command) {
 		return server.getCommandTabComplete(server.getConsoleSender(), command);
 	}
+
+	@Test
+	void aNewGroupTellsWhoWasInTheDeletedOneWithItsName() {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("group create Admin");
+		console("group addplayer Steve Admin");
+		console("group delete Admin");
+
+		assertTrue(answer("group create admin").contains("in a deleted group with this name are in the new one now: 1."));
+		console("group add admin a.b");
+		assertTrue(steve.hasPermission("a.b"));
+		assertTrue(answer("group getplayers admin").contains("-Steve"));
+
+		assertTrue(answer("group removeplayer Steve admin").contains("Removed Steve"));
+		assertFalse(steve.hasPermission("a.b"));
+		assertFalse(answer("group create Vip").contains("deleted group"));
+	}
 }

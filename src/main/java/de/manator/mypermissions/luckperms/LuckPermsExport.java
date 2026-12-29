@@ -6,6 +6,7 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -116,7 +117,7 @@ final class LuckPermsExport {
 			export.readGroups(json.has("groups") ? json.getAsJsonObject("groups") : new JsonObject());
 			export.readPlayers(json.has("users") ? json.getAsJsonObject("users") : new JsonObject());
 		} catch (JsonParseException | IllegalStateException | ClassCastException | UnsupportedOperationException
-				| IllegalArgumentException e) {
+				| IllegalArgumentException | DateTimeException e) {
 			throw new IOException("The file isn't an export of LuckPerms 5 or is damaged.", e);
 		}
 		return export;
