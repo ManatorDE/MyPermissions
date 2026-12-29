@@ -21,6 +21,12 @@ The section of a version is published as its changelog on CurseForge.
 - Other mods get the permissions through the permission API of Forge. MyPermissions chooses itself in the settings of Forge if no other mod was chosen.
 - Everything else works like on Fabric
 
+**NeoForge**
+
+- There are separate JARs for NeoForge servers: for Minecraft 1.21.11 to 26.4.1, for 1.21.9 to 1.21.10 and for 1.21.1 to 1.21.8. Players don't have to install anything.
+- Other mods get the permissions through the permission API of NeoForge. MyPermissions answers them if no other mod was chosen in the settings of NeoForge.
+- Everything else works like on Fabric
+
 **Velocity**
 
 - There is a separate JAR for the proxy Velocity, version 3.4.0 or newer. It decides about the commands and plugins of the proxy, for example `/server` and `/glist`.

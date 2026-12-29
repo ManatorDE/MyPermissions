@@ -17,6 +17,10 @@ forge = "26.4.1-68.0.2"
 forge-mc1211 = "1.21.1-52.1.22"
 forge-mc1216 = "1.21.6-56.0.9"
 forge-mc1219 = "1.21.9-59.0.5"
+# The same for NeoForge. Its versions start with the version of Minecraft.
+neoforge = "26.4.1.7-beta"
+neoforge-mc1211 = "21.1.269"
+neoforge-mc1219 = "21.9.16-beta"
 paper = "1.21.11-R0.1-SNAPSHOT"
 # The oldest supported version. Version 4 needs Java 25, but its API is compatible.
 velocity = "3.4.0"
@@ -65,3 +69,4 @@ fabric-loom = "net.fabricmc.fabric-loom:1.19.7"
 # For Minecraft before 26.1, where the names in the code are obfuscated
 fabric-loom-remap = "net.fabricmc.fabric-loom-remap:1.19.7"
 forge-gradle = "net.minecraftforge.gradle:7.0.42"
+neoforge-moddev = "net.neoforged.moddev:2.0.152"

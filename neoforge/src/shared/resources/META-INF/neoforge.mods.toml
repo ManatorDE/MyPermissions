@@ -1,0 +1,25 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "Apache-2.0"
+issueTrackerURL = "https://github.com/ManatorDE/MyPermissions/issues"
+
+[[mods]]
+modId = "mypermissions"
+version = "${version}"
+displayName = "MyPermissions"
+displayURL = "https://github.com/ManatorDE/MyPermissions"
+authors = "ManatorDE"
+description = "Permissions, groups, prefixes and suffixes with commands and a web interface"
+
+[[mixins]]
+config = "mypermissions.mixins.json"
+<% if (game == "26") { %>
+[[mixins]]
+config = "mypermissions.commands.mixins.json"
+<% } %>
+[[dependencies.mypermissions]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft}"
+ordering = "NONE"
+side = "SERVER"

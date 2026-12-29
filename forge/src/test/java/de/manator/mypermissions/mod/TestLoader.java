@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.manator.mypermissions.forge.GamePermissions;
+import de.manator.mypermissions.mod.commands.AdminPermission;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -39,7 +40,7 @@ final class TestLoader {
 		CommandSourceStack source = mock(CommandSourceStack.class);
 		when(source.getPlayer()).thenReturn(player);
 		// Does the same as the mixin
-		when(source.permissions()).thenAnswer(call -> GamePermissions.extend(LevelBasedPermissionSet.ALL, id.id()));
+		when(source.permissions()).thenAnswer(call -> AdminPermission.extend(LevelBasedPermissionSet.ALL, id.id()));
 		return source;
 	}
 }

@@ -1,0 +1,9 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "Apache-2.0"
+
+[[mods]]
+modId = "testmod"
+version = "1.0.0"
+displayName = "Test mod"
+description = "Asks for permissions like any other mod, for the tests with real servers"

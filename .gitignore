@@ -12,3 +12,4 @@ target/
 build/
 /fabric*/logs/
 /forge*/logs/
+/neoforge*/logs/

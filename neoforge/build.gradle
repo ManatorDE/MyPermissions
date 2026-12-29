@@ -1,0 +1,37 @@
+// The mod for Minecraft 1.21.11 and newer. The code for all versions is in src/shared.
+
+plugins {
+	alias(libs.plugins.neoforge.moddev)
+	id 'mypermissions.neoforge'
+}
+
+base {
+	archivesName = 'MyPermissions-NeoForge'
+}
+
+serverMod {
+	minecraft = '[1.21.11,26.4.1]'
+	java = 21
+	game = '26'
+}
+
+java {
+	// Minecraft 26.4.1 needs Java 25, but the mod also has to run with Java 21 on 1.21.11
+	disableAutoTargetJvm()
+}
+
+sourceSets {
+	main {
+		java.srcDir '../mod/commands/java'
+		resources.srcDir '../mod/commands/resources'
+	}
+}
+
+neoForge {
+	enable {
+		version = libs.versions.neoforge.asProvider().get()
+		enabledSourceSets = [sourceSets.main, sourceSets.test]
+		// Only the names are needed, not the source code of Minecraft
+		disableRecompilation = true
+	}
+}

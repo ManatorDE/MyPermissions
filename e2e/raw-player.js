@@ -39,6 +39,9 @@ function readVarInt (buffer, offset = 0) {
 const string = text => Buffer.concat([varInt(Buffer.byteLength(text)), Buffer.from(text)])
 const short = value => Buffer.from([value >> 8, value & 0xff])
 
+// Every server has this data pack. Mods can add others.
+const CORE_PACK = Buffer.concat([string('minecraft'), string('core')])
+
 class Connection {
   packets = []
 
@@ -103,7 +106,7 @@ export async function joinRaw (port, username) {
         connection.send(id, content)
       } else if (id === CONFIG_DISCONNECT) {
         reason = `Disconnected: ${content}`
-      } else if (id > KNOWN_PACKS && content.includes(string('core')) && content.length < 100) {
+      } else if (id > KNOWN_PACKS && content.includes(CORE_PACK)) {
         // The server asks which data packs the client has. Without any, it sends everything.
         connection.send(KNOWN_PACKS, varInt(0))
       }

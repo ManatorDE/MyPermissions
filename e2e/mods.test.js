@@ -1,10 +1,11 @@
-// Tests the finished mod on a real Fabric or Forge server, with a player without mods and another mod that asks for permissions.
+// Tests the finished mod on a real Fabric, Forge or NeoForge server, with a player without mods and another mod that asks for permissions.
 // Environment:
-//   SERVER_TYPE      fabric or forge
-//   SERVER_JAR       the launcher of a Fabric server, or the JAR in the folder of an installed Forge server that ends with -shim.jar
+//   SERVER_TYPE      fabric, forge or neoforge
+//   SERVER_JAR       the launcher of a Fabric server, or the JAR in the folder of an installed Forge server that ends with -shim.jar.
+//                    For NeoForge, it is unix_args.txt in libraries/net/neoforged/neoforge/<version> of an installed server.
 //   MOD_JAR          the built mod
 //   TEST_MOD_JAR     the built test mod. For Fabric, it is fabric/build/libs/testmod.jar or for Minecraft 1.21
-//                    fabric-1.21.1/build/libs/testmod-1.21.jar. For Forge, every module has its own build/libs/testmod.jar.
+//                    fabric-1.21.1/build/libs/testmod-1.21.jar. For Forge and NeoForge, every module has its own build/libs/testmod.jar.
 //   FABRIC_API_JAR   only for Fabric: the Fabric API for the version of the server
 //   LEGACY_API_JAR   only for Fabric: fabric-permissions-api, which some mods use instead of the API of Fabric. Without it, its
 //                    test is skipped. Minecraft 1.21 always needs it, because there is no other API.
@@ -19,19 +20,21 @@ import { after, before, describe, test } from 'node:test'
 import mineflayer from 'mineflayer'
 
 import { joinRaw } from './raw-player.js'
-import { eventually, FabricServer, ForgeServer, WEB_PASSWORD, WEB_USER } from './server.js'
+import { eventually, FabricServer, ForgeServer, NeoForgeServer, WEB_PASSWORD, WEB_USER } from './server.js'
 
 const { SERVER_TYPE, SERVER_JAR, FABRIC_API_JAR, MOD_JAR, TEST_MOD_JAR, LEGACY_API_JAR, PLAYER_VERSION, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
-assert.ok(['fabric', 'forge'].includes(SERVER_TYPE), 'SERVER_TYPE has to be fabric or forge')
+const Server = { fabric: FabricServer, forge: ForgeServer, neoforge: NeoForgeServer }[SERVER_TYPE]
+assert.ok(Server, 'SERVER_TYPE has to be fabric, forge or neoforge')
 assert.ok(SERVER_JAR && MOD_JAR && TEST_MOD_JAR, 'SERVER_JAR, MOD_JAR and TEST_MOD_JAR have to be set')
-assert.ok(SERVER_TYPE === 'forge' || FABRIC_API_JAR, 'FABRIC_API_JAR has to be set')
+assert.ok(SERVER_TYPE !== 'fabric' || FABRIC_API_JAR, 'FABRIC_API_JAR has to be set')
 
 const results = resolve('results')
-const forge = SERVER_TYPE === 'forge'
+// NeoForge comes from Forge and has the same API for permissions
+const forge = SERVER_TYPE !== 'fabric'
 const onlyLegacy = TEST_MOD_JAR.endsWith('testmod-1.21.jar')
 // Only the newer API of Fabric has other names
 const HOME = forge || onlyLegacy ? 'testmod.command.home' : 'testmod:command/home'
-// Forge doesn't tell mods if a permission isn't set, they get the default of the test mod
+// Forge and NeoForge don't tell mods if a permission isn't set, they get the default of the test mod
 const NOT_SET = forge ? 'FALSE' : 'DEFAULT'
 const withBothApis = { skip: LEGACY_API_JAR && !onlyLegacy ? false : 'there is only one API' }
 const withChat = { skip: PLAYER_VERSION ? false : 'the player does not support this Minecraft version yet' }
@@ -39,8 +42,15 @@ const withChat = { skip: PLAYER_VERSION ? false : 'the player does not support t
 let server
 let steve
 
-async function join () {
+/** NeoForge sometimes disconnects players without mods when they join quickly, also without any mods: two threads
+ *  change neoforge:vanilla_filter at the same time. This can be removed after NeoForge fixed it. */
+function hasFilterProblem (lines) {
+  return lines.some(line => /(NoSuchElement|IllegalArgument)Exception: .*neoforge:vanilla_filter/.test(line))
+}
+
+async function join (attempts = 5) {
   const start = server.lines.length
+  const failed = () => hasFilterProblem(server.lines.slice(start))
   if (!PLAYER_VERSION) {
     steve = { quit: await joinRaw(server.port, 'Steve') }
   } else {
@@ -52,9 +62,13 @@ async function join () {
     })
     steve.on('error', error => server.lines.push(`[player] ${error}`))
     steve.on('kicked', reason => server.lines.push(`[player] kicked: ${JSON.stringify(reason)}`))
-    await eventually('Steve to join', () => steve.entity, 60_000)
+    await eventually('Steve to join', () => steve.entity || failed(), 60_000)
   }
-  await eventually('the join message', () => server.lines.slice(start).some(line => line.includes('joined the game')))
+  await eventually('the join message', () => server.lines.slice(start).some(line => line.includes('joined the game')) || failed())
+  if (attempts > 1 && failed()) {
+    steve.quit()
+    await join(attempts - 1)
+  }
 }
 
 async function leave () {
@@ -85,7 +99,7 @@ const BLOCKED = forge ? 'You are not allowed to do that' : UNKNOWN
 before(async () => {
   await mkdir(results, { recursive: true })
   const mods = [FABRIC_API_JAR, MOD_JAR, TEST_MOD_JAR, LEGACY_API_JAR].filter(Boolean).map(jar => resolve(jar))
-  server = await (forge ? ForgeServer : FabricServer).create(resolve(SERVER_JAR), mods)
+  server = await Server.create(resolve(SERVER_JAR), mods)
   await server.start()
 })
 
@@ -113,7 +127,7 @@ describe('commands', () => {
 })
 
 describe('player without mods', () => {
-  before(join)
+  before(() => join())
 
   test('joins the default group', async () => {
     await server.command('group getplayers Player', '-Steve')

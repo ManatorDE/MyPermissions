@@ -22,7 +22,8 @@ java {
 
 sourceSets {
 	main {
-		java.srcDir 'src/eventbus7/java'
+		java.srcDirs 'src/eventbus7/java', '../mod/commands/java'
+		resources.srcDir '../mod/commands/resources'
 	}
 	testmod {
 		java.srcDir 'src/testmodEventbus7/java'
