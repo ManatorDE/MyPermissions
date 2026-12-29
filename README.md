@@ -298,7 +298,7 @@ A placeholder looks like `{{name}}`. Values are escaped automatically, and a mis
 
 ### Publishing a version
 
-GitHub Actions publishes on CurseForge and Modrinth when something is merged into one of these branches and all tests succeed:
+GitHub Actions publishes on CurseForge and Modrinth when something is merged into one of these branches. All tests and checks run again before that, also those for security, dependencies and the web interface. If one of them fails, nothing is published.
 
 | Branch | Channel | Published version |
 | --- | --- | --- |
