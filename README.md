@@ -2,7 +2,7 @@
 
 MyPermissions is a permissions plugin for Spigot, Paper and Folia servers, for Fabric, Forge and NeoForge servers, and for the proxy Velocity. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
 
-This README describes version 2.0.0.
+This README describes version 2.1.0.
 
 ## Features
 
@@ -449,7 +449,7 @@ Changes usually go from `development` to `alpha`, then to `beta` and `main`, but
 
 1. Raise the version in `gradle.properties` and `spigot/src/main/resources/plugin.yml`, once for each stable version.
 2. Add a section `## <version>` to `CHANGELOG.md`. Alpha and beta versions use the same section, so keep it up to date.
-3. For new Minecraft versions, extend `.github/builds.json` and the versions of the `e2e` job in `.github/workflows/build.yml`. `builds.json` lists each published JAR with its platforms and Minecraft versions. For Fabric, Forge and NeoForge, also change the versions in `gradle/libs.versions.toml`, the `build.gradle` of the module and the `e2e-fabric`, `e2e-forge` or `e2e-neoforge` job.
+3. For new Minecraft versions, extend `.github/builds.json` and the versions of the `e2e` job in `.github/workflows/build.yml`. `builds.json` lists each published JAR with its platforms and Minecraft versions. `curseforge` is the ID of the project on CurseForge: 269115 for plugins, 1917508 for mods. Leave it out if a JAR only goes to Modrinth. Mods that a JAR needs are listed in `requires`, for example `["fabric-api"]`. For Fabric, Forge and NeoForge, also change the versions in `gradle/libs.versions.toml`, the `build.gradle` of the module and the `e2e-fabric`, `e2e-forge` or `e2e-neoforge` job.
 4. If features or commands changed, update `website/mypermissions.json`. It is the entry on dev.manator.org.
 5. For `alpha` and `beta`, describe the known risks of the version in `.github/discord/known-risks.md`. They are part of the message on Discord. The texts of the messages are in the same folder, one file for each channel.
 6. Merge into `alpha`, `beta` or `main`.

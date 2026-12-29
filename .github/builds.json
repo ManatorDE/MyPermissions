@@ -1,11 +1,82 @@
 [
   {
     "file": "MyPermissions-{version}.jar",
-    "platforms": ["paper", "spigot"],
+    "platforms": ["paper", "spigot", "folia"],
     "minecraft": [
       "1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.8", "1.21.9", "1.21.10", "1.21.11",
       "26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4", "26.4.1"
     ],
-    "curseforge": true
+    "curseforge": 269115
+  },
+  {
+    "file": "MyPermissions-Velocity-{version}.jar",
+    "platforms": ["velocity"],
+    "minecraft": [
+      "1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.8", "1.21.9", "1.21.10", "1.21.11",
+      "26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4", "26.4.1"
+    ]
+  },
+  {
+    "file": "MyPermissions-Fabric-{version}.jar",
+    "platforms": ["fabric"],
+    "minecraft": ["26.1.2", "26.2", "26.3", "26.4", "26.4.1"],
+    "curseforge": 1917508,
+    "requires": ["fabric-api"]
+  },
+  {
+    "file": "MyPermissions-Fabric-mc1.21.9-1.21.11-{version}.jar",
+    "platforms": ["fabric"],
+    "minecraft": ["1.21.9", "1.21.10", "1.21.11"],
+    "curseforge": 1917508,
+    "requires": ["fabric-api"]
+  },
+  {
+    "file": "MyPermissions-Fabric-mc1.21.1-1.21.8-{version}.jar",
+    "platforms": ["fabric"],
+    "minecraft": ["1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.8"],
+    "curseforge": 1917508,
+    "requires": ["fabric-api"]
+  },
+  {
+    "file": "MyPermissions-Forge-{version}.jar",
+    "platforms": ["forge"],
+    "minecraft": ["1.21.11", "26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4", "26.4.1"],
+    "curseforge": 1917508
+  },
+  {
+    "file": "MyPermissions-Forge-mc1.21.9-1.21.10-{version}.jar",
+    "platforms": ["forge"],
+    "minecraft": ["1.21.9", "1.21.10"],
+    "curseforge": 1917508
+  },
+  {
+    "file": "MyPermissions-Forge-mc1.21.6-1.21.8-{version}.jar",
+    "platforms": ["forge"],
+    "minecraft": ["1.21.6", "1.21.7", "1.21.8"],
+    "curseforge": 1917508
+  },
+  {
+    "file": "MyPermissions-Forge-mc1.21.1-1.21.5-{version}.jar",
+    "platforms": ["forge"],
+    "minecraft": ["1.21.1", "1.21.3", "1.21.4", "1.21.5"],
+    "curseforge": 1917508
+  },
+  {
+    "file": "MyPermissions-NeoForge-{version}.jar",
+    "platforms": ["neoforge"],
+    "minecraft": ["1.21.11", "26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4", "26.4.1"],
+    "curseforge": 1917508
+  },
+  {
+    "file": "MyPermissions-NeoForge-mc1.21.9-1.21.10-{version}.jar",
+    "platforms": ["neoforge"],
+    "minecraft": ["1.21.9", "1.21.10"],
+    "curseforge": 1917508
+  },
+  {
+    "file": "MyPermissions-NeoForge-mc1.21.1-1.21.8-{version}.jar",
+    "platforms": ["neoforge"],
+    "minecraft": ["1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.8"],
+    "curseforge": 1917508
   }
 ]

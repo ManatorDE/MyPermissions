@@ -2,7 +2,7 @@
 
 The section of a version is published as its changelog, also for its alpha and beta versions.
 
-## Unreleased
+## 2.1.0
 
 **Folia**
 

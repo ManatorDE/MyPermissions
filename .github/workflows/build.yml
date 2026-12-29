@@ -632,7 +632,6 @@ jobs:
         if: steps.check.outputs.publish == 'true'
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-          CURSEFORGE_PROJECT_ID: 269115
         run: .github/scripts/publish-curseforge.sh "$VERSION" dist
 
       - name: Tag the published version
