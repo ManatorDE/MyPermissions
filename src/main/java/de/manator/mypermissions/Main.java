@@ -181,6 +181,9 @@ public class Main extends JavaPlugin {
 		if (updater != null) {
 			updater.stop();
 		}
+		if (gh == null) {
+			return; // The plugin couldn't start, for example because the config.yml can't be read
+		}
 		getLogger().info("Resetting scoreboard...");
 		Scoreboard sb = Bukkit.getScoreboardManager().getMainScoreboard();
 		for (Group g : gh.getGroups()) {
