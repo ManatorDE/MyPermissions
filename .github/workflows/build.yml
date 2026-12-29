@@ -191,7 +191,7 @@ jobs:
   checks:
     needs: build
     if: needs.build.outputs.channel != ''
-    uses: ./.github/workflows/checks.yml
+    uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository] actionlint does not know $/ yet
 
   codeql:
     needs: build
@@ -199,7 +199,7 @@ jobs:
     permissions:
       contents: read
       security-events: write # to upload the results
-    uses: ./.github/workflows/codeql.yml
+    uses: ./.github/workflows/codeql.yml # zizmor: ignore[self-repository] actionlint does not know $/ yet
 
   publish:
     needs: [build, e2e, checks, codeql]
