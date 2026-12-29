@@ -36,6 +36,8 @@ if git rev-parse --quiet --verify "refs/tags/v$version" > /dev/null; then
   finish "$version" ""
 fi
 
+[ -n "$(risks "$version" | tr -d '[:space:]')" ] || fail ".github/discord/known-risks.md has no section '## $version'. The Discord message for alpha and beta versions needs it."
+
 # The numbers of this version that were already used. Modrinth can have one without a tag, if the
 # upload to CurseForge failed.
 prefix="$version-$branch."

@@ -312,7 +312,8 @@ Changes usually go from `development` to `alpha`, then to `beta` and `main`, but
 2. Add a section `## <version>` to `CHANGELOG.md`. Alpha and beta versions use the same section, so keep it up to date.
 3. For new Minecraft versions, extend `.github/builds.json` and the versions of the `e2e` job in `.github/workflows/build.yml`. `builds.json` lists each published JAR with its platforms and Minecraft versions.
 4. If features or commands changed, update `website/mypermissions.json`. It is the entry on dev.manator.org.
-5. Merge into `alpha`, `beta` or `main`.
+5. For `alpha` and `beta`, describe the known risks of the version in `.github/discord/known-risks.md`. They are part of the message on Discord. The texts of the messages are in the same folder, one file for each channel.
+6. Merge into `alpha`, `beta` or `main`.
 
 After publishing, the version is announced on Discord and entered on dev.manator.org. A version published on CurseForge gets the Git tag `v<version>`. Don't delete these tags, because the pipeline finds the next number with them.
 

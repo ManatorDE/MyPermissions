@@ -1,0 +1,22 @@
+{
+  "content": "@everyone 🚧 **MyPermissions {version}** is ready for testing! This is an early **alpha** and **not meant for live servers**.",
+  "allowed_mentions": { "parse": ["everyone"] },
+  "embeds": [
+    {
+      "title": "🛑 Alpha version: high risk",
+      "description": "This version is **incomplete**. Features can be missing, not work yet, or change again before the release. A bug in a permissions plugin can give players rights they shouldn't have, even OP, or lock your team out. Data can get lost.\n\n**Only for test servers**\n- Don't install it on a server with real players\n- Use a copy of the folder `plugins/MyPermissions` and of the database, never the original\n- Keep the backup. It is the only safe way back to an older version.\n\n**Known risks in this version**\n{risks}",
+      "color": 15548997
+    },
+    {
+      "title": "What is planned for MyPermissions {base}",
+      "url": "{site}",
+      "description": "{changes}",
+      "color": 15548997,
+      "fields": [
+        { "name": "Modrinth", "value": "[Download alpha]({modrinth})", "inline": true },
+        { "name": "CurseForge", "value": "[Download alpha]({curseforge})", "inline": true },
+        { "name": "Found a bug?", "value": "[Report it]({issues})", "inline": true }
+      ]
+    }
+  ]
+}

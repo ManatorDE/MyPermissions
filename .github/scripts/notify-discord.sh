@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Announces a published version on Discord.
+# Announces a published version on Discord. The templates are in .github/discord.
 # Usage: notify-discord.sh <version>
 # Environment: DISCORD_WEBHOOK_URL
 set -euo pipefail
@@ -12,38 +12,30 @@ if [ -z "${DISCORD_WEBHOOK_URL:-}" ]; then
   exit 0
 fi
 
-# Alpha and beta versions are announced as such
-case $(release_type "$version") in
-  release) headline="has been released!" color=5763719 ;;
-  beta) headline="is ready for testing! This is a beta version and can still contain bugs." color=16705372 ;;
-  alpha) headline="is ready for testing! This is an early alpha version, so please don't use it on a live server." color=15105570 ;;
-esac
+channel=$(release_type "$version")
+[ "$channel" != release ] || channel=stable
 
-site="https://dev.manator.org/plugins/minecraft-plugins?plugin=mypermissions"
-modrinth="https://modrinth.com/plugin/mypermissions/versions"
-curseforge="https://www.curseforge.com/minecraft/bukkit-plugins/mypermissions/files"
+# Discord allows 4096 characters in a description and 6000 in all embeds together. Alpha and beta
+# messages need some of them for the warnings.
+limit=3900
+[ "$channel" = stable ] || limit=2800
 
-# The template for all versions. Discord only pings @everyone from "content", not from an embed,
-# and allows 4096 characters in the description.
-message=$(jq -nc --arg version "$version" --arg changelog "$(changelog "$version")" \
-  --arg site "$site" --arg modrinth "$modrinth" --arg curseforge "$curseforge" \
-  --arg headline "$headline" --argjson color "$color" '
-  ($changelog | sub("^\\s+"; "") | if length > 3900 then .[:3900] + " …" else . end) as $changes
-  | {
-    content: "@everyone **MyPermissions \($version)** \($headline)",
-    allowed_mentions: { parse: ["everyone"] },
-    embeds: [{
-      title: "What changes in MyPermissions \($version)",
-      url: $site,
-      description: $changes,
-      color: $color,
-      fields: [
-        { name: "Modrinth", value: "[Download](\($modrinth))", inline: true },
-        { name: "CurseForge", value: "[Download](\($curseforge))", inline: true },
-        { name: "Plugin page", value: "[dev.manator.org](\($site))", inline: true }
-      ]
-    }]
-  }')
+# Fills the placeholders of the template. Longer texts end after the last line that fits.
+message=$(jq -c --arg version "$version" --arg base "${version%%-*}" \
+  --arg changes "$(changelog "$version")" --arg risks "$(risks "$version")" --argjson limit "$limit" '
+  def shorten($max): sub("^\\s+"; "")
+    | if length > $max then (.[:$max] | sub("\\n[^\\n]*$"; "")) + "\n\n… and more, see the full list on Modrinth" else . end;
+  {
+    $version, $base,
+    changes: ($changes | shorten($limit)),
+    risks: ($risks | shorten(1200)),
+    site: "https://dev.manator.org/plugins/minecraft-plugins?plugin=mypermissions",
+    modrinth: "https://modrinth.com/plugin/mypermissions/versions",
+    curseforge: "https://www.curseforge.com/minecraft/bukkit-plugins/mypermissions/files",
+    issues: "https://github.com/ManatorDE/MyPermissions/issues"
+  } as $values
+  | walk(if type == "string" then gsub("\\{(?<name>[a-z]+)\\}"; $values[.name]) else . end)' \
+  ".github/discord/$channel.json")
 
 response=$(curl -sS --fail-with-body --max-time 60 -H "Content-Type: application/json" \
   --data-binary @- "$DISCORD_WEBHOOK_URL?wait=true" <<< "$message") \

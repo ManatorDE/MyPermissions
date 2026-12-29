@@ -15,13 +15,21 @@ release_type() {
   esac
 }
 
-# Prints the section "## <version>" of CHANGELOG.md. Alpha and beta versions use the section of the
+# Prints the section "## <version>" of a file. Alpha and beta versions use the section of the
 # version they lead to, so 2.0.0-beta.1 has the changes of 2.0.0.
-changelog() {
-  awk -v heading="## ${1%%-*}" '
+section() {
+  awk -v heading="## ${2%%-*}" '
     { sub(/\r$/, "") }
     /^## / { found = ($0 == heading); next }
-    found' CHANGELOG.md
+    found' "$1"
+}
+
+changelog() {
+  section CHANGELOG.md "$1"
+}
+
+risks() {
+  section .github/discord/known-risks.md "$1"
 }
 
 # The JARs of a version with their platforms and Minecraft versions
