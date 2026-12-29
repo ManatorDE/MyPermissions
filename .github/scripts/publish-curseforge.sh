@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Uploads the plugin to CurseForge.
-# Usage: publish-curseforge.sh <version> <jar>
-# Environment: CURSEFORGE_TOKEN, CURSEFORGE_PROJECT_ID, GAME_VERSIONS (separated by spaces)
+# Usage: publish-curseforge.sh <version> <directory of the JARs>
+# Environment: CURSEFORGE_TOKEN, CURSEFORGE_PROJECT_ID
 set -euo pipefail
 source "$(dirname "$0")/release.sh"
 
 version=$1
-jar=$2
+# The project only accepts Bukkit plugins, so exactly one JAR in builds.json is for CurseForge
+build=$(jq -ce '[.[] | select(.curseforge)] | if length == 1 then .[0] else empty end' "$builds") \
+  || fail "$builds needs exactly one JAR with \"curseforge\": true"
+file=$(jq -r '.file' <<< "$build")
+jar=$2/${file//\{version\}/$version}
 # Bukkit plugins use the API of dev.bukkit.org. minecraft.curseforge.com only accepts mods.
 api=${CURSEFORGE_API:-https://dev.bukkit.org/api}
 
@@ -25,7 +29,7 @@ type_id=$(jq -r '[.[] | select(.slug == "bukkit")][0].id // empty' <<< "$types")
 [ -n "$type_id" ] || fail "CurseForge lists no version type 'bukkit'"
 
 ids='[]'
-for name in $GAME_VERSIONS; do
+for name in $(jq -r '.minecraft[]' <<< "$build"); do
   id=$(jq -r --argjson type "$type_id" --arg name "$name" \
     '[.[] | select(.gameVersionTypeID == $type and .name == $name)][0].id // empty' <<< "$versions")
   [ -n "$id" ] || fail "CurseForge does not know Minecraft version $name for Bukkit plugins"

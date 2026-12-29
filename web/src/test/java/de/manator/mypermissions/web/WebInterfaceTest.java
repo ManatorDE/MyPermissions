@@ -8,14 +8,19 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -30,6 +35,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.manator.mypermissions.MyPermissions;
 import de.manator.mypermissions.commands.GroupCMD;
 import de.manator.mypermissions.groups.Group;
+import de.manator.mypermissions.io.FileHandler;
 import de.manator.mypermissions.platform.CommandSource;
 import de.manator.mypermissions.platform.TestPlatform;
 import de.manator.mypermissions.players.PlayerData.Kind;
@@ -248,7 +254,7 @@ class WebInterfaceTest {
 
 		assertTrue(core.getConfigFile().isPrefixSpaceEnabled());
 		assertFalse(core.getConfigFile().isSuffixSpaceEnabled());
-		assertNotice("success", "reloaded", web.change("/settings/reload"));
+		assertNotice("success", "reloaded", web.reload(platform::runTasks));
 	}
 
 	@Test
@@ -288,7 +294,7 @@ class WebInterfaceTest {
 		Files.writeString(folder.resolve("groups/Admin/data.yml"), "Name: Admin\nRank: high\n");
 		web.login();
 
-		assertNotice("error", "Admin", web.change("/settings/reload"));
+		assertNotice("error", "Admin", web.reload(platform::runTasks));
 		assertNotNull(core.getGroupHandler().getGroup("Admin"));
 	}
 
@@ -447,5 +453,73 @@ class WebInterfaceTest {
 		}
 		assertEquals("/", web.post("/create-group", "new-group-name", "Admin").headers().firstValue("Location").orElseThrow());
 		assertEquals("/login", web.post("/logout").headers().firstValue("Location").orElseThrow());
+	}
+
+	/** Sends a request with a length that doesn't have to be true and returns the first line of the answer */
+	private String sendLength(String path, long length) throws IOException {
+		URI address = URI.create(web.url);
+		try (Socket socket = new Socket(address.getHost(), address.getPort())) {
+			socket.setSoTimeout(3000);
+			String cookies = web.cookie == null ? "" : "Cookie: " + web.cookie + "\r\n";
+			socket.getOutputStream().write(("POST " + path + " HTTP/1.1\r\nHost: localhost\r\n" + cookies
+					+ "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: " + length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+			return new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)).readLine();
+		}
+	}
+
+	@Test
+	void hugeRequestsAreRefusedBeforeTheyAreRead() throws Exception {
+		assertTrue(sendLength("/login", 100_000).contains("413"));
+		web.login();
+		assertTrue(sendLength("/settings", 1_000_000_000_000L).contains("413"));
+		assertEquals(200, web.get("/groups").statusCode());
+	}
+
+	@Test
+	void formsThatAreNotReadDoNotDisturbTheNextRequest() throws Exception {
+		web.login();
+		assertEquals(303, web.post("/login", "username", "marc", "password", "secret").statusCode());
+		assertEquals(200, web.get("/groups").statusCode());
+
+		assertEquals(303, web.post("/logout", "some", "value").statusCode());
+		assertLoginRequired(web.get("/groups"));
+	}
+
+	@Test
+	void tooManyConnectionsAreRefused() throws Exception {
+		URI address = URI.create(web.url);
+		List<Socket> sockets = new ArrayList<>();
+		try {
+			for (int i = 0; i < 150; i++) {
+				sockets.add(new Socket(address.getHost(), address.getPort()));
+			}
+			Socket last = sockets.getLast();
+			last.setSoTimeout(2000);
+			assertEquals(-1, last.getInputStream().read());
+		} finally {
+			for (Socket socket : sockets) {
+				socket.close();
+			}
+		}
+	}
+
+	@Test
+	void changesThatCannotBeSavedAreReported() throws Exception {
+		console("group create Admin");
+		web.login();
+		Files.createDirectory(folder.resolve("groups/Admin/data.yml.tmp")); // Blocks every change
+
+		assertNotice("error", "could not be saved", web.change("/groups/Admin/settings", "group-rank", "5"));
+		assertEquals(0, core.getGroupHandler().getGroup("Admin").getRank());
+	}
+
+	@Test
+	void reloadingRemovesMissingGroups() throws Exception {
+		console("group create Admin");
+		web.login();
+		FileHandler.removeRecursive(folder.resolve("groups/Admin").toFile());
+
+		assertNotice("success", "reloaded", web.reload(platform::runTasks));
+		assertEquals(List.of("Admin"), platform.removedGroups);
 	}
 }
