@@ -2,9 +2,11 @@ package de.manator.mypermissions.io;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.net.URL;
@@ -15,6 +17,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFileAttributeView;
+import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
@@ -108,6 +111,29 @@ public class FileHandler {
 		PosixFileAttributeView target = Files.getFileAttributeView(to, PosixFileAttributeView.class);
 		if (source != null && target != null) {
 			target.setPermissions(source.readAttributes().permissions());
+		}
+	}
+
+	/**
+	 * Reads the lines of a file. Whoever saves them again later has to use this method, because
+	 * otherwise a file that can't be read for a moment would be replaced by an empty one.
+	 * 
+	 * @param f The file
+	 * @return The lines, empty if the file doesn't exist
+	 * @throws IOException If the file exists but can't be read, with a message for the admin
+	 */
+	public static List<String> readLines(File f) throws IOException {
+		if (!f.exists()) {
+			return List.of();
+		}
+		try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+			List<String> lines = new ArrayList<>();
+			for (String line = reader.readLine(); line != null; line = reader.readLine()) {
+				lines.add(line);
+			}
+			return lines;
+		} catch (IOException e) {
+			throw new IOException("The file " + f.getName() + " can't be read: " + e.getMessage(), e);
 		}
 	}
 

@@ -580,8 +580,11 @@ public class PlayerHandler {
 			return false;
 		}
 		PlayerData old = getData(name);
-		PlayerData data = change.apply(old);
-		if (data.equals(old) || !storage.changePlayer(name, old, data, change)) {
+		// What ended while nobody looked at the player can still be saved. It must not count as something the player has.
+		Instant now = Instant.now();
+		UnaryOperator<PlayerData> current = saved -> change.apply(saved.withoutExpired(now));
+		PlayerData data = current.apply(old);
+		if (data.equals(old) || !storage.changePlayer(name, old, data, current)) {
 			return false;
 		}
 		cache.put(name, data);
