@@ -167,8 +167,9 @@ class SqlStorageTest {
 		assertEquals(Connection.RENAMED, first.players.connect(STEVE, "Steve2"));
 		assertEquals(Connection.NEW, first.players.connect(ALEX, "Steve"));
 
-		eventually(() -> second.players.getStoredName(ALEX, "").equals("Steve"));
-		assertEquals("Steve2", second.players.getStoredName(STEVE, ""));
+		// The other server gets both players one after the other
+		eventually(() -> second.players.getStoredName(ALEX, "").equals("Steve")
+				&& second.players.getStoredName(STEVE, "").equals("Steve2"));
 		assertEquals(List.of("a.b"), second.players.getPermissions("Steve2"));
 		assertEquals(List.of(), second.players.getPermissions("Steve"));
 	}
