@@ -19,6 +19,7 @@ updates:
       - dependency-name: com.mojang:minecraft
       - dependency-name: net.fabricmc.fabric-api:fabric-api
       - dependency-name: me.lucko:fabric-permissions-api
+      - dependency-name: net.minecraftforge:forge
 
   - package-ecosystem: npm
     directories: [/e2e, /web/src/test/web]

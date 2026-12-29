@@ -15,6 +15,12 @@ The section of a version is published as its changelog on CurseForge.
 - Other mods get the permissions through the permission API of Fabric or the older fabric-permissions-api. If nothing is set, they still decide themselves.
 - Commands, web interface, database, prefixes, suffixes and OP of groups work like on Paper. The menu `/group config` doesn't exist on Fabric.
 
+**Forge**
+
+- There are separate JARs for Forge servers: for Minecraft 1.21.11 to 26.4.1, for 1.21.9 to 1.21.10, for 1.21.6 to 1.21.8 and for 1.21.1 to 1.21.5. Players don't have to install anything.
+- Other mods get the permissions through the permission API of Forge. MyPermissions chooses itself in the settings of Forge if no other mod was chosen.
+- Everything else works like on Fabric
+
 **Velocity**
 
 - There is a separate JAR for the proxy Velocity, version 3.4.0 or newer. It decides about the commands and plugins of the proxy, for example `/server` and `/glist`.

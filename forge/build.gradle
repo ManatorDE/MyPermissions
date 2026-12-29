@@ -1,0 +1,34 @@
+// The mod for Minecraft 1.21.11 and newer. The code for all versions is in src/shared.
+
+plugins {
+	alias(libs.plugins.forge.gradle)
+	id 'mypermissions.forge'
+}
+
+base {
+	archivesName = 'MyPermissions-Forge'
+}
+
+serverMod {
+	minecraft = '[1.21.11,26.4.1]'
+	java = 21
+	game = '26'
+}
+
+java {
+	// Minecraft 26.4.1 needs Java 25, but the mod also has to run with Java 21 on 1.21.11
+	disableAutoTargetJvm()
+}
+
+sourceSets {
+	main {
+		java.srcDir 'src/eventbus7/java'
+	}
+	testmod {
+		java.srcDir 'src/testmodEventbus7/java'
+	}
+}
+
+dependencies {
+	implementation minecraft.dependency(libs.forge)
+}

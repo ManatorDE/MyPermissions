@@ -35,7 +35,7 @@
 
 	<!-- Mixins become a part of the class that they are cast to -->
 	<Match>
-		<Class name="~de\.manator\.mypermissions\.(fabric|mod)\.mixin\..*"/>
+		<Class name="~de\.manator\.mypermissions\.(fabric|forge|mod)\.mixin\..*"/>
 		<Bug pattern="BC_IMPOSSIBLE_CAST"/>
 	</Match>
 

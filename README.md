@@ -1,6 +1,6 @@
 # MyPermissions
 
-MyPermissions is a permissions plugin for Spigot, Paper and Folia servers, for Fabric servers, and for the proxy Velocity. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
+MyPermissions is a permissions plugin for Spigot, Paper and Folia servers, for Fabric and Forge servers, and for the proxy Velocity. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
 
 This README describes version 2.0.0.
 
@@ -18,6 +18,7 @@ This README describes version 2.0.0.
 
 - A Spigot or Paper server for Minecraft 1.21 or newer, or a Folia server for Minecraft 1.21.11 or newer
 - For Fabric: a server for Minecraft 1.21.1 to 1.21.11 or 26.1.2 to 26.4.1 with the [Fabric API](https://modrinth.com/mod/fabric-api), see [Fabric](#fabric)
+- For Forge: a server for Minecraft 1.21.1 to 26.4.1, see [Forge](#forge)
 - For the proxy: Velocity 3.4.0 or newer, see [Velocity](#velocity)
 - Java 21 or newer, Java 25 for Minecraft 26.1 or newer
 - Optional: [EssentialsX](https://essentialsx.net/), see [EssentialsX](#essentialsx)
@@ -186,6 +187,29 @@ The commands, the web interface, the database, prefixes, suffixes and OP of grou
 - The menu `/group config` doesn't exist. Use the commands or the [web interface](#web-interface).
 - The mod is only for servers, not for worlds in single-player.
 
+### Forge
+
+There is a file for each of these versions of Minecraft:
+
+| Minecraft | File |
+| --- | --- |
+| 1.21.11 to 26.4.1 | `MyPermissions-Forge-<version>.jar` |
+| 1.21.9 to 1.21.10 | `MyPermissions-Forge-mc1.21.9-1.21.10-<version>.jar` |
+| 1.21.6 to 1.21.8 | `MyPermissions-Forge-mc1.21.6-1.21.8-<version>.jar` |
+| 1.21.1 to 1.21.5 | `MyPermissions-Forge-mc1.21.1-1.21.5-<version>.jar` |
+
+Put the right one into the `mods` folder of the server and restart it. The files are in `config/mypermissions`. Players don't need the mod, and other mods aren't needed either.
+
+The commands, the web interface, the database, prefixes, suffixes and OP of groups work like on Paper. These things are different:
+
+- MyPermissions decides about everything that mods ask through the permission API of Forge. If nothing is set, they use their own default. Suggestions contain the permissions of all mods.
+- Forge only lets one mod decide. MyPermissions chooses itself in `serverconfig/forge-server.toml` in the folder of the world, as long as `permissionHandler` has its default value there. If another mod is chosen, the log has a warning. Change it to `mypermissions:permissions` to use MyPermissions.
+- Some mods have permissions that are a number or a text. MyPermissions can't set these.
+- The commands of Minecraft itself, for example `/gamemode`, don't ask for permissions. They still need OP.
+- Everybody who can use `/op` can also use the commands of MyPermissions, unless `mypermissions.admin` is negated.
+- The menu `/group config` doesn't exist. Use the commands or the [web interface](#web-interface).
+- The mod is only for servers, not for worlds in single-player.
+
 ### Velocity
 
 A proxy has commands of its own, for example `/server`, `/glist` and `/send`. To manage who can use them, put `MyPermissions-Velocity-<version>.jar` into the `plugins` folder of Velocity and restart it. The files are in `plugins/mypermissions`.
@@ -285,7 +309,7 @@ MyPermissions sends anonymous usage statistics to [bStats](https://bstats.org/pl
 
 ## Building from source
 
-You need JDK 25 or newer, because Fabric needs it to build. The plugins for the other servers still run on Java 21. [Gradle](https://gradle.org/) is downloaded automatically. On Windows, use `gradlew` instead of `./gradlew`.
+You need JDK 25 or newer, because Fabric needs it to build. The plugins for the other servers still run on Java 21. [Gradle](https://gradle.org/) is downloaded automatically. The first build takes several minutes, because it puts Minecraft together for Fabric and Forge. On Windows, use `gradlew` instead of `./gradlew`.
 
 ```
 git clone https://github.com/ManatorDE/MyPermissions.git
@@ -293,7 +317,7 @@ cd MyPermissions
 ./gradlew assemble
 ```
 
-The finished plugin is `spigot/build/libs/MyPermissions-<version>.jar`, the one for Velocity is `velocity/build/libs/MyPermissions-Velocity-<version>.jar`, and the mods for Fabric are `MyPermissions-Fabric-….jar` in `build/libs` of `fabric`, `fabric-1.21.1` and `fabric-1.21.9`. Their other files there, for example `-dev.jar`, don't work on a server.
+The finished plugin is `spigot/build/libs/MyPermissions-<version>.jar`, the one for Velocity is `velocity/build/libs/MyPermissions-Velocity-<version>.jar`, and the mods for Fabric are `MyPermissions-Fabric-….jar` in `build/libs` of `fabric`, `fabric-1.21.1` and `fabric-1.21.9`. The mods for Forge are `MyPermissions-Forge-….jar` in `build/libs` of `forge`, `forge-1.21.1`, `forge-1.21.6` and `forge-1.21.9`. The other files there, for example `-dev.jar`, don't work on a server.
 
 ### Modules
 
@@ -303,10 +327,12 @@ The finished plugin is `spigot/build/libs/MyPermissions-<version>.jar`, the one 
 - `spigot` is the plugin for Spigot, Paper and Folia: menus and events. Its JAR contains `core`, `web` and `folia`.
 - `velocity` is the plugin for the proxy Velocity. Its JAR contains `core` and `web`.
 - `fabric`, `fabric-1.21.1` and `fabric-1.21.9` are the mods for Fabric servers with Minecraft 26, 1.21.1 to 1.21.8 and 1.21.9 to 1.21.11. Their JARs contain `core` and `web`.
+- `forge`, `forge-1.21.1`, `forge-1.21.6` and `forge-1.21.9` are the mods for Forge servers with Minecraft 1.21.11 and newer, 1.21.1 to 1.21.5, 1.21.6 to 1.21.8 and 1.21.9 to 1.21.10. Their JARs contain `core` and `web`, too.
   - Everything that a server with mods needs, no matter which mod loader it has, is in the folder `mod` and gets built for each of them. `mod/main/shared` never uses anything of a mod loader, and what differs between versions of Minecraft is in the class `Game` in the other folders. The tests in `mod/test` work the same way.
   - `fabric/src/shared` connects it with Fabric, and both modules for 1.21 share `fabric-1.21.1/src/shared`. Tests that need Fabric are in `sharedTest`.
+  - `forge/src/shared` does the same for Forge. The events of Forge are different since 1.21.6, these are in `forge/src/eventbus7`.
   - Every module is built for one Minecraft version, but also has to run on all others it supports, so only use what all of them have.
-  - `src/testmod` is a small mod for the end-to-end tests.
+  - `src/testmod` is a small mod for the end-to-end tests, for Forge most of it is in `forge/src/testmodShared`.
 
 Every module has a small `build.gradle`. What they have in common is in `buildSrc/src/main/groovy`, and the versions of all libraries are in `gradle/libs.versions.toml`.
 
@@ -335,11 +361,18 @@ PROXY_JAR=velocity.jar SERVER_JAR=paper.jar VELOCITY_PLUGIN_JAR=../velocity/buil
   PLUGIN_JAR=../spigot/build/libs/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm run test:velocity
 ```
 
-The tests for Fabric need the [launcher of a Fabric server](https://fabricmc.net/use/server/) and the Fabric API. `.github/scripts/download-fabric.sh` downloads both. For Minecraft 1.21, they also need `LEGACY_API_JAR`, see `fabric.test.js`. Without `PLAYER_VERSION`, a simple player joins that works with every version, but can't type anything:
+The tests for Fabric need the [launcher of a Fabric server](https://fabricmc.net/use/server/) and the Fabric API. `.github/scripts/download-fabric.sh` downloads both. For Minecraft 1.21, they also need `LEGACY_API_JAR`, see `mods.test.js`. Without `PLAYER_VERSION`, a simple player joins that works with every version, but can't type anything:
 
 ```
-SERVER_JAR=fabric-server.jar FABRIC_API_JAR=fabric-api.jar TEST_MOD_JAR=../fabric/build/libs/testmod.jar \
-  FABRIC_MOD_JAR=../fabric/build/libs/MyPermissions-Fabric-<version>.jar npm run test:fabric
+SERVER_TYPE=fabric SERVER_JAR=fabric-server.jar FABRIC_API_JAR=fabric-api.jar TEST_MOD_JAR=../fabric/build/libs/testmod.jar \
+  MOD_JAR=../fabric/build/libs/MyPermissions-Fabric-<version>.jar npm run test:mods
+```
+
+The same tests run on Forge. `.github/scripts/install-forge.sh` installs a server:
+
+```
+SERVER_TYPE=forge SERVER_JAR=<folder of the server>/forge-<Forge version>-shim.jar TEST_MOD_JAR=../forge/build/libs/testmod.jar \
+  MOD_JAR=../forge/build/libs/MyPermissions-Forge-<version>.jar npm run test:mods
 ```
 
 The tests in `web/src/test/web` open every page of the web interface in a browser and search for accessibility problems. They use a simulated server with example data, which is also handy to look at the web interface while you change it. It runs on `http://localhost:8080`, log in with `admin` and `preview`:
@@ -371,11 +404,11 @@ A placeholder looks like `{{name}}`. Values are escaped automatically, and a mis
 
 ### Publishing a version
 
-GitHub Actions publishes a new version on CurseForge and Modrinth when it is merged into `main` and all tests succeed. The JARs for Fabric and Velocity are only built, not published yet. The steps are:
+GitHub Actions publishes a new version on CurseForge and Modrinth when it is merged into `main` and all tests succeed. The JARs for Fabric, Forge and Velocity are only built, not published yet. The steps are:
 
 1. Raise the `version` in `gradle.properties` and the version in `spigot/src/main/resources/plugin.yml`.
 2. Add a section `## <version>` to `CHANGELOG.md`.
-3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`. For Fabric, these are the versions in `gradle/libs.versions.toml`, the `build.gradle` of the module and the `e2e-fabric` job.
+3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`. For Fabric, these are the versions in `gradle/libs.versions.toml`, the `build.gradle` of the module and the `e2e-fabric` job. For Forge, the same applies to the `e2e-forge` job.
 4. If features or commands changed, update `website/mypermissions.json`. It is the entry on dev.manator.org.
 5. Merge into `main`.
 

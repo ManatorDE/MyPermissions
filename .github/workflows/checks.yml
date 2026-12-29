@@ -28,8 +28,8 @@ jobs:
         env:
           # Only what is in the finished plugins. Everything else counts as a development dependency.
           DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS: runtimeClasspath
-          # For Fabric, it also contains Minecraft with its libraries, which aren't part of the mod
-          DEPENDENCY_GRAPH_RUNTIME_EXCLUDE_PROJECTS: ":fabric.*"
+          # For Fabric and Forge, it also contains Minecraft with its libraries, which aren't part of the mod
+          DEPENDENCY_GRAPH_RUNTIME_EXCLUDE_PROJECTS: ":(fabric|forge).*"
 
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
@@ -80,8 +80,9 @@ jobs:
 
       - name: Start the web interface with example data
         run: |
-          ./gradlew :web:testClasses
-          ./gradlew :web:preview > "$RUNNER_TEMP/preview.log" 2>&1 &
+          # The other modules would download Minecraft
+          ./gradlew --configure-on-demand :web:testClasses
+          ./gradlew --configure-on-demand :web:preview > "$RUNNER_TEMP/preview.log" 2>&1 &
           curl --silent --show-error --output /dev/null --retry 60 --retry-delay 1 --retry-connrefused \
             http://localhost:8080/login || { cat "$RUNNER_TEMP/preview.log"; exit 1; }
 

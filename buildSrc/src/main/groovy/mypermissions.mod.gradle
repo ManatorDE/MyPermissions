@@ -61,6 +61,11 @@ tasks.named('processResources') {
 	}
 }
 
+tasks.named('test') {
+	// Some classes of Minecraft are too large for JaCoCo
+	jacoco.includes = ['de.manator.*']
+}
+
 tasks.named('shadowJar') {
 	configurations = [project.configurations.bundle]
 }

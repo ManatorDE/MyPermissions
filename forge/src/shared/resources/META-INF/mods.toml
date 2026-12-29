@@ -1,0 +1,21 @@
+modLoader = "javafml"
+loaderVersion = "[52,)"
+license = "Apache-2.0"
+issueTrackerURL = "https://github.com/ManatorDE/MyPermissions/issues"
+
+[[mods]]
+modId = "mypermissions"
+version = "${version}"
+displayName = "MyPermissions"
+displayURL = "https://github.com/ManatorDE/MyPermissions"
+authors = "ManatorDE"
+description = "Permissions, groups, prefixes and suffixes with commands and a web interface"
+# Players can join without the mod
+displayTest = "IGNORE_SERVER_VERSION"
+
+[[dependencies.mypermissions]]
+modId = "minecraft"
+mandatory = true
+versionRange = "${minecraft}"
+ordering = "NONE"
+side = "SERVER"

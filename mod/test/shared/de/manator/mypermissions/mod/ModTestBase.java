@@ -45,7 +45,7 @@ import net.minecraft.world.level.storage.LevelResource;
 /**
  * The mod on a simulated server
  */
-abstract class ModTestBase {
+public abstract class ModTestBase {
 
 	protected static final PlayerId STEVE = new PlayerId(new UUID(0, 1), "Steve");
 
@@ -67,7 +67,8 @@ abstract class ModTestBase {
 	protected ServerMod mod;
 
 	@BeforeAll
-	static void startMinecraft() {
+	public static void startMinecraft() {
+		TestLoader.start();
 		SharedConstants.tryDetectVersion();
 		Bootstrap.bootStrap();
 	}
