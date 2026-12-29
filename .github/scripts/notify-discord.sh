@@ -22,23 +22,16 @@ limit=3900
 
 # Fills the placeholders of the template. Longer texts end after the last line that fits.
 message=$(jq -c --arg version "$version" --arg base "${version%%-*}" \
-  --arg changes "$(changelog "$version")" --arg risks "$(risks "$version")" --argjson limit "$limit" --slurpfile builds "$builds" '
+  --arg changes "$(changelog "$version")" --arg risks "$(risks "$version")" --argjson limit "$limit" '
   def shorten($max): sub("^\\s+"; "")
     | if length > $max then (.[:$max] | sub("\\n[^\\n]*$"; "")) + "\n\n… and more, see the full list on Modrinth" else . end;
-  { paper: "Paper", spigot: "Spigot", folia: "Folia", fabric: "Fabric", forge: "Forge", neoforge: "NeoForge" } as $names
-  | {
+  {
     $version, $base,
     changes: ($changes | shorten($limit)),
     risks: ($risks | shorten(1200)),
     site: "https://dev.manator.org/plugins/minecraft-plugins?plugin=mypermissions",
     modrinth: "https://modrinth.com/plugin/mypermissions/versions",
-    curseforge: ([
-      { id: 269115, url: "https://www.curseforge.com/minecraft/bukkit-plugins/mypermissions/files" },
-      { id: 1917508, url: "https://www.curseforge.com/minecraft/mc-mods/mypermissions-for-fabric-forge/files" }
-      | . as $project
-      | [$builds[0][] | select(.curseforge == $project.id) | .platforms[]] | unique
-      | select(length > 0) | map($names[.] // .) | "[\(join(", "))](\($project.url))"
-    ] | join("\n")),
+    curseforge: "https://www.curseforge.com/minecraft/bukkit-plugins/mypermissions/files",
     issues: "https://github.com/ManatorDE/MyPermissions/issues"
   } as $values
   | walk(if type == "string" then gsub("\\{(?<name>[a-z]+)\\}"; $values[.name]) else . end)' \
