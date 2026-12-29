@@ -6,8 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -19,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -33,6 +38,7 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import de.manator.mypermissions.PluginTest;
 import de.manator.mypermissions.groups.Group;
+import de.manator.mypermissions.io.FileHandler;
 import de.manator.mypermissions.players.PlayerData.Kind;
 
 /**
@@ -312,7 +318,7 @@ class WebInterfaceTest extends PluginTest {
 
 		assertTrue(plugin.getConfigFile().isPrefixSpaceEnabled());
 		assertFalse(plugin.getConfigFile().isSuffixSpaceEnabled());
-		assertNotice("success", "reloaded", change("/settings/reload"));
+		assertNotice("success", "reloaded", reload());
 	}
 
 	@Test
@@ -352,7 +358,7 @@ class WebInterfaceTest extends PluginTest {
 		Files.writeString(plugin.getDataFolder().toPath().resolve("groups/Admin/data.yml"), "Name: Admin\nRank: high\n");
 		login();
 
-		assertNotice("error", "Admin", change("/settings/reload"));
+		assertNotice("error", "Admin", reload());
 		assertNotNull(plugin.getGroupHandler().getGroup("Admin"));
 	}
 
@@ -593,5 +599,88 @@ class WebInterfaceTest extends PluginTest {
 		}
 		assertEquals("/", post("/create-group", "new-group-name", "Admin").headers().firstValue("Location").orElseThrow());
 		assertEquals("/login", post("/logout").headers().firstValue("Location").orElseThrow());
+	}
+
+	/** Sends a request with a length that doesn't have to be true and returns the first line of the answer */
+	private String sendLength(String path, long length) throws IOException {
+		URI address = URI.create(url);
+		try (Socket socket = new Socket(address.getHost(), address.getPort())) {
+			socket.setSoTimeout(3000);
+			String cookies = cookie == null ? "" : "Cookie: " + cookie + "\r\n";
+			socket.getOutputStream().write(("POST " + path + " HTTP/1.1\r\nHost: localhost\r\n" + cookies
+					+ "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: " + length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+			return new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)).readLine();
+		}
+	}
+
+	@Test
+	void hugeRequestsAreRefusedBeforeTheyAreRead() throws Exception {
+		assertTrue(sendLength("/login", 100_000).contains("413"));
+		login();
+		assertTrue(sendLength("/settings", 1_000_000_000_000L).contains("413"));
+		assertEquals(200, get("/groups").statusCode());
+	}
+
+	@Test
+	void formsThatAreNotReadDoNotDisturbTheNextRequest() throws Exception {
+		login();
+		assertEquals(303, post("/login", "username", "marc", "password", "secret").statusCode());
+		assertEquals(200, get("/groups").statusCode());
+
+		assertEquals(303, post("/logout", "some", "value").statusCode());
+		assertLoginRequired(get("/groups"));
+	}
+
+	@Test
+	void tooManyConnectionsAreRefused() throws Exception {
+		URI address = URI.create(url);
+		List<Socket> sockets = new ArrayList<>();
+		try {
+			for (int i = 0; i < 150; i++) {
+				sockets.add(new Socket(address.getHost(), address.getPort()));
+			}
+			Socket last = sockets.getLast();
+			last.setSoTimeout(2000);
+			assertEquals(-1, last.getInputStream().read());
+		} finally {
+			for (Socket socket : sockets) {
+				socket.close();
+			}
+		}
+	}
+
+	@Test
+	void changesThatCannotBeSavedAreReported() throws Exception {
+		console("group create Admin");
+		login();
+		Files.createDirectory(plugin.getDataFolder().toPath().resolve("groups/Admin/data.yml.tmp")); // Blocks every change
+
+		assertNotice("error", "could not be saved", change("/groups/Admin/settings", "group-rank", "5"));
+		assertEquals(0, plugin.getGroupHandler().getGroup("Admin").getRank());
+	}
+
+	@Test
+	void reloadingRemovesTheTeamsOfMissingGroups() throws Exception {
+		console("group create Admin");
+		server.addPlayer("Steve");
+		console("group addplayer Steve Admin");
+		assertNotNull(server.getScoreboardManager().getMainScoreboard().getTeam("Admin"));
+		login();
+		FileHandler.removeRecursive(new File(plugin.getDataFolder(), "groups/Admin"));
+
+		assertNotice("success", "reloaded", reload());
+		settle();
+		assertNull(server.getScoreboardManager().getMainScoreboard().getTeam("Admin"));
+	}
+
+	/** The answer waits for the main thread, which is the one of the test */
+	private HttpResponse<String> reload() throws Exception {
+		var response = client.sendAsync(HttpRequest.newBuilder(URI.create(url + "/settings/reload")).header("Cookie", cookie)
+				.timeout(Duration.ofSeconds(10)).POST(BodyPublishers.noBody()).build(), BodyHandlers.ofString());
+		while (!response.isDone()) {
+			server.getScheduler().performOneTick();
+			Thread.sleep(5);
+		}
+		return follow(response.get());
 	}
 }
