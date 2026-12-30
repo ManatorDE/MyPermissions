@@ -44,7 +44,7 @@ public class NeoForgeMod {
 	 * @param mod The mod
 	 * @param permissions Answers other mods
 	 */
-	private static void register(IEventBus modBus, IEventBus gameBus, ServerMod mod, NeoForgePermissions permissions) {
+	static void register(IEventBus modBus, IEventBus gameBus, ServerMod mod, NeoForgePermissions permissions) {
 		Logins logins = new Logins(mod);
 		on(modBus, RegisterConfigurationTasksEvent.class, event -> {
 			if (event.getListener() instanceof ServerConfigurationPacketListenerImpl player) {

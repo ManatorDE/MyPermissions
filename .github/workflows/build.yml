@@ -76,7 +76,7 @@ jobs:
           mkdir release
           jq -r '.[].file' .github/builds.json | while read -r file; do
             file="${file//\{version\}/$VERSION}"
-            cp */build/libs/"$file" release/ || { echo "::error::.github/builds.json lists $file, but the build didn't create it"; exit 1; }
+            cp ./*/build/libs/"$file" release/ || { echo "::error::.github/builds.json lists $file, but the build didn't create it"; exit 1; }
           done
 
       - name: Check that the website entry has all commands
@@ -584,6 +584,8 @@ jobs:
   checks:
     needs: build
     if: needs.build.outputs.channel != ''
+    permissions:
+      contents: write # to submit the dependencies
     uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository] actionlint does not know $/ yet
 
   codeql:

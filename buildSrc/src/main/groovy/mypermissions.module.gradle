@@ -48,6 +48,9 @@ jacoco {
 
 tasks.named('jacocoTestReport') {
 	dependsOn 'test'
+	reports {
+		csv.required = true
+	}
 }
 
 tasks.named('jacocoTestCoverageVerification') {
@@ -55,7 +58,7 @@ tasks.named('jacocoTestCoverageVerification') {
 	violationRules {
 		rule {
 			limit {
-				// Raise this when the coverage grows, never lower it
+				// Only protects each module from having hardly any tests of its own. The real limit is in the main build.gradle.
 				counter = 'LINE'
 				minimum = 0.70
 			}
@@ -64,9 +67,9 @@ tasks.named('jacocoTestCoverageVerification') {
 }
 
 tasks.withType(JacocoReportBase).configureEach {
-	// Copied from bStats
+	// Metrics is copied from bStats. Minecraft only runs mixins as a part of its own classes, so only the tests in e2e reach them.
 	classDirectories.setFrom(files(sourceSets.main.output.classesDirs).asFileTree.matching {
-		exclude 'de/manator/mypermissions/Metrics*'
+		exclude 'de/manator/mypermissions/Metrics*', '**/mixin/**'
 	})
 }
 
