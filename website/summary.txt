@@ -1,0 +1,1 @@
+Permissions made simple: groups, ranks, prefixes and suffixes, managed by command, in-game menu or in your browser. No database, no dependencies.

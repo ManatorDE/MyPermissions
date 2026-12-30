@@ -1,0 +1,308 @@
+name: Build and publish
+
+# Builds and tests every pull request and every push to the branches below.
+# main, beta and alpha also publish: on CurseForge if the version has no tag yet, on Modrinth if
+# Modrinth doesn't have it yet. After that, it is announced on Discord and entered on dev.manator.org.
+# main publishes the version from pom.xml, beta and alpha add a number, for example 2.0.0-beta.1.
+on:
+  pull_request:
+  push:
+    branches: [main, beta, alpha, development]
+  workflow_dispatch:
+
+# Two merges into the same branch must not publish at the same time, or both would get the same version
+concurrency:
+  group: build-${{ github.event_name == 'pull_request' && github.run_id || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  MODRINTH_PROJECT: mypermissions
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      # stable, beta or alpha. Empty if there is nothing to publish.
+      channel: ${{ steps.version.outputs.channel }}
+    services:
+      mariadb:
+        image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        env:
+          MARIADB_DATABASE: test
+          MARIADB_USER: test
+          MARIADB_PASSWORD: test
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports: ["3306:3306"]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # with the tags of the published versions
+
+      - name: Choose the version
+        id: version
+        env:
+          # Only a push publishes. A run started by hand only tests.
+          BRANCH: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: .github/scripts/prepare-release.sh "$BRANCH"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Build
+        env:
+          TEST_DATABASE: 127.0.0.1:3306/test
+          TEST_DATABASE_USER: test
+          TEST_DATABASE_PASSWORD: test
+        run: mvn --batch-mode --no-transfer-progress verify
+
+      - name: Check the version and the published files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          plugin=$(unzip -p "target/MyPermissions-$VERSION.jar" plugin.yml | sed -n 's/^version:[[:space:]]*//p' | tr -d "\r\"'")
+          if [ "$VERSION" != "$plugin" ]; then
+            echo "::error::The plugin.yml in the JAR has version '$plugin' instead of '$VERSION'"
+            exit 1
+          fi
+          jq -r '.[].file' .github/builds.json | while read -r file; do
+            file="target/${file//\{version\}/$VERSION}"
+            [ -f "$file" ] || { echo "::error::.github/builds.json lists $file, but the build didn't create it"; exit 1; }
+          done
+
+      - name: Check that the website entry has all commands
+        run: |
+          expected=$(yq '.commands | keys | .[]' src/main/resources/plugin.yml | sort)
+          actual=$(jq -r '.commands[].base' website/mypermissions.json | sort)
+          if [ "$expected" != "$actual" ]; then
+            echo "::error::The commands in website/mypermissions.json and plugin.yml differ"
+            diff <(echo "$expected") <(echo "$actual") || true
+            exit 1
+          fi
+
+      - name: Show the test coverage
+        run: |
+          awk -F, 'NR > 1 { missed += $8; covered += $9 }
+            END { printf "Test coverage: %.1f %% of the lines\n", 100 * covered / (missed + covered) }' \
+            target/site/jacoco/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
+
+      # Test results, coverage and SpotBugs findings
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: reports
+          path: |
+            target/surefire-reports/
+            target/site/jacoco/
+            target/spotbugsXml.xml
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: plugin
+          path: target/MyPermissions-${{ steps.version.outputs.version }}.jar
+          if-no-files-found: error
+
+  # Installs the plugin on real Paper servers and uses it with a player and a browser
+  e2e:
+    name: e2e (${{ matrix.minecraft }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        env:
+          MARIADB_DATABASE: test
+          MARIADB_USER: test
+          MARIADB_PASSWORD: test
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports: ["3306:3306"]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # "player" is the version for the simulated player. Mineflayer supports new Minecraft
+          # versions later than Paper, without it only console and web interface are tested.
+          - { minecraft: 1.21.1, java: 21, player: 1.21.1 }
+          - { minecraft: 1.21.11, java: 21, player: 1.21.11 }
+          - { minecraft: 26.1.2, java: 25, player: 26.1.2 }
+          - { minecraft: 26.4.1, java: 25, player: "" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: plugin
+          path: dist
+
+      - name: Download Paper
+        env:
+          MINECRAFT: ${{ matrix.minecraft }}
+        run: .github/scripts/download-paper.sh "$MINECRAFT" "$RUNNER_TEMP/paper.jar"
+
+      - name: Install the test tools
+        working-directory: e2e
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --only-shell chromium
+
+      - name: Test
+        working-directory: e2e
+        env:
+          PLAYER_VERSION: ${{ matrix.player }}
+          VERSION: ${{ needs.build.outputs.version }}
+          DATABASE: 127.0.0.1:3306/test
+          DATABASE_USER: test
+          DATABASE_PASSWORD: test
+        run: SERVER_JAR="$RUNNER_TEMP/paper.jar" PLUGIN_JAR="../dist/MyPermissions-$VERSION.jar" npm test
+
+      # Server log and a screenshot of the web interface
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-${{ matrix.minecraft }}
+          path: e2e/results/
+          if-no-files-found: ignore
+
+  # Nothing is published unless all tests and checks pass. Pull requests and development run these two
+  # workflows on their own.
+  checks:
+    needs: build
+    if: needs.build.outputs.channel != ''
+    uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository] actionlint does not know $/ yet
+
+  codeql:
+    needs: build
+    if: needs.build.outputs.channel != ''
+    permissions:
+      contents: read
+      security-events: write # to upload the results
+    uses: ./.github/workflows/codeql.yml # zizmor: ignore[self-repository] actionlint does not know $/ yet
+
+  publish:
+    needs: [build, e2e, checks, codeql]
+    if: needs.build.outputs.channel != ''
+    runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.check.outputs.publish }}
+    permissions:
+      contents: write # for the version tag
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The tag marks a version as published, so merges without a new version publish nothing.
+      - name: Check whether this version is already published
+        id: check
+        run: |
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[].ref')
+          if grep -qxF "refs/tags/v$VERSION" <<< "$tags"; then
+            echo "::notice::Version $VERSION is already published. Raise the version in pom.xml and plugin.yml and describe it in CHANGELOG.md to publish a new one."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        if: steps.check.outputs.publish == 'true'
+        with:
+          name: plugin
+          path: dist
+
+      - name: Publish on CurseForge
+        if: steps.check.outputs.publish == 'true'
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          CURSEFORGE_PROJECT_ID: 269115
+        run: .github/scripts/publish-curseforge.sh "$VERSION" dist
+
+      - name: Tag the published version
+        if: steps.check.outputs.publish == 'true'
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/v$VERSION" -f "sha=$GITHUB_SHA" --silent
+
+  # A job of its own, so a problem with one site doesn't stop the other. It needs no tag, because
+  # Modrinth tells which versions it already has.
+  publish-modrinth:
+    needs: [build, e2e, checks, codeql]
+    if: needs.build.outputs.channel != ''
+    runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.modrinth.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: plugin
+          path: dist
+
+      - name: Publish on Modrinth
+        id: modrinth
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: .github/scripts/publish-modrinth.sh "$VERSION" dist
+
+  # Runs once both sites are done, so there is only one message for each version. If one of them
+  # fails, the message follows after its job was re-run.
+  notify-discord:
+    needs: [build, publish, publish-modrinth]
+    if: needs.publish.outputs.published == 'true' || needs.publish-modrinth.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to save the ID of the message
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Send a message to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: .github/scripts/notify-discord.sh "$VERSION"
+
+  update-website:
+    needs: [build, publish, publish-modrinth]
+    if: needs.publish.outputs.published == 'true' || needs.publish-modrinth.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Update dev.manator.org
+        env:
+          MINECRAFT_RELEASE_TOKEN: ${{ secrets.MINECRAFT_RELEASE_TOKEN }}
+          WEBSITE_API_URL: https://dev.manator.org/api/public/minecraft-plugins/mypermissions
+          VERSION: ${{ needs.build.outputs.version }}
+        run: .github/scripts/update-website.sh "$VERSION"

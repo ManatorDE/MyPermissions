@@ -1,0 +1,10 @@
+.classpath
+/target/
+/bin/
+.idea
+.vscode
+.project
+/MyPermissions.iml
+/e2e/node_modules/
+/e2e/results/
+/src/test/web/node_modules/
