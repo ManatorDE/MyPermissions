@@ -579,8 +579,11 @@ public class PlayerHandler {
 			return false;
 		}
 		PlayerData old = getData(name);
-		PlayerData data = change.apply(old);
-		if (data.equals(old) || !storage.changePlayer(name, old, data, change)) {
+		// What ended while nobody looked at the player can still be saved. It must not count as something the player has.
+		Instant now = Instant.now();
+		UnaryOperator<PlayerData> current = saved -> change.apply(saved.withoutExpired(now));
+		PlayerData data = current.apply(old);
+		if (data.equals(old) || !storage.changePlayer(name, old, data, current)) {
 			return false;
 		}
 		cache.put(name, data);
@@ -625,7 +628,8 @@ public class PlayerHandler {
 	 * @return True if it worked, false if not
 	 */
 	public boolean removeGroup(Group g, String player) {
-		return g != null && change(player, data -> data.with(Kind.GROUP, PlayerData.without(data.groups(), g.getName())));
+		return g != null && change(player, data -> data.with(Kind.GROUP, data.groups().stream()
+				.filter(name -> !name.equalsIgnoreCase(g.getName())).toList()));
 	}
 
 	/**
@@ -656,7 +660,7 @@ public class PlayerHandler {
 		}
 		List<String> players = new ArrayList<>();
 		index.forEach((name, entry) -> {
-			if (entry.groups().contains(g.getName())) {
+			if (contains(entry, g)) {
 				players.add(name);
 			}
 		});
@@ -671,7 +675,15 @@ public class PlayerHandler {
 	 * @return True if the player is in the group, false if not
 	 */
 	public boolean isInGroup(String player, Group g) {
-		return g != null && index.getOrDefault(player, UNKNOWN).groups().contains(g.getName());
+		return g != null && contains(index.getOrDefault(player, UNKNOWN), g);
+	}
+
+	/**
+	 * Upper and lower case don't matter, like in {@code GroupHandler#getGroup}. Otherwise, a player could have the
+	 * rights of a group without being listed in it.
+	 */
+	private static boolean contains(Known player, Group g) {
+		return player.groups().stream().anyMatch(name -> name.equalsIgnoreCase(g.getName()));
 	}
 	
 	/**

@@ -1,7 +1,12 @@
 package de.manator.mypermissions.neoforge;
 
 import java.util.UUID;
+import java.util.function.Predicate;
 
+import com.mojang.brigadier.CommandDispatcher;
+
+import de.manator.mypermissions.mod.AdminCheck;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.server.permission.nodes.PermissionDynamicContext;
@@ -29,5 +34,10 @@ public class GamePermissions extends NeoForgePermissions {
 	@Override
 	protected <T> T getDefault(Object target, UUID player, PermissionNode<T> node, PermissionDynamicContext<?>... context) {
 		return node.getDefaultResolver().resolve((ServerPlayer) target, player, context);
+	}
+
+	@Override
+	protected Predicate<CommandSourceStack> isAdmin(CommandDispatcher<CommandSourceStack> dispatcher) {
+		return AdminCheck.create(this, dispatcher);
 	}
 }

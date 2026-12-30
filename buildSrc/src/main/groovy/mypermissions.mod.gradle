@@ -28,6 +28,7 @@ def folder = rootProject.file('mod')
 sourceSets {
 	main {
 		java.srcDirs "$folder/main/shared", mod.game.map { "$folder/main/$it" }
+		java.srcDirs mod.game.map { it == '26' ? [] : ["$folder/main/1.21"] }
 		resources.srcDir "$folder/resources"
 	}
 	test {
@@ -78,4 +79,20 @@ tasks.register('testmodJar', Jar) {
 
 tasks.named('assemble') {
 	dependsOn 'testmodJar'
+}
+
+tasks.named('jacocoTestCoverageVerification') {
+	violationRules {
+		rule {
+			limit {
+				// The same limits as for all modules together in the main build.gradle
+				counter = 'LINE'
+				minimum = 0.90
+			}
+			limit {
+				counter = 'BRANCH'
+				minimum = 0.80
+			}
+		}
+	}
 }

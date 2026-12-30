@@ -1,37 +1,34 @@
-// Tests the finished plugin on a real Paper or Folia server, with a real player and a real browser.
+// Tests the finished plugin on a real Paper, Spigot or Folia server, with a real player and a real browser.
 // Environment:
-//   SERVER_JAR   the Paper or Folia server
-//   SERVER_TYPE   folia for a Folia server. Without it, the server is expected to be Paper.
+//   SERVER_JAR   the Paper, Spigot or Folia server
+//   SERVER_TYPE   folia for a Folia server. Without it, the server is expected to be Paper or Spigot.
 //   PLUGIN_JAR   the built plugin
 //   DATABASE     the address of an empty MariaDB or MySQL database, for example localhost:3306/test, with
 //                DATABASE_USER and DATABASE_PASSWORD. Without it, the tests with a database are skipped.
-//   PLAYER_VERSION   the Minecraft version for the player. Without it, all tests with a player are skipped.
+//   PLAYER_VERSION   the Minecraft version for the player
+//   VIA_PROXY_JAR    ViaProxy, only needed if the server has a newer Minecraft version than PLAYER_VERSION
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 
-import mineflayer from 'mineflayer'
 import { chromium } from 'playwright'
 
+import { join as joinAs } from './player.js'
 import { eventually, PaperServer, WEB_PASSWORD, WEB_USER } from './server.js'
 
-const { SERVER_JAR, SERVER_TYPE, PLUGIN_JAR, PLAYER_VERSION, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
-assert.ok(SERVER_JAR && PLUGIN_JAR, 'SERVER_JAR and PLUGIN_JAR have to be set')
+const { SERVER_JAR, SERVER_TYPE, PLUGIN_JAR, PLAYER_VERSION, VIA_PROXY_JAR, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
+assert.ok(SERVER_JAR && PLUGIN_JAR && PLAYER_VERSION, 'SERVER_JAR, PLUGIN_JAR and PLAYER_VERSION have to be set')
 
 const results = resolve('results')
-const withPlayer = { skip: PLAYER_VERSION ? false : 'the player does not support this Minecraft version yet' }
 
 let server
 let browser
 const players = []
 
 async function join (username) {
-  const bot = mineflayer.createBot({ host: '127.0.0.1', port: server.port, username, auth: 'offline', version: PLAYER_VERSION })
+  const bot = await joinAs(username, server, PLAYER_VERSION)
   players.push(bot)
-  bot.on('error', error => server.lines.push(`[player ${username}] ${error}`))
-  bot.on('kicked', reason => server.lines.push(`[player ${username}] kicked: ${JSON.stringify(reason)}`))
-  await eventually(`${username} to join`, () => bot.entity, 60_000)
   return bot
 }
 
@@ -56,14 +53,14 @@ before(async () => {
   await mkdir(results, { recursive: true })
   server = await PaperServer.create(resolve(SERVER_JAR), resolve(PLUGIN_JAR))
   await server.start()
+  if (VIA_PROXY_JAR) await server.startTranslator(resolve(VIA_PROXY_JAR))
   browser = await chromium.launch()
 })
 
 after(async () => {
   for (const bot of players) bot.end()
   await browser?.close()
-  await server?.stop().catch(error => server.lines.push(String(error)))
-  await server?.saveLog(resolve(results, 'server.log'))
+  await server?.finish(results, 'server')
 })
 
 describe('console', () => {
@@ -92,11 +89,11 @@ describe('RCON', () => {
   })
 })
 
-describe('player', withPlayer, () => {
+describe('player', () => {
   let steve
 
   before(async () => {
-    if (PLAYER_VERSION) steve = await join('Steve')
+    steve = await join('Steve')
   })
 
   test('joins the default group', async () => {
@@ -218,7 +215,7 @@ describe('web interface', () => {
     assert.deepEqual((await server.file('plugins/MyPermissions/groups/Web/permissions.yml')).trim().split(/\r?\n/), ['a.b', 'c.d'])
   })
 
-  test('adds an online player to a group', withPlayer, async () => {
+  test('adds an online player to a group', async () => {
     const steve = players.at(-1)
     await page.goto(`${server.webUrl}/groups/Web`)
     await page.fill('#player-name', 'Steve')
@@ -235,7 +232,7 @@ describe('restart', () => {
 
     await server.command('group getprefix Admin', 'is: [Admin]')
     await server.command('group getprefix Web', 'is: [Web]')
-    if (PLAYER_VERSION) await server.command('group getgroups Steve', '-Web')
+    await server.command('group getgroups Steve', '-Web')
     assert.equal((await fetch(`${server.webUrl}/groups`, { redirect: 'manual' })).status, 303)
   })
 
@@ -249,11 +246,9 @@ describe('restart', () => {
     await server.start()
 
     await server.command('group getprefix Admin', 'is: [Admin]')
-    if (PLAYER_VERSION) {
-      await server.command('group getgroups Steve', '-Web')
-      const steve = await join('Steve')
-      await eventually('the prefix from the database', () => hasPrefix(steve, '[Web] '))
-    }
+    await server.command('group getgroups Steve', '-Web')
+    const steve = await join('Steve')
+    await eventually('the prefix from the database', () => hasPrefix(steve, '[Web] '))
     await server.command('group setprefix Web [Database]', 'was set to [Database]')
     await server.stop()
     await server.start()

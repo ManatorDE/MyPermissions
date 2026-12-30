@@ -1,29 +1,33 @@
 name: Build and publish
 
-# Builds and tests every pull request and every push to development and main.
-# On main, a new version is also published: on CurseForge if it has no tag yet, on Modrinth if
-# Modrinth doesn't have it yet. After that, it is announced on Discord
-# and entered on dev.manator.org.
+# Builds and tests every pull request and every push to the branches below.
+# main, beta and alpha also publish: on CurseForge if the version has no tag yet, on Modrinth if
+# Modrinth doesn't have it yet. After that, it is announced on Discord and entered on dev.manator.org.
+# main publishes the version from gradle.properties, beta and alpha add a number, for example 2.0.0-beta.1.
 on:
   pull_request:
   push:
-    branches: [main, development]
+    branches: [main, beta, alpha, development]
   workflow_dispatch:
+
+# Two merges into the same branch must not publish at the same time, or both would get the same version
+concurrency:
+  group: build-${{ github.event_name == 'pull_request' && github.run_id || github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 env:
-  # Minecraft versions shown on CurseForge and Modrinth. Add new ones here.
-  GAME_VERSIONS: >-
-    1.21 1.21.1 1.21.2 1.21.3 1.21.4 1.21.5 1.21.6 1.21.7 1.21.8 1.21.9 1.21.10 1.21.11
-    26.1 26.1.1 26.1.2 26.2 26.3 26.4 26.4.1
+  MODRINTH_PROJECT: mypermissions
 
 jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      # stable, beta or alpha. Empty if there is nothing to publish.
+      channel: ${{ steps.version.outputs.channel }}
     services:
       mariadb:
         image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
@@ -38,6 +42,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # with the tags of the published versions
+
+      - name: Choose the version
+        id: version
+        env:
+          # Only a push publishes. A run started by hand only tests.
+          BRANCH: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: .github/scripts/prepare-release.sh "$BRANCH"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -52,20 +64,20 @@ jobs:
           TEST_DATABASE_PASSWORD: test
         run: ./gradlew build
 
-      - name: Check the version in gradle.properties, plugin.yml and CHANGELOG.md
-        id: version
+      - name: Check the version and the published files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version=$(sed -n 's/^version=//p' gradle.properties)
-          plugin=$(unzip -p "spigot/build/libs/MyPermissions-${version}.jar" plugin.yml | sed -n 's/^version:[[:space:]]*//p' | tr -d "\r\"'")
-          if [ "$version" != "$plugin" ]; then
-            echo "::error::gradle.properties has version '$version', but plugin.yml has '$plugin'"
+          plugin=$(unzip -p "spigot/build/libs/MyPermissions-$VERSION.jar" plugin.yml | sed -n 's/^version:[[:space:]]*//p' | tr -d "\r\"'")
+          if [ "$VERSION" != "$plugin" ]; then
+            echo "::error::The plugin.yml in the JAR has version '$plugin' instead of '$VERSION'"
             exit 1
           fi
-          if ! grep -qxF "## $version" <<< "$(tr -d '\r' < CHANGELOG.md)"; then
-            echo "::error::CHANGELOG.md has no section '## $version'"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          mkdir release
+          jq -r '.[].file' .github/builds.json | while read -r file; do
+            file="${file//\{version\}/$VERSION}"
+            cp ./*/build/libs/"$file" release/ || { echo "::error::.github/builds.json lists $file, but the build didn't create it"; exit 1; }
+          done
 
       - name: Check that the website entry has all commands
         run: |
@@ -83,6 +95,13 @@ jobs:
             END { printf "Test coverage: %.1f %% of the lines\n", 100 * covered / (missed + covered) }' \
             build/reports/jacoco/testCodeCoverageReport/testCodeCoverageReport.csv >> "$GITHUB_STEP_SUMMARY"
 
+      # All files that get published
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
       # Test results, coverage and SpotBugs findings
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() }}
@@ -99,14 +118,13 @@ jobs:
           path: spigot/build/libs/MyPermissions-${{ steps.version.outputs.version }}.jar
           if-no-files-found: error
 
-      # Not published yet
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: plugin-velocity
           path: velocity/build/libs/MyPermissions-Velocity-${{ steps.version.outputs.version }}.jar
           if-no-files-found: error
 
-      # Not published yet. The test mod is only for the tests below.
+      # The test mod is only for the tests below.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: plugin-fabric
@@ -116,7 +134,7 @@ jobs:
             fabric-1.21.1/build/libs/testmod-1.21.jar
           if-no-files-found: error
 
-      # Not published yet. The test mods are only for the tests below.
+      # The test mods are only for the tests below.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: plugin-forge
@@ -125,7 +143,7 @@ jobs:
             forge*/build/libs/testmod.jar
           if-no-files-found: error
 
-      # Not published yet. The test mods are only for the tests below.
+      # The test mods are only for the tests below.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: plugin-neoforge
@@ -134,7 +152,7 @@ jobs:
             neoforge*/build/libs/testmod.jar
           if-no-files-found: error
 
-  # Installs the plugin on real Paper and Folia servers and uses it with a player and a browser
+  # Installs the plugin on real Paper, Spigot and Folia servers and uses it with a player and a browser
   e2e:
     name: e2e (${{ matrix.server }} ${{ matrix.minecraft }})
     needs: build
@@ -155,15 +173,31 @@ jobs:
       matrix:
         include:
           # "player" is the version for the simulated player. Mineflayer supports new Minecraft
-          # versions later than Paper, without it only console and web interface are tested.
+          # versions late, until then ViaProxy translates between an older player and the server.
+          - { server: paper, minecraft: "1.21", java: 21, player: 1.21.1 }
           - { server: paper, minecraft: 1.21.1, java: 21, player: 1.21.1 }
+          - { server: paper, minecraft: 1.21.3, java: 21, player: 1.21.3 }
+          - { server: paper, minecraft: 1.21.4, java: 21, player: 1.21.4 }
+          - { server: paper, minecraft: 1.21.5, java: 21, player: 1.21.5 }
+          - { server: paper, minecraft: 1.21.6, java: 21, player: 1.21.6 }
+          - { server: paper, minecraft: 1.21.7, java: 21, player: 1.21.8 }
+          - { server: paper, minecraft: 1.21.8, java: 21, player: 1.21.8 }
+          - { server: paper, minecraft: 1.21.9, java: 21, player: 1.21.9 }
+          - { server: paper, minecraft: 1.21.10, java: 21, player: 1.21.9 }
           - { server: paper, minecraft: 1.21.11, java: 21, player: 1.21.11 }
+          - { server: paper, minecraft: 26.1.1, java: 25, player: 26.1.2 }
           - { server: paper, minecraft: 26.1.2, java: 25, player: 26.1.2 }
-          - { server: paper, minecraft: 26.4.1, java: 25, player: "" }
+          - { server: paper, minecraft: "26.2", java: 25, player: 26.1.2, translate: true }
+          - { server: paper, minecraft: "26.3", java: 25, player: 26.1.2, translate: true }
+          - { server: paper, minecraft: "26.4", java: 25, player: 26.1.2, translate: true }
+          - { server: paper, minecraft: 26.4.1, java: 25, player: 26.1.2, translate: true }
+          # Everything that Paper adds is missing on Spigot. Building it takes some minutes, so only the oldest and newest version.
+          - { server: spigot, minecraft: 1.21.1, java: 21, player: 1.21.1 }
+          - { server: spigot, minecraft: 26.4.1, java: 25, player: 26.1.2, translate: true }
           # Folia only exists for some Minecraft versions, and gets new ones later than Paper
           - { server: folia, minecraft: 1.21.11, java: 21, player: 1.21.11 }
           - { server: folia, minecraft: 26.1.2, java: 25, player: 26.1.2 }
-          - { server: folia, minecraft: "26.3", java: 25, player: "" }
+          - { server: folia, minecraft: "26.3", java: 25, player: 26.1.2, translate: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -189,7 +223,16 @@ jobs:
         env:
           SERVER: ${{ matrix.server }}
           MINECRAFT: ${{ matrix.minecraft }}
-        run: .github/scripts/download-server.sh "$SERVER" "$MINECRAFT" "$RUNNER_TEMP/server.jar"
+        run: |
+          if [ "$SERVER" = spigot ]; then
+            .github/scripts/build-spigot.sh "$MINECRAFT" "$RUNNER_TEMP/server.jar"
+          else
+            .github/scripts/download-server.sh "$SERVER" "$MINECRAFT" "$RUNNER_TEMP/server.jar"
+          fi
+
+      - name: Download ViaProxy
+        if: matrix.translate
+        run: .github/scripts/download-viaproxy.sh "$RUNNER_TEMP/viaproxy.jar"
 
       - name: Install the test tools
         working-directory: e2e
@@ -201,6 +244,7 @@ jobs:
         working-directory: e2e
         env:
           PLAYER_VERSION: ${{ matrix.player }}
+          VIA_PROXY_JAR: ${{ matrix.translate && format('{0}/viaproxy.jar', runner.temp) || '' }}
           SERVER_TYPE: ${{ matrix.server }}
           VERSION: ${{ needs.build.outputs.version }}
           DATABASE: 127.0.0.1:3306/test
@@ -216,9 +260,97 @@ jobs:
           path: e2e/results/
           if-no-files-found: ignore
 
+  # Updates real servers with the last published versions, which are built from their tags
+  e2e-update:
+    name: e2e (update from ${{ matrix.old }}${{ matrix.database && ', database' || '' }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        env:
+          MARIADB_DATABASE: test
+          MARIADB_USER: test
+          MARIADB_PASSWORD: test
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports: ["3306:3306"]
+        options: --health-cmd="mariadb-admin --host=127.0.0.1 --user=test --password=test status" --health-interval=5s --health-timeout=5s --health-retries=20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { old: 1.3.7, minecraft: 1.21.11, java: 21, player: 1.21.11 }
+          - { old: 2.0.0-alpha.1, minecraft: 26.4.1, java: 25, player: 26.1.2, translate: true }
+          - { old: 2.0.0-alpha.1, minecraft: 1.21.11, java: 21, player: 1.21.11, database: true }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: plugin
+          path: dist
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ matrix.old }}
+          path: old
+          persist-credentials: false
+
+      - name: Build the older version
+        working-directory: old
+        run: mvn --batch-mode --no-transfer-progress package -DskipTests
+
+      - name: Download the server
+        env:
+          MINECRAFT: ${{ matrix.minecraft }}
+        run: .github/scripts/download-server.sh paper "$MINECRAFT" "$RUNNER_TEMP/server.jar"
+
+      - name: Download ViaProxy
+        if: matrix.translate
+        run: .github/scripts/download-viaproxy.sh "$RUNNER_TEMP/viaproxy.jar"
+
+      - name: Install the test tools
+        working-directory: e2e
+        run: npm ci --ignore-scripts
+
+      - name: Test
+        working-directory: e2e
+        env:
+          PLAYER_VERSION: ${{ matrix.player }}
+          VIA_PROXY_JAR: ${{ matrix.translate && format('{0}/viaproxy.jar', runner.temp) || '' }}
+          VERSION: ${{ needs.build.outputs.version }}
+          DATABASE: ${{ matrix.database && '127.0.0.1:3306/test' || '' }}
+          DATABASE_USER: test
+          DATABASE_PASSWORD: test
+        run: |
+          export SERVER_JAR="$RUNNER_TEMP/server.jar" PLUGIN_JAR="../dist/MyPermissions-$VERSION.jar"
+          OLD_PLUGIN_JAR=$(ls ../old/target/MyPermissions-*.jar) npm run test:update
+
+      # Server log
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-update-${{ matrix.old }}-${{ matrix.minecraft }}
+          path: e2e/results/
+          if-no-files-found: ignore
+
   # Installs the plugin on a real Velocity proxy, with a real Paper server behind it
   e2e-velocity:
-    name: e2e (velocity ${{ matrix.velocity }})
+    name: e2e (velocity ${{ matrix.velocity }}, ${{ matrix.minecraft }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -226,9 +358,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The oldest supported version and the newest one. "minecraft" is for the server and the player.
-          - { velocity: 3.4.0, minecraft: 1.21.11, java: 21 }
-          - { velocity: 4.4.1, minecraft: 26.1.2, java: 25 }
+          # The oldest supported version and the newest one. "minecraft" is for the server behind it.
+          - { velocity: 3.4.0, minecraft: 1.21.11, java: 21, player: 1.21.11 }
+          - { velocity: 4.4.1, minecraft: 26.1.2, java: 25, player: 26.1.2 }
+          - { velocity: 4.4.1, minecraft: 26.4.1, java: 25, player: 26.1.2, translate: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -259,6 +392,10 @@ jobs:
           .github/scripts/download-server.sh velocity "$VELOCITY" "$RUNNER_TEMP/proxy.jar"
           .github/scripts/download-server.sh paper "$MINECRAFT" "$RUNNER_TEMP/server.jar"
 
+      - name: Download ViaProxy
+        if: matrix.translate
+        run: .github/scripts/download-viaproxy.sh "$RUNNER_TEMP/viaproxy.jar"
+
       - name: Install the test tools
         working-directory: e2e
         run: npm ci --ignore-scripts
@@ -266,7 +403,8 @@ jobs:
       - name: Test
         working-directory: e2e
         env:
-          PLAYER_VERSION: ${{ matrix.minecraft }}
+          PLAYER_VERSION: ${{ matrix.player }}
+          VIA_PROXY_JAR: ${{ matrix.translate && format('{0}/viaproxy.jar', runner.temp) || '' }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           export PROXY_JAR="$RUNNER_TEMP/proxy.jar" SERVER_JAR="$RUNNER_TEMP/server.jar"
@@ -277,7 +415,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() }}
         with:
-          name: e2e-velocity-${{ matrix.velocity }}
+          name: e2e-velocity-${{ matrix.velocity }}-${{ matrix.minecraft }}
           path: e2e/results/
           if-no-files-found: ignore
 
@@ -301,8 +439,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # All versions that the modules for Fabric allow. Without "player", a simple player joins that can't type
-          # anything. Some players are from another version with the same protocol.
+          # All versions that the modules for Fabric allow. With "translate", ViaProxy stands between the
+          # server and an older player, because mineflayer doesn't support the version yet. Some players are from
+          # another version with the same protocol.
           # "legacy" is the older permission API. One server doesn't have it, because it is optional since 26.
           - { minecraft: 1.21.1, api: 0.116.19+1.21.1, player: 1.21.1, legacy: 0.3.1, java: 21, mod: fabric-1.21.1 }
           - { minecraft: 1.21.2, api: 0.106.1+1.21.2, player: 1.21.3, legacy: 0.3.2, java: 21, mod: fabric-1.21.1 }
@@ -316,10 +455,10 @@ jobs:
           - { minecraft: 1.21.10, api: 0.138.4+1.21.10, player: 1.21.9, legacy: 0.5.0, java: 21, mod: fabric-1.21.9 }
           - { minecraft: 1.21.11, api: 0.141.7+1.21.11, player: 1.21.11, legacy: 0.6.1, java: 21, mod: fabric-1.21.9 }
           - { minecraft: 26.1.2, api: 0.155.5+26.1.2, player: 26.1.2, legacy: 0.7.2, java: 25, mod: fabric }
-          - { minecraft: "26.2", api: 0.161.2+26.2, player: "", legacy: 0.7.2, java: 25, mod: fabric }
-          - { minecraft: "26.3", api: 0.170.0+26.3, player: "", legacy: "", java: 25, mod: fabric }
-          - { minecraft: "26.4", api: 0.169.4+26.4, player: "", legacy: 0.7.2, java: 25, mod: fabric }
-          - { minecraft: 26.4.1, api: 0.170.1+26.4.1, player: "", legacy: 0.7.2, java: 25, mod: fabric }
+          - { minecraft: "26.2", api: 0.161.2+26.2, player: 26.1.2, legacy: 0.7.2, java: 25, mod: fabric, translate: true }
+          - { minecraft: "26.3", api: 0.170.0+26.3, player: 26.1.2, legacy: "", java: 25, mod: fabric, translate: true }
+          - { minecraft: "26.4", api: 0.169.4+26.4, player: 26.1.2, legacy: 0.7.2, java: 25, mod: fabric, translate: true }
+          - { minecraft: 26.4.1, api: 0.170.1+26.4.1, player: 26.1.2, legacy: 0.7.2, java: 25, mod: fabric, translate: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -348,6 +487,10 @@ jobs:
           LEGACY_API: ${{ matrix.legacy }}
         run: .github/scripts/download-fabric.sh "$MINECRAFT" "$FABRIC_API" "$RUNNER_TEMP/fabric" "$LEGACY_API"
 
+      - name: Download ViaProxy
+        if: matrix.translate
+        run: .github/scripts/download-viaproxy.sh "$RUNNER_TEMP/viaproxy.jar"
+
       - name: Install the test tools
         working-directory: e2e
         run: npm ci --ignore-scripts
@@ -356,6 +499,7 @@ jobs:
         working-directory: e2e
         env:
           PLAYER_VERSION: ${{ matrix.player }}
+          VIA_PROXY_JAR: ${{ matrix.translate && format('{0}/viaproxy.jar', runner.temp) || '' }}
           LEGACY_API: ${{ matrix.legacy }}
           MOD: ${{ matrix.mod }}
           DATABASE: 127.0.0.1:3306/test
@@ -400,8 +544,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # All versions that the modules for Forge allow. There is no Forge for 1.21.2. Without "player", a simple
-          # player joins that can't type anything. Some players are from another version with the same protocol.
+          # All versions that the modules for Forge allow. There is no Forge for 1.21.2. With "translate", ViaProxy
+          # stands between the server and an older player, because mineflayer doesn't support the version yet. Some
+          # players are from another version with the same protocol.
           - { minecraft: 1.21.1, forge: 52.1.22, player: 1.21.1, java: 21, mod: forge-1.21.1 }
           - { minecraft: 1.21.3, forge: 53.1.16, player: 1.21.3, java: 21, mod: forge-1.21.1 }
           - { minecraft: 1.21.4, forge: 54.1.22, player: 1.21.4, java: 21, mod: forge-1.21.1 }
@@ -415,10 +560,10 @@ jobs:
           - { minecraft: "26.1", forge: 62.0.9, player: 26.1.2, java: 25, mod: forge }
           - { minecraft: 26.1.1, forge: 63.0.2, player: 26.1.2, java: 25, mod: forge }
           - { minecraft: 26.1.2, forge: 64.1.8, player: 26.1.2, java: 25, mod: forge }
-          - { minecraft: "26.2", forge: 65.1.10, player: "", java: 25, mod: forge }
-          - { minecraft: "26.3", forge: 66.1.13, player: "", java: 25, mod: forge }
-          - { minecraft: "26.4", forge: 67.0.8, player: "", java: 25, mod: forge }
-          - { minecraft: 26.4.1, forge: 68.0.2, player: "", java: 25, mod: forge }
+          - { minecraft: "26.2", forge: 65.1.10, player: 26.1.2, java: 25, mod: forge, translate: true }
+          - { minecraft: "26.3", forge: 66.1.13, player: 26.1.2, java: 25, mod: forge, translate: true }
+          - { minecraft: "26.4", forge: 67.0.8, player: 26.1.2, java: 25, mod: forge, translate: true }
+          - { minecraft: 26.4.1, forge: 68.0.2, player: 26.1.2, java: 25, mod: forge, translate: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -445,6 +590,10 @@ jobs:
           VERSION: ${{ matrix.minecraft }}-${{ matrix.forge }}
         run: .github/scripts/install-forge.sh "$VERSION" "$RUNNER_TEMP/forge"
 
+      - name: Download ViaProxy
+        if: matrix.translate
+        run: .github/scripts/download-viaproxy.sh "$RUNNER_TEMP/viaproxy.jar"
+
       - name: Install the test tools
         working-directory: e2e
         run: npm ci --ignore-scripts
@@ -453,6 +602,7 @@ jobs:
         working-directory: e2e
         env:
           PLAYER_VERSION: ${{ matrix.player }}
+          VIA_PROXY_JAR: ${{ matrix.translate && format('{0}/viaproxy.jar', runner.temp) || '' }}
           MOD: ${{ matrix.mod }}
           DATABASE: 127.0.0.1:3306/test
           DATABASE_USER: test
@@ -490,8 +640,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # All versions that the modules for NeoForge allow. Without "player", a simple player joins that can't type
-          # anything. Some players are from another version with the same protocol.
+          # All versions that the modules for NeoForge allow. With "translate", ViaProxy stands between the
+          # server and an older player, because mineflayer doesn't support the version yet. Some players are from
+          # another version with the same protocol.
           - { minecraft: 1.21.1, neoforge: 21.1.269, player: 1.21.1, java: 21, mod: neoforge-1.21.1 }
           - { minecraft: 1.21.2, neoforge: 21.2.1-beta, player: 1.21.3, java: 21, mod: neoforge-1.21.1 }
           - { minecraft: 1.21.3, neoforge: 21.3.100, player: 1.21.3, java: 21, mod: neoforge-1.21.1 }
@@ -506,10 +657,10 @@ jobs:
           - { minecraft: "26.1", neoforge: 26.1.0.19-beta, player: 26.1.2, java: 25, mod: neoforge }
           - { minecraft: 26.1.1, neoforge: 26.1.1.15-beta, player: 26.1.2, java: 25, mod: neoforge }
           - { minecraft: 26.1.2, neoforge: 26.1.2.130, player: 26.1.2, java: 25, mod: neoforge }
-          - { minecraft: "26.2", neoforge: 26.2.0.95, player: "", java: 25, mod: neoforge }
-          - { minecraft: "26.3", neoforge: 26.3.0.119, player: "", java: 25, mod: neoforge }
-          - { minecraft: "26.4", neoforge: 26.4.0.34-beta, player: "", java: 25, mod: neoforge }
-          - { minecraft: 26.4.1, neoforge: 26.4.1.7-beta, player: "", java: 25, mod: neoforge }
+          - { minecraft: "26.2", neoforge: 26.2.0.95, player: 26.1.2, java: 25, mod: neoforge, translate: true }
+          - { minecraft: "26.3", neoforge: 26.3.0.119, player: 26.1.2, java: 25, mod: neoforge, translate: true }
+          - { minecraft: "26.4", neoforge: 26.4.0.34-beta, player: 26.1.2, java: 25, mod: neoforge, translate: true }
+          - { minecraft: 26.4.1, neoforge: 26.4.1.7-beta, player: 26.1.2, java: 25, mod: neoforge, translate: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -536,6 +687,10 @@ jobs:
           VERSION: ${{ matrix.neoforge }}
         run: .github/scripts/install-neoforge.sh "$VERSION" "$RUNNER_TEMP/neoforge"
 
+      - name: Download ViaProxy
+        if: matrix.translate
+        run: .github/scripts/download-viaproxy.sh "$RUNNER_TEMP/viaproxy.jar"
+
       - name: Install the test tools
         working-directory: e2e
         run: npm ci --ignore-scripts
@@ -544,6 +699,7 @@ jobs:
         working-directory: e2e
         env:
           PLAYER_VERSION: ${{ matrix.player }}
+          VIA_PROXY_JAR: ${{ matrix.translate && format('{0}/viaproxy.jar', runner.temp) || '' }}
           MOD: ${{ matrix.mod }}
           DATABASE: 127.0.0.1:3306/test
           DATABASE_USER: test
@@ -561,17 +717,31 @@ jobs:
           path: e2e/results/
           if-no-files-found: ignore
 
+  # Nothing is published unless all tests and checks pass. Pull requests and development run these two
+  # workflows on their own.
+  checks:
+    needs: build
+    if: needs.build.outputs.channel != ''
+    permissions:
+      contents: write # to submit the dependencies
+    uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository] actionlint does not know $/ yet
+
+  codeql:
+    needs: build
+    if: needs.build.outputs.channel != ''
+    permissions:
+      contents: read
+      security-events: write # to upload the results
+    uses: ./.github/workflows/codeql.yml # zizmor: ignore[self-repository] actionlint does not know $/ yet
+
   publish:
-    needs: [build, e2e, e2e-velocity, e2e-fabric, e2e-forge, e2e-neoforge]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [build, e2e, e2e-update, e2e-velocity, e2e-fabric, e2e-forge, e2e-neoforge, checks, codeql]
+    if: needs.build.outputs.channel != ''
     runs-on: ubuntu-latest
     outputs:
       published: ${{ steps.check.outputs.publish }}
     permissions:
       contents: write # for the version tag
-    concurrency:
-      group: publish
-      cancel-in-progress: false
     env:
       VERSION: ${{ needs.build.outputs.version }}
       GH_TOKEN: ${{ github.token }}
@@ -595,15 +765,14 @@ jobs:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         if: steps.check.outputs.publish == 'true'
         with:
-          name: plugin
+          name: release
           path: dist
 
       - name: Publish on CurseForge
         if: steps.check.outputs.publish == 'true'
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-          CURSEFORGE_PROJECT_ID: 269115
-        run: .github/scripts/publish-curseforge.sh "$VERSION" "dist/MyPermissions-$VERSION.jar"
+        run: .github/scripts/publish-curseforge.sh "$VERSION" dist
 
       - name: Tag the published version
         if: steps.check.outputs.publish == 'true'
@@ -612,14 +781,11 @@ jobs:
   # A job of its own, so a problem with one site doesn't stop the other. It needs no tag, because
   # Modrinth tells which versions it already has.
   publish-modrinth:
-    needs: [build, e2e, e2e-velocity, e2e-fabric, e2e-forge, e2e-neoforge]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [build, e2e, e2e-update, e2e-velocity, e2e-fabric, e2e-forge, e2e-neoforge, checks, codeql]
+    if: needs.build.outputs.channel != ''
     runs-on: ubuntu-latest
     outputs:
       published: ${{ steps.modrinth.outputs.published }}
-    concurrency:
-      group: publish-modrinth
-      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -627,17 +793,15 @@ jobs:
 
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: plugin
+          name: release
           path: dist
 
       - name: Publish on Modrinth
         id: modrinth
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          MODRINTH_PROJECT: mypermissions
-          LOADERS: paper spigot folia
           VERSION: ${{ needs.build.outputs.version }}
-        run: .github/scripts/publish-modrinth.sh "$VERSION" "dist/MyPermissions-$VERSION.jar"
+        run: .github/scripts/publish-modrinth.sh "$VERSION" dist
 
   # Runs once both sites are done, so there is only one message for each version. If one of them
   # fails, the message follows after its job was re-run.
@@ -645,6 +809,8 @@ jobs:
     needs: [build, publish, publish-modrinth]
     if: needs.publish.outputs.published == 'true' || needs.publish-modrinth.outputs.published == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # to save the ID of the message
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -653,6 +819,7 @@ jobs:
       - name: Send a message to Discord
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: .github/scripts/notify-discord.sh "$VERSION"
 

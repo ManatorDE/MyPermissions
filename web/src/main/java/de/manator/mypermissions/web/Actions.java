@@ -5,6 +5,10 @@ import static de.manator.mypermissions.web.Components.path;
 import java.time.Duration;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import de.manator.mypermissions.MyPermissions;
 import de.manator.mypermissions.commands.Arguments;
@@ -30,6 +34,13 @@ class Actions {
     record Result(String target, Notice notice) {
     }
 
+    /**
+     * How long the browser waits for a reload
+     */
+    private static final int RELOAD_SECONDS = 60;
+
+    private static final String NOT_SAVED = "Some changes could not be saved. The console shows the reason.";
+
     private final MyPermissions core;
 
     Actions(MyPermissions core) {
@@ -53,12 +64,7 @@ class Actions {
                 return new Result("/manage", Notice.success("Settings saved."));
             }
             case "/settings/reload" -> {
-                core.getConfigFile().reload();
-                boolean playersLoaded = core.getPlayerHandler().reload();
-                boolean groupsLoaded = core.getGroupHandler().loadGroups();
-                core.reloadPlayers();
-                return new Result("/manage", playersLoaded && groupsLoaded ? Notice.success("Groups and players reloaded.")
-                        : Notice.error("Not everything was reloaded. " + String.join(" ", core.getGroupHandler().getLoadErrors())));
+                return new Result("/manage", reload());
             }
             default -> {
                 // A form of a group or player
@@ -79,6 +85,25 @@ class Actions {
         return null;
     }
 
+    /**
+     * Reloads like the command does and waits for the result
+     */
+    private Notice reload() {
+        CompletableFuture<Boolean> loaded = new CompletableFuture<>();
+        if (!core.reload(loaded::complete)) {
+            return Notice.error("Groups and players are already being reloaded. Try again in a moment.");
+        }
+        try {
+            return loaded.get(RELOAD_SECONDS, TimeUnit.SECONDS) ? Notice.success("Groups and players reloaded.")
+                    : Notice.error("Not everything was reloaded. " + String.join(" ", core.getGroupHandler().getLoadErrors()));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            // It goes on in the background
+        }
+        return Notice.error("Reloading takes longer than usual. The console shows if something goes wrong.");
+    }
+
     private Result createGroup(Form form) {
         GroupHandler gh = core.getGroupHandler();
         String name = form.text("new-group-name").trim();
@@ -96,7 +121,10 @@ class Actions {
             return new Result("/create-group", Notice.error(error));
         }
         core.getPlatform().runOnMainThread(core.getPlatform()::groupsChanged);
-        return new Result(path("groups", name), Notice.success("Group " + name + " created."));
+        core.reloadPlayers();
+        int players = core.getPlayerHandler().getPlayers(gh.getGroup(name)).size();
+        return new Result(path("groups", name), Notice.success("Group " + name + " created." + (players == 0 ? ""
+                : " Players who were in a deleted group with this name are in the new one now: " + players + ".")));
     }
 
     private Result handleGroup(Group g, String action, Form form) {
@@ -110,7 +138,10 @@ class Actions {
             case "add-player" -> notice = addPlayer(g, form.text("player-name").trim(), form.text("duration"));
             case "remove-player" -> notice = removePlayer(g, form.text("player-name"));
             case "delete" -> {
-                gh.deleteGroup(g);
+                if (!gh.deleteGroup(g)) {
+                    notice = Notice.error("The group " + g.getName() + " could not be deleted. The console shows the reason.");
+                    break;
+                }
                 core.getPlatform().runOnMainThread(() -> core.groupDeleted(g));
                 return new Result("/groups", Notice.success("Group " + g.getName() + " deleted."));
             }
@@ -144,30 +175,22 @@ class Actions {
         } catch (NumberFormatException e) {
             return Notice.error("Nothing was saved, because the rank is not a whole number.");
         }
-        gh.setRank(g, rank);
-        gh.setOp(g, form.isChecked("group-op"));
+        boolean saved = gh.setRank(g, rank);
+        saved &= gh.setOp(g, form.isChecked("group-op"));
 
         Group defaultGroup = gh.getDefault();
         boolean isDefault = defaultGroup != null && defaultGroup.getName().equals(g.getName());
         if (form.isChecked("group-default") && !isDefault) {
-            core.setDefaultGroup(g);
+            saved &= core.setDefaultGroup(g);
         } else if (!form.isChecked("group-default") && isDefault) {
-            gh.removeDefault();
+            saved &= gh.removeDefault();
         }
 
         String prefix = colored(form.text("group-prefix"));
-        if (prefix.isBlank()) {
-            gh.deletePrefix(g);
-        } else {
-            gh.setPrefix(g, prefix);
-        }
+        saved &= prefix.isBlank() ? gh.deletePrefix(g) : gh.setPrefix(g, prefix);
         String suffix = colored(form.text("group-suffix"));
-        if (suffix.isBlank()) {
-            gh.deleteSuffix(g);
-        } else {
-            gh.setSuffix(g, suffix);
-        }
-        return Notice.success("Settings saved.");
+        saved &= suffix.isBlank() ? gh.deleteSuffix(g) : gh.setSuffix(g, suffix);
+        return saved ? Notice.success("Settings saved.") : Notice.error(NOT_SAVED);
     }
 
     private Result handlePlayer(String player, String action, Form form) {
@@ -184,8 +207,7 @@ class Actions {
                 if (color == null || !ph.setPlayerNameColor(player, color)) {
                     notice = Notice.error("Nothing was saved, because the name color doesn't exist.");
                 } else {
-                    ph.excludeFromDefault(player, form.isChecked("exclude"));
-                    notice = Notice.success("Settings saved.");
+                    notice = ph.excludeFromDefault(player, form.isChecked("exclude")) ? Notice.success("Settings saved.") : Notice.error(NOT_SAVED);
                 }
             }
             case "add-group" -> notice = addPlayer(core.getGroupHandler().getGroup(form.text("group")), player, form.text("duration"));

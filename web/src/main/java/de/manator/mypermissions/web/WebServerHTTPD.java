@@ -23,6 +23,18 @@ public class WebServerHTTPD extends NanoHTTPD {
 
     private static final String HTML = "text/html; charset=utf-8";
 
+    /**
+     * How many bytes a form may have. Everything is written to the disk before it is read, so without
+     * a limit anybody could fill it. A login is tiny, but the permissions of a group can be a long list.
+     */
+    private static final long MAX_LOGIN_SIZE = 10_000;
+    private static final long MAX_FORM_SIZE = 5_000_000;
+
+    /**
+     * Every connection has its own thread. A browser uses at most six at the same time.
+     */
+    private static final int MAX_CONNECTIONS = 100;
+
     private final MyPermissions core;
 
     /**
@@ -43,6 +55,16 @@ public class WebServerHTTPD extends NanoHTTPD {
 
     public WebServerHTTPD(MyPermissions core, int port) {
         super(port);
+        setAsyncRunner(new DefaultAsyncRunner() {
+            @Override
+            public void exec(ClientHandler client) {
+                if (getRunning().size() < MAX_CONNECTIONS) {
+                    super.exec(client);
+                } else {
+                    client.close();
+                }
+            }
+        });
         this.core = core;
         this.pages = new Pages(core);
         this.actions = new Actions(core);
@@ -94,7 +116,7 @@ public class WebServerHTTPD extends NanoHTTPD {
         boolean loggedIn = sessions.use(id);
         if (path.equals("/login")) {
             if (loggedIn) {
-                return redirect("/");
+                return refuse("/");
             }
             return post ? login(session) : page(Response.Status.OK, pages.login(), null);
         }
@@ -103,7 +125,7 @@ public class WebServerHTTPD extends NanoHTTPD {
         }
         if (post && path.equals("/logout")) {
             sessions.remove(id);
-            return withSession(redirect("/login"), "", 0);
+            return withSession(refuse("/login"), "", 0);
         }
 
         if (!core.isReady()) {
@@ -189,6 +211,9 @@ public class WebServerHTTPD extends NanoHTTPD {
      * doesn't send the form again.
      */
     private Response submit(IHTTPSession session, String path, String sessionId) {
+        if (getLength(session) > MAX_FORM_SIZE) {
+            return tooLarge();
+        }
         Form form = readForm(session);
         if (form == null) {
             return badRequest();
@@ -202,6 +227,9 @@ public class WebServerHTTPD extends NanoHTTPD {
     }
 
     private Response login(IHTTPSession session) {
+        if (getLength(session) > MAX_LOGIN_SIZE) {
+            return tooLarge();
+        }
         Form form = readForm(session);
         if (form == null) {
             return badRequest();
@@ -246,8 +274,28 @@ public class WebServerHTTPD extends NanoHTTPD {
         }
     }
 
+    /**
+     * Gets the size of a form as the browser announced it. Not more than that is read.
+     */
+    private static long getLength(IHTTPSession session) {
+        String length = session.getHeaders().get("content-length");
+        try {
+            return length == null ? 0 : Long.parseLong(length);
+        } catch (NumberFormatException e) {
+            return Long.MAX_VALUE;
+        }
+    }
+
     private static Response badRequest() {
-        Response response = newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Bad request");
+        return fail(Response.Status.BAD_REQUEST, "Bad request");
+    }
+
+    private static Response tooLarge() {
+        return fail(Response.Status.PAYLOAD_TOO_LARGE, "The form is too large");
+    }
+
+    private static Response fail(Response.Status status, String text) {
+        Response response = newFixedLengthResponse(status, MIME_PLAINTEXT, text);
         response.closeConnection(true);
         return response;
     }
