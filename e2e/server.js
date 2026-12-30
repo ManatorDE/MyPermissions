@@ -21,6 +21,19 @@ async function freePort () {
   return port
 }
 
+/** Whether something accepts connections on the port */
+async function isOpen (port) {
+  const socket = connect(port, '127.0.0.1')
+  try {
+    await once(socket, 'connect')
+    return true
+  } catch {
+    return false
+  } finally {
+    socket.destroy()
+  }
+}
+
 /** Repeats a check until it returns something truthy */
 export async function eventually (description, check, timeout = 15_000) {
   const end = Date.now() + timeout
@@ -312,6 +325,12 @@ export class VersionTranslator extends MinecraftProcess {
   javaOptions = ['-Xmx512M']
   stopCommand = 'stop'
   ready = /Binding proxy server to/
+
+  /** ViaProxy only says that it is about to open its port, so a player could still be too early */
+  async start () {
+    await super.start()
+    await eventually('ViaProxy to accept players', () => isOpen(this.port))
+  }
 
   static async create (jar, server) {
     const translator = new VersionTranslator(jar, await mkdtemp(join(tmpdir(), 'mypermissions-viaproxy-')), await freePort())
