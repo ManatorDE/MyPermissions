@@ -165,7 +165,11 @@
 										<!-- Raise this when the coverage grows, never lower it -->
 										<limit>
 											<counter>LINE</counter>
-											<minimum>0.70</minimum>
+											<minimum>0.90</minimum>
+										</limit>
+										<limit>
+											<counter>BRANCH</counter>
+											<minimum>0.80</minimum>
 										</limit>
 									</limits>
 								</rule>

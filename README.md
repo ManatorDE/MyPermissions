@@ -258,7 +258,7 @@ The finished plugin is `target/MyPermissions-<version>.jar`.
 - unit tests and tests on the simulated server of [MockBukkit](https://mockbukkit.org/) in `src/test`
 - the tests of the database. They use a database in the memory, or a real one if `TEST_DATABASE` has its address, for example `localhost:3306/test`, with `TEST_DATABASE_USER` and `TEST_DATABASE_PASSWORD`. **They delete all tables of MyPermissions in it.**
 - [SpotBugs](https://spotbugs.github.io/) with rules for security problems. Accepted findings are in `spotbugs-exclude.xml`.
-- a check that the test coverage doesn't drop below the limit in the `pom.xml`. The report is `target/site/jacoco/index.html`.
+- a check that the tests cover at least 90 % of the lines and 80 % of the branches. Without that, nothing can be published. The report is `target/site/jacoco/index.html`.
 
 The end-to-end tests in `e2e` install the finished plugin on a real Paper server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
 

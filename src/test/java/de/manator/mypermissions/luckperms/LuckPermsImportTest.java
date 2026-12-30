@@ -1,5 +1,6 @@
 package de.manator.mypermissions.luckperms;
 
+import de.manator.mypermissions.players.PlayerData;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -188,5 +189,38 @@ class LuckPermsImportTest extends PluginTest {
 
 		export("time", "", user(STEVE, "steve", "{\"key\": \"a.b\", \"value\": true, \"expiry\": " + Long.MAX_VALUE + "}"));
 		assertTrue(importFile("time").contains("damaged"));
+	}
+
+	@Test
+	void explainsWhatIsLeftOut() throws Exception {
+		export("backup", """
+				"a.b": {"nodes": [{"key": "suffix.5. &7[x]", "value": true}, {"key": "displayname.Boss", "value": true}, {"key": "r=a\\\\..*", "value": true},
+					{"key": " ", "value": true}, {"key": "c.d", "value": true, "expiry": %d}]},
+				"a_b": {"nodes": []}""".formatted(IN_A_WEEK.getEpochSecond()),
+				user(STEVE, "steve", node("group.missing", true, null), node("x.y", true, null)));
+
+		String result = importFile("backup confirm");
+		assertTrue(result.contains("The group a_b gets the name a_b_"), result);
+		for (String reason : List.of("display names of groups", "entries for several permissions at once", "empty entries",
+				"temporary entries of groups", "groups of players that don't exist or are negated")) {
+			assertTrue(result.contains("1 " + reason), reason + ": " + result);
+		}
+		assertEquals("\u00a77[x]", group("a_b").getSuffix().trim());
+		assertEquals(List.of("x.y"), plugin.getPlayerHandler().getPermissions("steve"));
+	}
+
+	@Test
+	void theLongestTimeOfTheSameEntryCounts() throws Exception {
+		Instant tomorrow = Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+		export("backup", "", user(STEVE, "steve", node("a", true, tomorrow), node("a", true, IN_A_WEEK), node("b", true, IN_A_WEEK),
+				node("b", true, tomorrow), node("c", true, tomorrow), node("c", true, null), node("d", true, null), node("d", true, tomorrow)));
+		importFile("backup confirm");
+
+		PlayerData steve = plugin.getPlayerHandler().getData("steve");
+		assertEquals(List.of("a", "b", "c", "d"), steve.permissions());
+		assertEquals(IN_A_WEEK, steve.getExpiry(Kind.PERMISSION, "a"));
+		assertEquals(IN_A_WEEK, steve.getExpiry(Kind.PERMISSION, "b"));
+		assertNull(steve.getExpiry(Kind.PERMISSION, "c"));
+		assertNull(steve.getExpiry(Kind.PERMISSION, "d"));
 	}
 }
