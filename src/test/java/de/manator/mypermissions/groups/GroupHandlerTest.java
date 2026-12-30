@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -193,5 +194,210 @@ class GroupHandlerTest {
 		assertFalse(handler.setDefault(null));
 		assertEquals(-1, handler.getRank(unknown));
 		assertEquals(List.of(), handler.getPermissions(unknown));
+	}
+
+	private void writeData(String group, String... lines) throws IOException {
+		Files.write(folder.resolve("groups").resolve(group).resolve("data.yml"), List.of(lines));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Rank: ", "Rank: high", "Rank", "" })
+	void aMistakeInAFileKeepsTheLoadedGroups(String rank) throws IOException {
+		create("Admin");
+		create("Player");
+		assertTrue(handler.loadGroups());
+		writeData("Admin", "Name: Admin", rank);
+
+		assertFalse(handler.loadGroups());
+
+		assertNotNull(handler.getGroup("Admin"));
+		assertNotNull(handler.getGroup("Player"));
+		assertTrue(handler.isBroken("admin"));
+		assertFalse(handler.isBroken("Player"));
+		assertEquals(1, handler.getLoadErrors().size());
+		assertTrue(handler.getLoadErrors().getFirst().startsWith("groups/Admin/data.yml: The rank "));
+
+		writeData("Admin", "Name: Admin", "Rank: 3");
+		assertTrue(handler.loadGroups());
+		assertEquals(3, handler.getGroup("Admin").getRank());
+		assertEquals(List.of(), handler.getLoadErrors());
+		assertFalse(handler.isBroken("Admin"));
+	}
+
+	@Test
+	void aRestartLoadsAllGroupsWithoutMistakes() throws IOException {
+		create("Admin");
+		create("Broken");
+		create("Player");
+		Files.delete(folder.resolve("groups/Broken/data.yml"));
+
+		GroupHandler reloaded = new GroupHandler(folder.toFile());
+
+		assertFalse(reloaded.loadGroups());
+		assertEquals(List.of("Admin", "Player"), reloaded.getGroups().stream().map(Group::getName).toList());
+		assertEquals(List.of("groups/Broken/data.yml: The file is missing or can't be opened."), reloaded.getLoadErrors());
+		assertFalse(reloaded.addGroup("Broken"), "the files of the broken group must not be replaced");
+		assertNull(reloaded.getGroup("Broken"));
+	}
+
+	@Test
+	void refusesNamesThatDifferFromTheFolder() throws IOException {
+		create("Admin");
+		writeData("Admin", "Name: Boss", "Rank: 0");
+		assertFalse(handler.loadGroups());
+
+		writeData("Admin", "Rank: 0");
+		assertFalse(handler.loadGroups());
+		assertEquals(List.of("groups/Admin/data.yml: The name is missing."), handler.getLoadErrors());
+	}
+
+	@Test
+	void theOrderOfTheSettingsDoesNotMatter() throws IOException {
+		create("Admin");
+		writeData("Admin", "OP: true", "Suffix: ", "Rank: 4", "", "Name: Admin", "Prefix: a: b");
+
+		Group loaded = restart().getGroup("Admin");
+
+		assertTrue(loaded.isOp());
+		assertEquals(4, loaded.getRank());
+		assertEquals("a: b", loaded.getPrefix());
+		assertNull(loaded.getSuffix());
+	}
+
+	@Test
+	void ignoresFilesBetweenTheGroups() throws IOException {
+		create("Admin");
+		Files.writeString(folder.resolve("groups/default.yml.tmp"), "x");
+
+		assertEquals(1, restart().getGroups().size());
+	}
+
+	@Test
+	void permissionsChangedByHandCountAfterAReload() throws IOException {
+		Group admin = create("Admin");
+		handler.addPermission(admin, "a.b");
+		Files.writeString(folder.resolve("groups/Admin/permissions.yml"), "c.d\n");
+		assertEquals(List.of("a.b"), handler.getPermissions(admin));
+
+		assertTrue(handler.loadGroups());
+
+		assertEquals(List.of("c.d"), handler.getPermissions(handler.getGroup("Admin")));
+	}
+
+	@Test
+	void anOldReferenceStillChangesTheGroupAfterAReload() {
+		Group old = create("Admin");
+		assertTrue(handler.loadGroups());
+
+		assertTrue(handler.addPermission(old, "a.b"));
+		assertTrue(handler.setPrefix(old, "[A]"));
+
+		assertEquals(List.of("a.b"), handler.getGroup("Admin").getPermissions());
+		assertEquals("[A]", restart().getGroup("Admin").getPrefix());
+	}
+
+	@Test
+	void theDefaultGroupIsGoneWithItsGroup() {
+		Group member = create("Member");
+		assertTrue(handler.setDefault(member));
+
+		assertTrue(handler.deleteGroup(member));
+
+		assertNull(handler.getDefault());
+		assertNull(restart().getDefault());
+	}
+
+	@Test
+	void theParentIsStillThereAfterARestart() {
+		Group player = create("Player");
+		Group mod = create("Mod");
+		Group admin = create("Admin");
+		assertTrue(handler.setParent(mod, player));
+		assertTrue(handler.setParent(admin, mod));
+
+		GroupHandler reloaded = restart();
+
+		assertEquals(List.of("Player", "Mod", "Admin"),
+				reloaded.getGroup("Admin").getLineage().stream().map(Group::getName).toList());
+	}
+
+	@Test
+	void groupsCanNotInheritInACircle() {
+		Group player = create("Player");
+		Group mod = create("Mod");
+		Group admin = create("Admin");
+		handler.setParent(mod, player);
+		handler.setParent(admin, mod);
+
+		assertFalse(handler.setParent(player, admin));
+		assertFalse(handler.setParent(player, player));
+		assertFalse(handler.setParent(player, new Group("Unknown", 0)));
+
+		assertNull(player.getParent());
+	}
+
+	@Test
+	void prefixAndSuffixComeFromTheClosestAncestor() {
+		Group player = create("Player");
+		Group mod = create("Mod");
+		handler.setPrefix(player, "[P]");
+		handler.setSuffix(player, "[S]");
+		handler.setParent(mod, player);
+		assertEquals("[P]", mod.getShownPrefix());
+
+		handler.setPrefix(mod, "[M]");
+
+		assertEquals("[M]", mod.getShownPrefix());
+		assertEquals("[S]", mod.getShownSuffix());
+		assertNull(mod.getSuffix());
+	}
+
+	@Test
+	void deletingAParentStopsTheInheritance() {
+		Group player = create("Player");
+		Group mod = create("Mod");
+		handler.setParent(mod, player);
+
+		assertTrue(handler.deleteGroup(player));
+
+		assertNull(restart().getGroup("Mod").getParent());
+	}
+
+	@Test
+	void mistakesInParentsAreReported() throws IOException {
+		create("Player");
+		create("Mod");
+		writeData("Player", "Name: Player", "Rank: 0", "Parent: Mod");
+		writeData("Mod", "Name: Mod", "Rank: 0", "Parent: Player");
+		GroupHandler circle = new GroupHandler(folder.toFile());
+		assertFalse(circle.loadGroups());
+		assertEquals(2, circle.getGroups().size());
+		assertTrue(circle.getLoadErrors().getFirst().contains("can't inherit from"), circle.getLoadErrors().toString());
+
+		writeData("Player", "Name: Player", "Rank: 0", "Parent: Nobody");
+		GroupHandler missing = new GroupHandler(folder.toFile());
+		assertFalse(missing.loadGroups());
+		assertEquals(List.of("groups/Player/data.yml: The parent Nobody doesn't exist or has a mistake."), missing.getLoadErrors());
+
+		// Changing something else must not forget the parent
+		missing.setRank(missing.getGroup("Player"), 3);
+		assertTrue(Files.readString(folder.resolve("groups/Player/data.yml")).contains("Parent: Nobody"));
+	}
+
+	@Test
+	void unreadablePermissionsAreReportedAndNotOverwritten() throws IOException {
+		assertTrue(handler.loadGroups());
+		handler.addPermission(create("Admin"), "a.b");
+		Path file = folder.resolve("groups/Admin/permissions.yml");
+		Path backup = Files.move(file, file.resolveSibling("backup"));
+		Files.createDirectory(file); // Exists, but nobody can read lines from it
+
+		assertFalse(handler.loadGroups());
+		assertEquals(List.of("a.b"), handler.getGroup("Admin").getPermissions());
+		assertTrue(handler.getLoadErrors().getFirst().contains("permissions.yml"), handler.getLoadErrors().toString());
+
+		Files.delete(file);
+		Files.move(backup, file);
+		assertEquals(List.of("a.b"), restart().getGroup("Admin").getPermissions());
 	}
 }

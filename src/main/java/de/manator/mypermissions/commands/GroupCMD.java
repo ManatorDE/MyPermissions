@@ -1,267 +1,313 @@
 package de.manator.mypermissions.commands;
 
-import java.util.LinkedList;
+import java.util.Collection;
+import java.util.List;
+import java.util.function.Function;
 
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
+import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
 import de.manator.mypermissions.Main;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.players.PlayerData;
+import de.manator.mypermissions.players.PlayerData.Kind;
 import de.manator.mypermissions.players.PlayerHandler;
-import net.md_5.bungee.api.ChatColor;
-import org.jetbrains.annotations.NotNull;
 
 /**
- * The CommandExecutor of the group command
+ * The group command
  * @author ManatorDE
  */
-public class GroupCMD implements CommandExecutor {
+public class GroupCMD extends SubCommands {
 
-	/**
-	 * A reference to the Main object of MyPermissions
-	 */
-	private final Main main;
-	
+	private static final Argument<String> NEW_GROUP = new Argument<>("group", text -> text, before -> List.of("<group>"));
+	private static final Argument<String> PREFIX = Arguments.text("prefix");
+	private static final Argument<String> SUFFIX = Arguments.text("suffix");
+
 	/**
 	 * A reference to the GroupHandler object of MyPermissions
 	 */
 	private final GroupHandler gh;
-	
+
 	/**
 	 * A reference to the PlayerHandler object of MyPermissions
 	 */
 	private final PlayerHandler ph;
+
+	private final Argument<Group> group;
+	private final Argument<Group> source;
+	private final Argument<Group> parent;
+	private final Argument<Group> newGroupOfPlayer;
+	private final Argument<Group> groupOfPlayer;
+	private final Argument<String> player;
+	private final Argument<String> granted;
+	private final Argument<String> negated;
 
 	/**
 	 * The constructor of GroupCMD
 	 * @param main A reference to the Main object of MyPermissions
 	 */
 	public GroupCMD(Main main) {
-		this.main = main;
-		gh = this.main.getGroupHandler();
-		ph = this.main.getPlayerHandler();
+		super(main, "group");
+		gh = main.getGroupHandler();
+		ph = main.getPlayerHandler();
+		group = arguments.group;
+		player = arguments.player;
+		source = arguments.group("group to copy", before -> arguments.groupNames());
+		parent = arguments.group("parent", before -> arguments.groupNames());
+		newGroupOfPlayer = arguments.group("group",
+				before -> arguments.groupNames().stream().filter(name -> !groupsOf(before).contains(name)).toList());
+		groupOfPlayer = arguments.group("group", this::groupsOf);
+		granted = Arguments.permissionOf(ofGroup(Group::getPermissions));
+		negated = Arguments.permissionOf(ofGroup(Group::getNegatedPermissions));
+
+		add("create", "Creates a group, optionally with the permissions and rank of another one", 1, this::create, NEW_GROUP, source);
+		add("delete", "Deletes a group", this::delete, group);
+		add("config", "Opens the menu of a group", this::config, group);
+		add("add", "Adds a permission", this::addPermission, group, Arguments.PERMISSION);
+		add("remove", "Removes a permission", this::removePermission, group, granted);
+		add("negate", "Forbids a permission", this::negate, group, Arguments.PERMISSION);
+		add("removenegation", "Removes a negated permission", this::removeNegation, group, negated);
+		add("addplayer", "Adds a player to a group, optionally only for some time", 2, this::addPlayer, player, newGroupOfPlayer, Arguments.DURATION);
+		add("removeplayer", "Removes a player from a group", this::removePlayer, player, groupOfPlayer);
+		add("getplayers", "Lists the players of a group", this::getPlayers, group);
+		add("getgroups", "Lists the groups of a player", this::getGroups, player);
+		add("setdefault", "Sets the group for all players", this::setDefault, group);
+		add("getdefault", "Shows the default group", this::getDefault);
+		add("setprefix", "Sets the prefix", in -> setPrefix(in, in.get(PREFIX)), group, PREFIX);
+		add("getprefix", "Shows the prefix", in -> show(in, "prefix", in.get(group).getPrefix()), group);
+		add("deleteprefix", "Deletes the prefix", in -> {
+			check(gh.deletePrefix(in.get(group)));
+			CMD.success(in.sender(), "The prefix of the group %s was deleted!", in.get(group).getName());
+		}, group);
+		add("setsuffix", "Sets the suffix", in -> setSuffix(in, in.get(SUFFIX)), group, SUFFIX);
+		add("getsuffix", "Shows the suffix", in -> show(in, "suffix", in.get(group).getSuffix()), group);
+		add("deletesuffix", "Deletes the suffix", in -> {
+			check(gh.deleteSuffix(in.get(group)));
+			CMD.success(in.sender(), "The suffix of the group %s was deleted!", in.get(group).getName());
+		}, group);
+		add("setparent", "Lets a group inherit everything from another one, except rank and OP", this::setParent, group, parent);
+		add("removeparent", "Stops a group from inheriting", this::removeParent, group);
+		add("info", "Shows all settings of a group", this::info, group);
+		add("setrank", "Sets the rank, higher numbers are more important", this::setRank, group, Arguments.NUMBER);
+		add("setop", "Gives OP to all players of a group or takes it away", this::setOp, group, Arguments.BOOLEAN);
 	}
 
-	/**
-	 * A method that gets called when a command was send
-	 */
-	@Override
-	public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, String[] args) {
-
-        if (command.getName().equalsIgnoreCase("group")) {
-            if (args.length == 1) {
-                if (args[0].equalsIgnoreCase("getdefault")) {
-                    Group defaultGroup = gh.getDefault();
-                    if (defaultGroup != null) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The default group is: " + ChatColor.GOLD + defaultGroup.getName());
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "There is no default group!");
-                    }
-                }
-            } else if (args.length == 2) {
-                if (args[0].equalsIgnoreCase("create")) {
-                    if (gh.addGroup(args[1])) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was created!");
-                        main.getConfigs().updateGroups();
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + createError(args[1]));
-                    }
-                } else if (args[0].equalsIgnoreCase("delete")) {
-                    if (deleteGroup(args[1])) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was deleted!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "The group doesn't exists!");
-                    }
-                } else if (args[0].equalsIgnoreCase("setdefault")) {
-                    if (gh.setDefault(gh.getGroup(args[1]))) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was set as default group!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Setting the default group failed!");
-                    }
-                } else if (args[0].equalsIgnoreCase("getprefix")) {
-                    String pre = gh.getPrefix(gh.getGroup(args[1]));
-                    if (pre != null) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The prefix of the group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " is: " + ChatColor.RESET + pre);
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Failed to get the prefix!");
-                    }
-                } else if (args[0].equalsIgnoreCase("getsuffix")) {
-                    String suf = gh.getSuffix(gh.getGroup(args[1]));
-                    if (suf != null) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The suffix of the group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " is: " + ChatColor.RESET + suf);
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Failed to get the suffix!");
-                    }
-                } else if (args[0].equalsIgnoreCase("deleteprefix")) {
-                    if (gh.deletePrefix(gh.getGroup(args[1]))) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The prefix of the group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was deleted!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Failed deleting the prefix!");
-                    }
-                } else if (args[0].equalsIgnoreCase("deletesuffix")) {
-                    if (gh.deleteSuffix(gh.getGroup(args[1]))) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The suffix of the group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was deleted!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Failed deleting the suffix!");
-                    }
-                } else if (args[0].equalsIgnoreCase("getplayers")) {
-                    Group g = gh.getGroup(args[1]);
-                    if (g != null) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The group contains these players:");
-                        for (String s : getPlayers(g)) {
-                            CMD.sendMessage(sender, "-" + s);
-                        }
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Failed to list the players of the group!");
-                    }
-                } else if (args[0].equalsIgnoreCase("getgroups")) {
-                    if (ph.getPlayers().contains(args[1])) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The player " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " is in these groups:");
-                        for (String s : ph.getGroups(args[1])) {
-                            CMD.sendMessage(sender, "-" + s);
-                        }
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Failed to list the players groups!");
-                    }
-                } else if (args[0].equalsIgnoreCase("config")) {
-                    if (!(sender instanceof Player p)) {
-                        CMD.sendMessage(sender, ChatColor.RED + "Only players can open the menu!");
-                    } else if (gh.getGroup(args[1]) != null && main.getConfigs().getGroupConfig(args[1]) != null) {
-                        p.openInventory(main.getConfigs().getGroupConfig(args[1]));
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Failed to open the config!");
-                    }
-                }
-            } else if (args.length == 3) {
-                if (args[0].equalsIgnoreCase("add")) {
-                    if (gh.addPermission(gh.getGroup(args[1]), args[2])) {
-                        CMD.sendMessage(sender,
-                                ChatColor.GREEN + "The permission " + ChatColor.GOLD + args[2] + ChatColor.GREEN + " was added to the group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + "!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Adding the permission failed!");
-                    }
-                } else if (args[0].equalsIgnoreCase("remove")) {
-                    if (gh.removePermission(gh.getGroup(args[1]), args[2])) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The permission " + ChatColor.GOLD + args[2] + ChatColor.GREEN + " was removed from the group " + ChatColor.GOLD
-                                + args[1] + ChatColor.GREEN + "!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Removing the permission failed!");
-                    }
-                } else if (args[0].equalsIgnoreCase("addplayer")) {
-                    if (ph.addGroup(gh.getGroup(args[2]), args[1])) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "Added " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " to the group " + ChatColor.GOLD + args[2] + ChatColor.GREEN + "!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Adding the player failed!");
-                    }
-                } else if (args[0].equalsIgnoreCase("removeplayer")) {
-                    if (ph.removeGroup(gh.getGroup(args[2]), args[1])) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "Removed " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " from the group " + ChatColor.GOLD + args[2] + ChatColor.GREEN + "!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Removing the player failed!");
-                    }
-                } else if (args[0].equalsIgnoreCase("setop")) {
-                    boolean op = Boolean.parseBoolean(args[2]);
-                    if (gh.setOp(gh.getGroup(args[1]), op)) {
-                        if (op) {
-                            CMD.sendMessage(sender, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was opped!");
-                        } else {
-                            CMD.sendMessage(sender, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was deopped!");
-                        }
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Failed to op/deop the group!");
-                    }
-                } else if (args[0].equalsIgnoreCase("setprefix")) {
-                    if (gh.setPrefix(gh.getGroup(args[1]), ChatColor.translateAlternateColorCodes('&', args[2]))) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The prefix of the group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was set to " + ChatColor.RESET
-                                + gh.getGroup(args[1]).getPrefix());
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Failed to set the prefix!");
-                    }
-                } else if (args[0].equalsIgnoreCase("setsuffix")) {
-                    if (gh.setSuffix(gh.getGroup(args[1]), ChatColor.translateAlternateColorCodes('&', args[2]))) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The suffix of the group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was set to " + ChatColor.RESET
-                                + gh.getGroup(args[1]).getSuffix());
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Failed to set the suffix!");
-                    }
-                } else if (args[0].equalsIgnoreCase("create")) {
-                    if (gh.addGroup(args[1], gh.getGroup(args[2]))) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "The group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " was created!");
-                        main.getConfigs().updateGroups();
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + createError(args[1]));
-                    }
-                } else if (args[0].equalsIgnoreCase("negate")) {
-                    if (gh.negatePermission(gh.getGroup(args[1]), args[2])) {
-                        CMD.sendMessage(sender,
-                                ChatColor.GREEN + "The negated permission " + ChatColor.GOLD + args[2] + ChatColor.GREEN + " was added to the group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + "!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Negating the permission failed!");
-                    }
-                } else if (args[0].equalsIgnoreCase("removenegation")) {
-                    if (gh.removeNegatedPermission(gh.getGroup(args[1]), args[2])) {
-                        CMD.sendMessage(sender,
-                                ChatColor.GREEN + "The negated permission " + ChatColor.GOLD + args[2] + ChatColor.GREEN + " was removed from the group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + "!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Removing the negated permission failed!");
-                    }
-                } else if (args[0].equalsIgnoreCase("setrank")) {
-                    if (gh.setRank(gh.getGroup(args[1]), Integer.parseInt(args[2]))) {
-                        CMD.sendMessage(sender, ChatColor.GREEN + "Set the rank of the group " + ChatColor.GOLD + args[1] + ChatColor.GREEN + " to " + ChatColor.GOLD + args[2] + ChatColor.GREEN + "!");
-                    } else {
-                        CMD.sendMessage(sender, ChatColor.RED + "Couldn't set the rank!");
-                    }
-                }
-            }
-        }
-		
-		main.reloadPlayers();
-		
-		return false;
+	private List<String> groupsOf(List<String> before) {
+		String name = ph.findPlayer(before.getFirst());
+		return name == null ? List.of() : ph.getGroups(name);
 	}
 
-	/**
-	 * Deletes a group and removes everything that is still shown of it
-	 * @param name The name of the group
-	 * @return True if the group was deleted, false if it doesn't exist
-	 */
-	private boolean deleteGroup(String name) {
-		Group g = gh.getGroup(name);
-		if (!gh.deleteGroup(g)) {
-			return false;
-		}
-		main.groupDeleted(g);
-		return true;
+	private Function<List<String>, Collection<String>> ofGroup(Function<Group, List<String>> permissions) {
+		return before -> {
+			Group g = gh.getGroup(before.getFirst());
+			return g == null ? List.of() : permissions.apply(g);
+		};
 	}
 
-	/**
-	 * Gets the reason why a group couldn't be created
-	 * @param name The name of the group
-	 * @return The message for the sender
-	 */
-	private String createError(String name) {
+	private void create(Input in) throws CommandFailedException {
+		String name = in.get(NEW_GROUP);
 		if (!GroupHandler.isValidName(name)) {
-			return "The group name may only contain letters, digits, _ and -!";
+			throw new CommandFailedException("The group name may only contain letters, digits, _ and -!");
 		}
-		return "The group already exists!";
+		if (gh.getGroup(name) != null) {
+			throw new CommandFailedException("The group already exists!");
+		}
+		check(in.get(source) == null ? gh.addGroup(name) : gh.addGroup(name, in.get(source)));
+		CMD.success(in.sender(), "The group %s was created!", name);
+		int players = ph.getPlayers(gh.getGroup(name)).size();
+		if (players > 0) {
+			CMD.error(in.sender(), "Players who were in a deleted group with this name are in the new one now: %s. Use %s to see them.",
+					players, "/group getplayers " + name);
+		}
+		main.getConfigs().updateGroups();
 	}
 
-	/**
-	 * Gets all players of a group
-	 * @param g The group
-	 * @return A list of all players of the group as Strings
-	 */
-	private LinkedList<String> getPlayers(Group g) {
-		LinkedList<String> players = new LinkedList<>();
-		for (String s : ph.getPlayers()) {
-			if (ph.isInGroup(s, g)) {
-				players.add(s);
-			}
+	private void delete(Input in) throws CommandFailedException {
+		Group g = in.get(group);
+		List<Group> children = gh.getChildren(g);
+		check(gh.deleteGroup(g));
+		main.groupDeleted(g);
+		CMD.success(in.sender(), "The group %s was deleted!", g.getName());
+		if (!children.isEmpty()) {
+			CMD.error(in.sender(), "These groups no longer inherit from it: %s", String.join(", ", children.stream().map(Group::getName).toList()));
 		}
-		return players;
 	}
 
+	private void config(Input in) throws CommandFailedException {
+		if (!(in.sender() instanceof Player p)) {
+			throw new CommandFailedException("Only players can open the menu!");
+		}
+		p.openInventory(main.getConfigs().getGroupConfig(in.get(group).getName()));
+	}
+
+	private void addPermission(Input in) throws CommandFailedException {
+		Group g = in.get(group);
+		String permission = in.get(Arguments.PERMISSION);
+		if (g.getPermissions().contains(permission)) {
+			throw new CommandFailedException("The group %s already has the permission %s!", g.getName(), permission);
+		}
+		check(gh.addPermission(g, permission));
+		CMD.success(in.sender(), "The permission %s was added to the group %s!", permission, g.getName());
+		if (g.getNegatedPermissions().contains(permission)) {
+			CMD.error(in.sender(), "It has no effect yet, because it is also negated. Use %s to change that.",
+					"/group removenegation " + g.getName() + " " + permission);
+		}
+	}
+
+	private void removePermission(Input in) throws CommandFailedException {
+		Group g = in.get(group);
+		String permission = in.get(granted);
+		if (!g.getPermissions().contains(permission)) {
+			throw new CommandFailedException("The group %s doesn't have the permission %s!", g.getName(), permission);
+		}
+		check(gh.removePermission(g, permission));
+		CMD.success(in.sender(), "The permission %s was removed from the group %s!", permission, g.getName());
+	}
+
+	private void negate(Input in) throws CommandFailedException {
+		Group g = in.get(group);
+		String permission = in.get(Arguments.PERMISSION);
+		if (g.getNegatedPermissions().contains(permission)) {
+			throw new CommandFailedException("The permission %s is already negated for the group %s!", permission, g.getName());
+		}
+		check(gh.negatePermission(g, permission));
+		CMD.success(in.sender(), "The negated permission %s was added to the group %s!", permission, g.getName());
+	}
+
+	private void removeNegation(Input in) throws CommandFailedException {
+		Group g = in.get(group);
+		String permission = in.get(negated);
+		if (!g.getNegatedPermissions().contains(permission)) {
+			throw new CommandFailedException("The permission %s isn't negated for the group %s!", permission, g.getName());
+		}
+		check(gh.removeNegatedPermission(g, permission));
+		CMD.success(in.sender(), "The negated permission %s was removed from the group %s!", permission, g.getName());
+	}
+
+	private void addPlayer(Input in) throws CommandFailedException {
+		Group g = in.get(newGroupOfPlayer);
+		String name = in.get(player);
+		String end = give(in, name, Kind.GROUP, g.getName());
+		CMD.success(in.sender(), "Added %s to the group %s!" + end, name, g.getName());
+	}
+
+	private void removePlayer(Input in) throws CommandFailedException {
+		Group g = in.get(groupOfPlayer);
+		String name = in.get(player);
+		if (!ph.isInGroup(name, g)) {
+			throw new CommandFailedException("%s isn't in the group %s!", name, g.getName());
+		}
+		check(ph.removeGroup(g, name));
+		CMD.success(in.sender(), "Removed %s from the group %s!", name, g.getName());
+		if (g.equals(gh.getDefault()) && !ph.isExcluded(name)) {
+			CMD.error(in.sender(), "This is the default group, so %s gets it again at the next join. Use %s to prevent that.", name,
+					"/excludefromdefault " + name + " true");
+		}
+	}
+
+	private void getPlayers(Input in) {
+		Group g = in.get(group);
+		List<String> players = ph.getPlayers(g);
+		if (players.isEmpty()) {
+			CMD.success(in.sender(), "The group %s has no players.", g.getName());
+			return;
+		}
+		CMD.success(in.sender(), "The group contains these players:");
+		players.forEach(name -> CMD.sendMessage(in.sender(), "-" + name));
+	}
+
+	private void getGroups(Input in) {
+		String name = in.get(player);
+		List<String> groups = ph.getGroups(name);
+		if (groups.isEmpty()) {
+			CMD.success(in.sender(), "The player %s is in no group.", name);
+			return;
+		}
+		CMD.success(in.sender(), "The player %s is in these groups:", name);
+		PlayerData data = ph.getData(name);
+		groups.forEach(g -> CMD.sendMessage(in.sender(), "-" + g + Arguments.describeEnd(data.getExpiry(Kind.GROUP, g))));
+	}
+
+	private void setDefault(Input in) throws CommandFailedException {
+		Group g = in.get(group);
+		check(main.setDefaultGroup(g));
+		CMD.success(in.sender(), "The group %s was set as default group!", g.getName());
+	}
+
+	private void getDefault(Input in) throws CommandFailedException {
+		Group g = gh.getDefault();
+		if (g == null) {
+			throw new CommandFailedException("There is no default group!");
+		}
+		CMD.success(in.sender(), "The default group is: %s", g.getName());
+	}
+
+	private void setPrefix(Input in, String prefix) throws CommandFailedException {
+		check(gh.setPrefix(in.get(group), prefix));
+		CMD.sendMessage(in.sender(), CMD.highlight(ChatColor.GREEN, "The prefix of the group %s was set to ", in.get(group).getName())
+				+ ChatColor.RESET + prefix);
+	}
+
+	private void setSuffix(Input in, String suffix) throws CommandFailedException {
+		check(gh.setSuffix(in.get(group), suffix));
+		CMD.sendMessage(in.sender(), CMD.highlight(ChatColor.GREEN, "The suffix of the group %s was set to ", in.get(group).getName())
+				+ ChatColor.RESET + suffix);
+	}
+
+	private void show(Input in, String setting, String value) throws CommandFailedException {
+		if (value == null) {
+			throw new CommandFailedException("The group %s has no " + setting + "!", in.get(group).getName());
+		}
+		CMD.sendMessage(in.sender(), CMD.highlight(ChatColor.GREEN, "The " + setting + " of the group %s is: ", in.get(group).getName())
+				+ ChatColor.RESET + value);
+	}
+
+	private void setParent(Input in) throws CommandFailedException {
+		Group g = in.get(group);
+		Group other = in.get(parent);
+		if (g == other) {
+			throw new CommandFailedException("A group can't inherit from itself!");
+		}
+		if (other.getLineage().contains(g)) {
+			throw new CommandFailedException("%s already inherits from %s, so it can't be the other way round!", other.getName(), g.getName());
+		}
+		check(gh.setParent(g, other));
+		CMD.success(in.sender(), "The group %s inherits from %s now!", g.getName(), other.getName());
+	}
+
+	private void removeParent(Input in) throws CommandFailedException {
+		Group g = in.get(group);
+		if (g.getParent() == null) {
+			throw new CommandFailedException("The group %s doesn't inherit from another group!", g.getName());
+		}
+		check(gh.setParent(g, null));
+		CMD.success(in.sender(), "The group %s no longer inherits from another group!", g.getName());
+	}
+
+	private void info(Input in) {
+		Group g = in.get(group);
+		CMD.success(in.sender(), "The group %s:", g.getName());
+		List<String> ancestors = g.getLineage().reversed().stream().skip(1).map(Group::getName).toList();
+		detail(in, "Rank", g.getRank());
+		detail(in, "OP", g.isOp() ? "yes" : "no");
+		detail(in, "Default group", g.equals(gh.getDefault()) ? "yes" : "no");
+		detail(in, "Inherits from", ancestors.isEmpty() ? "-" : String.join(" > ", ancestors));
+		detail(in, "Looks like", (g.getShownPrefix() == null ? "" : g.getShownPrefix()) + ChatColor.WHITE + "Player"
+				+ (g.getShownSuffix() == null ? "" : g.getShownSuffix()));
+		detail(in, "Players", ph.getPlayers(g).size());
+		detail(in, "Permissions", g.getPermissions().isEmpty() ? "-" : String.join(", ", g.getPermissions()));
+		detail(in, "Negated", g.getNegatedPermissions().isEmpty() ? "-" : String.join(", ", g.getNegatedPermissions()));
+	}
+
+	private void setRank(Input in) throws CommandFailedException {
+		check(gh.setRank(in.get(group), in.get(Arguments.NUMBER)));
+		CMD.success(in.sender(), "Set the rank of the group %s to %s!", in.get(group).getName(), in.get(Arguments.NUMBER));
+	}
+
+	private void setOp(Input in) throws CommandFailedException {
+		boolean op = in.get(Arguments.BOOLEAN);
+		check(gh.setOp(in.get(group), op));
+		CMD.success(in.sender(), op ? "The group %s was opped!" : "The group %s was deopped!", in.get(group).getName());
+	}
 }

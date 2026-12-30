@@ -79,6 +79,7 @@ class OpCommandsTest extends PluginTest {
 		steve.setOp(true);
 		steve.disconnect();
 		FileHandler.removeRecursive(new File(plugin.getDataFolder(), "players/Steve")); // now unknown to the plugin
+		plugin.getPlayerHandler().reload();
 
 		steve.reconnect();
 

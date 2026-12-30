@@ -1,23 +1,38 @@
 name: Checks
 
+# For main, beta and alpha, build.yml runs these checks, because nothing may be published if they fail.
 on:
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  # Fails if a pull request adds a dependency with a known security problem
+  # Fails if a pull request or a release adds a dependency with a known security problem
   dependencies:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # with the tags of the published versions
+
+      # A release is compared with the last published version, a pull request with its base
+      - name: Choose what to compare with
+        id: base
+        env:
+          PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base=${PULL_REQUEST_BASE:-$(git describe --tags --abbrev=0 --match 'v*')}
+          echo "Comparing with $base"
+          echo "commit=$(git rev-parse "$base^{commit}")" >> "$GITHUB_OUTPUT"
 
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+          base-ref: ${{ steps.base.outputs.commit }}
+          head-ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
   # Searches the workflows for mistakes and security problems
   workflows:
@@ -27,8 +42,49 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test the message on Discord
+        run: .github/scripts/test-notify-discord.sh
+
       - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
 
       - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           advanced-security: false
+
+  # Opens all pages of the web interface in a browser and searches for accessibility problems
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/test/web/package-lock.json
+
+      - name: Install the test tools
+        working-directory: src/test/web
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --only-shell chromium
+
+      - name: Start the web interface with example data
+        run: |
+          mvn --batch-mode --no-transfer-progress test-compile
+          mvn --batch-mode exec:exec > "$RUNNER_TEMP/preview.log" 2>&1 &
+          curl --silent --show-error --output /dev/null --retry 60 --retry-delay 1 --retry-connrefused \
+            http://localhost:8080/login || { cat "$RUNNER_TEMP/preview.log"; exit 1; }
+
+      - name: Test
+        working-directory: src/test/web
+        run: npm test

@@ -378,4 +378,18 @@ class ConfigMenuTest extends PluginTest {
 
 		assertFalse(steve.simulateInventoryClick(0).isCancelled());
 	}
+
+	@Test
+	void setsAndRemovesTheParent() {
+		console("group create Player");
+		click("Inheritance");
+		assertTrue(find(steve, "Admin") < 0, "a group can't inherit from itself");
+
+		click("Player");
+		assertEquals("Player", admin.getParent().getName());
+		assertTrue(lore(steve, "Player").startsWith("Parent of this group"));
+
+		click("Player");
+		assertNull(admin.getParent());
+	}
 }

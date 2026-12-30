@@ -4,13 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
-import java.util.zip.ZipEntry;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -21,31 +22,22 @@ class FileHandlerTest {
 	Path folder;
 
 	@Test
-	void readsTheLinesItWrote() {
+	void readsTheLinesItWrote() throws IOException {
 		File file = folder.resolve("lines.yml").toFile();
 
 		FileHandler.writeLines(List.of("first", "", "  Third "), file);
 
-		assertEquals(List.of("first", "", "  Third "), FileHandler.getLines(file));
-		assertEquals(List.of("FIRST", "", "  THIRD "), FileHandler.getUpperCaseLines(file));
+		assertEquals(List.of("first", "", "  Third "), FileHandler.readLines(file));
 	}
 
 	@Test
-	void writeLineReplacesTheContent() {
+	void writeLineReplacesTheContent() throws IOException {
 		File file = folder.resolve("line.yml").toFile();
 		FileHandler.writeLines(List.of("old", "content"), file);
 
 		FileHandler.writeLine("new", file);
 
-		assertEquals(List.of("new"), FileHandler.getLines(file));
-	}
-
-	@Test
-	void refusesZipEntriesOutsideOfTheTarget() throws IOException {
-		File target = folder.toFile();
-
-		assertEquals(new File(target, "sub/file.txt"), FileHandler.newFile(target, new ZipEntry("sub/file.txt")));
-		assertThrows(IOException.class, () -> FileHandler.newFile(target, new ZipEntry("../evil.txt")));
+		assertEquals(List.of("new"), FileHandler.readLines(file));
 	}
 
 	@Test
@@ -59,5 +51,46 @@ class FileHandlerTest {
 
 		assertFalse(Files.exists(root));
 		assertTrue(Files.exists(other));
+	}
+
+	@Test
+	void aFailedWriteKeepsTheOldContent() throws IOException {
+		File file = folder.resolve("data.yml").toFile();
+		assertTrue(FileHandler.writeLines(List.of("old"), file));
+		Files.createDirectory(folder.resolve("data.yml.tmp")); // the new content can't be written
+
+		assertFalse(FileHandler.writeLines(List.of("new"), file));
+
+		assertEquals(List.of("old"), FileHandler.readLines(file));
+	}
+
+	@Test
+	void writesLeaveNoOtherFiles() throws IOException {
+		File file = folder.resolve("data.yml").toFile();
+		FileHandler.writeLines(List.of("first"), file);
+		FileHandler.writeLines(List.of("second"), file);
+
+		try (var files = Files.list(folder)) {
+			assertEquals(List.of(file.toPath()), files.toList());
+		}
+	}
+
+	@Test
+	void writesKeepWhoMayReadTheFile() throws IOException {
+		assumeTrue(Files.getFileStore(folder).supportsFileAttributeView("posix"));
+		Path file = Files.writeString(folder.resolve("config.yml"), "secret");
+		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+
+		FileHandler.writeLine("other", file.toFile());
+
+		assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+	}
+
+	@Test
+	void aMissingFileIsEmptyButAnUnreadableOneIsAMistake() throws IOException {
+		assertEquals(List.of(), FileHandler.readLines(folder.resolve("missing.yml").toFile()));
+
+		File unreadable = Files.createDirectory(folder.resolve("folder.yml")).toFile();
+		assertTrue(assertThrows(IOException.class, () -> FileHandler.readLines(unreadable)).getMessage().contains("folder.yml"));
 	}
 }

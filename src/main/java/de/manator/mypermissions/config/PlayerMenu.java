@@ -46,11 +46,7 @@ public class PlayerMenu extends ListMenu {
 		PlayerHandler ph = main.getPlayerHandler();
 		Group g = getGroup();
 		members.clear();
-		for (String name : ph.getPlayers()) {
-			if (ph.isInGroup(name, g)) {
-				members.add(name);
-			}
-		}
+		members.addAll(ph.getPlayers(g));
 	}
 
 	@Override

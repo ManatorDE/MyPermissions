@@ -1,6 +1,6 @@
 load: POSTWORLD
 name: MyPermissions
-version: 1.3.8
+version: 2.0.0
 author: ManatorDE
 website: https://dev.bukkit.org/projects/mypermissions
 main: de.manator.mypermissions.Main
@@ -19,8 +19,9 @@ commands:
     description: The Base-Command for managing player-permissions
     permission: mypermissions.admin
   excludefromdefault:
-    description: Exludes one or more players from being added to the default group
+    description: Excludes a player from being added to the default group
     permission: mypermissions.admin
 permissions:
-  mypermission.admin:
+  mypermissions.admin:
     description: Gives access to all the MyPermissions Commands
+    default: op
