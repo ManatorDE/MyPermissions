@@ -102,7 +102,8 @@ describe('player', () => {
 
   test('can only use commands with the permission', async () => {
     steve.chat('/group create Forbidden')
-    // The next command is handled later, so its result shows that the first one had its chance
+    // The console can be faster than the player, so the server has to get this command before Steve gets the permission
+    await eventually('the server to get the command', () => server.lines.some(line => line.includes('Steve issued server command: /group create Forbidden')))
     await server.command('group addplayer Steve Admin', 'Added Steve to the group Admin!')
     await eventually('Steve to use the command', async () => {
       steve.chat('/group create Allowed')

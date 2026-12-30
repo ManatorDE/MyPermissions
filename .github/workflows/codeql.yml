@@ -34,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # CodeQL asks Gradle for the libraries. With the cache of build.yml, Minecraft doesn't have to be put together again.
+      # CodeQL asks Gradle for the libraries. With the cache of gradle-cache.yml, Minecraft doesn't have to be put together again.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: matrix.language == 'java-kotlin'
         with:
