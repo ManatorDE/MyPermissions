@@ -129,6 +129,11 @@ class MinecraftServer extends MinecraftProcess {
   options = ['--nogui']
   stopCommand = 'stop'
 
+  /** The Minecraft version, known as soon as the server runs */
+  get version () {
+    return this.lines.join('\n').match(/Starting minecraft server version (\S+)/)[1]
+  }
+
   /** Creates the folder with the settings of the server and MyPermissions. Running it accepts the Minecraft EULA. */
   static async createFolder (serverJar) {
     const server = new this(serverJar, await mkdtemp(join(tmpdir(), 'mypermissions-e2e-')), await freePort())
@@ -265,9 +270,15 @@ export class VelocityProxy extends MinecraftProcess {
   options = []
   stopCommand = 'shutdown'
 
+  /** The Minecraft version that players need. The proxy itself claims to have the version of everybody who asks. */
+  get version () {
+    return this.server.version
+  }
+
   /** Creates the folder of a proxy in front of a single server */
   static async create (proxyJar, pluginJar, server) {
     const proxy = new VelocityProxy(proxyJar, await mkdtemp(join(tmpdir(), 'mypermissions-velocity-')), await freePort())
+    proxy.server = server
 
     await mkdir(join(proxy.folder, 'plugins/bStats'), { recursive: true })
     await copyFile(pluginJar, join(proxy.folder, 'plugins/MyPermissions-Velocity.jar'))
@@ -304,7 +315,9 @@ export class VersionTranslator extends MinecraftProcess {
 
   static async create (jar, server) {
     const translator = new VersionTranslator(jar, await mkdtemp(join(tmpdir(), 'mypermissions-viaproxy-')), await freePort())
-    translator.options = ['cli', '--bind-address', `127.0.0.1:${translator.port}`, '--backend-address', `127.0.0.1:${server.port}`]
+    translator.options = ['cli', '--bind-address', `127.0.0.1:${translator.port}`, '--backend-address', `127.0.0.1:${server.port}`,
+      // In quotes, otherwise 26.4 is a number for ViaProxy
+      '--backend-version', `"${server.version}"`]
     return translator
   }
 }
