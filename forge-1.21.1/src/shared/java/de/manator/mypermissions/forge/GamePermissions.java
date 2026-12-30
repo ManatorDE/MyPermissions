@@ -1,5 +1,11 @@
 package de.manator.mypermissions.forge;
 
+import java.util.function.Predicate;
+
+import com.mojang.brigadier.CommandDispatcher;
+
+import de.manator.mypermissions.mod.AdminCheck;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -13,5 +19,10 @@ public class GamePermissions extends ForgePermissions {
 	@Override
 	public ResourceLocation getIdentifier() {
 		return ID;
+	}
+
+	@Override
+	protected Predicate<CommandSourceStack> isAdmin(CommandDispatcher<CommandSourceStack> dispatcher) {
+		return AdminCheck.create(this, dispatcher);
 	}
 }
