@@ -1,0 +1,17 @@
+{
+  "content": "@everyone **MyPermissions {version}** has been released!",
+  "allowed_mentions": { "parse": ["everyone"] },
+  "embeds": [
+    {
+      "title": "What changes in MyPermissions {version}",
+      "url": "{site}",
+      "description": "{changes}",
+      "color": 5763719,
+      "fields": [
+        { "name": "Modrinth", "value": "[Download]({modrinth})", "inline": true },
+        { "name": "CurseForge", "value": "{curseforge}", "inline": true },
+        { "name": "Plugin page", "value": "[dev.manator.org]({site})", "inline": true }
+      ]
+    }
+  ]
+}

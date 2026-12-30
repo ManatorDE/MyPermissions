@@ -1,8 +1,8 @@
 # Changelog
 
-The section of a version is published as its changelog on CurseForge.
+The section of a version is published as its changelog, also for its alpha and beta versions.
 
-## Unreleased
+## 2.1.0
 
 **Folia**
 
@@ -76,6 +76,7 @@ The section of a version is published as its changelog on CurseForge.
 - Groups and players can be saved in a MariaDB or MySQL database instead of files, and several servers can share them. Changes reach all servers within about a second.
 - `/mp migrate database` copies everything from the files, `/mp migrate files` copies it back
 - If the database fails, the servers go on and save all changes as soon as it is back
+- If a file of a player or group can't be read, nothing overwrites it. Until now, it counted as empty, and the next change deleted what was in it.
 - Files stay the default, and nothing changes in them
 
 **Commands**
@@ -127,6 +128,7 @@ The section of a version is published as its changelog on CurseForge.
 - Every change is confirmed, and errors say what went wrong
 - You can log out. You stay logged in as long as you use the web interface, and are logged out after 30 minutes without a click.
 - After 5 wrong passwords, an address has to wait a minute
+- Requests have a maximum size, and the number of connections is limited. Until now, anybody who could reach the page could fill the disk of the server without logging in.
 - Unknown groups and players show a page that says so
 - The browser only loads scripts of the plugin itself, which protects against injected code
 
