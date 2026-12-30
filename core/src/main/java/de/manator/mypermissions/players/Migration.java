@@ -58,7 +58,7 @@ public class Migration {
 					core.reloadPlayers();
 					report.add(ChatColor.GREEN + "The migration is finished.");
 				} else {
-					report.add(ChatColor.GREEN + "Nothing was changed yet. Make a backup of the folder plugins/MyPermissions and apply it with "
+					report.add(ChatColor.GREEN + "Nothing was changed yet. Make a backup of the folder " + core.getPlatform().getDataFolder() + " and apply it with "
 							+ ChatColor.GOLD + core.command("mp migrate confirm"));
 				}
 				done.accept(report);

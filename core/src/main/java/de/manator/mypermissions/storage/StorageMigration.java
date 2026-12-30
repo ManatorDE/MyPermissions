@@ -57,7 +57,7 @@ public class StorageMigration {
 		if (!to.isEmpty()) {
 			throw new IOException(toDatabase
 					? "The database already has groups or players. To use them on this server too, set Storage: database in the config.yml and restart it."
-					: "There are still files of groups or players. Move the folders groups and players out of plugins/MyPermissions first.");
+					: "There are still files of groups or players. Move the folders groups and players out of " + core.getPlatform().getDataFolder() + " first.");
 		}
 		SavedGroups groups = from.readGroups();
 		if (!groups.broken().isEmpty()) {
