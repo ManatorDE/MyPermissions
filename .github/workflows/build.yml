@@ -47,7 +47,8 @@ jobs:
       - name: Choose the version
         id: version
         env:
-          BRANCH: ${{ github.event_name != 'pull_request' && github.ref_type == 'branch' && github.ref_name || '' }}
+          # Only a push publishes. A run started by hand only tests.
+          BRANCH: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: .github/scripts/prepare-release.sh "$BRANCH"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -185,8 +186,23 @@ jobs:
           path: e2e/results/
           if-no-files-found: ignore
 
+  # Nothing is published unless all tests and checks pass. Pull requests and development run these two
+  # workflows on their own.
+  checks:
+    needs: build
+    if: needs.build.outputs.channel != ''
+    uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository] actionlint does not know $/ yet
+
+  codeql:
+    needs: build
+    if: needs.build.outputs.channel != ''
+    permissions:
+      contents: read
+      security-events: write # to upload the results
+    uses: ./.github/workflows/codeql.yml # zizmor: ignore[self-repository] actionlint does not know $/ yet
+
   publish:
-    needs: [build, e2e]
+    needs: [build, e2e, checks, codeql]
     if: needs.build.outputs.channel != ''
     runs-on: ubuntu-latest
     outputs:
@@ -233,7 +249,7 @@ jobs:
   # A job of its own, so a problem with one site doesn't stop the other. It needs no tag, because
   # Modrinth tells which versions it already has.
   publish-modrinth:
-    needs: [build, e2e]
+    needs: [build, e2e, checks, codeql]
     if: needs.build.outputs.channel != ''
     runs-on: ubuntu-latest
     outputs:
@@ -261,6 +277,8 @@ jobs:
     needs: [build, publish, publish-modrinth]
     if: needs.publish.outputs.published == 'true' || needs.publish-modrinth.outputs.published == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # to save the ID of the message
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -269,6 +287,7 @@ jobs:
       - name: Send a message to Discord
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: .github/scripts/notify-discord.sh "$VERSION"
 

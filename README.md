@@ -258,7 +258,7 @@ The finished plugin is `target/MyPermissions-<version>.jar`.
 - unit tests and tests on the simulated server of [MockBukkit](https://mockbukkit.org/) in `src/test`
 - the tests of the database. They use a database in the memory, or a real one if `TEST_DATABASE` has its address, for example `localhost:3306/test`, with `TEST_DATABASE_USER` and `TEST_DATABASE_PASSWORD`. **They delete all tables of MyPermissions in it.**
 - [SpotBugs](https://spotbugs.github.io/) with rules for security problems. Accepted findings are in `spotbugs-exclude.xml`.
-- a check that the test coverage doesn't drop below the limit in the `pom.xml`. The report is `target/site/jacoco/index.html`.
+- a check that the tests cover at least 90 % of the lines and 80 % of the branches. Without that, nothing can be published. The report is `target/site/jacoco/index.html`.
 
 The end-to-end tests in `e2e` install the finished plugin on a real Paper server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
 
@@ -298,7 +298,7 @@ A placeholder looks like `{{name}}`. Values are escaped automatically, and a mis
 
 ### Publishing a version
 
-GitHub Actions publishes on CurseForge and Modrinth when something is merged into one of these branches and all tests succeed:
+GitHub Actions publishes on CurseForge and Modrinth when something is merged into one of these branches. All tests and checks run again before that, also those for security, dependencies and the web interface. If one of them fails, nothing is published.
 
 | Branch | Channel | Published version |
 | --- | --- | --- |
@@ -315,7 +315,7 @@ Changes usually go from `development` to `alpha`, then to `beta` and `main`, but
 5. For `alpha` and `beta`, describe the known risks of the version in `.github/discord/known-risks.md`. They are part of the message on Discord. The texts of the messages are in the same folder, one file for each channel.
 6. Merge into `alpha`, `beta` or `main`.
 
-After publishing, the version is announced on Discord and entered on dev.manator.org. A version published on CurseForge gets the Git tag `v<version>`. Don't delete these tags, because the pipeline finds the next number with them.
+After publishing, the version is announced on Discord and entered on dev.manator.org. A new alpha or beta replaces the message of the previous one on Discord. A version published on CurseForge gets the Git tag `v<version>`. Don't delete these tags, because the pipeline finds the next number with them.
 
 Nothing is published if:
 

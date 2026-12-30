@@ -16,7 +16,8 @@
         { "name": "Modrinth", "value": "[Download alpha]({modrinth})", "inline": true },
         { "name": "CurseForge", "value": "[Download alpha]({curseforge})", "inline": true },
         { "name": "Plugin page", "value": "[dev.manator.org]({site})", "inline": true },
-        { "name": "Found a bug?", "value": "[Report it]({issues})", "inline": true }
+        { "name": "Found a bug?", "value": "[Report it]({issues})", "inline": true },
+        { "name": "Not on CurseForge yet?", "value": "CurseForge checks every version before it appears there. This can take a few days. Until then, you can get it on Modrinth." }
       ]
     }
   ]
