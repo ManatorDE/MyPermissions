@@ -205,8 +205,7 @@ class Pages {
                 Components.select("effect", "Effect", "", List.of("allow", "deny"), value -> value, value -> value.equals("allow") ? "Allow" : "Deny", ""),
                 Components.duration("permission-duration")));
 
-        List<String> memberOf = ph.getGroups(player);
-        List<Group> own = groups().stream().filter(g -> memberOf.contains(g.getName())).toList();
+        List<Group> own = groups().stream().filter(g -> ph.isInGroup(player, g)).toList();
         // The time can be extended
         List<String> others = groups().stream().filter(g -> !own.contains(g) || !end(player, Kind.GROUP, g.getName()).isEmpty())
                 .map(Group::getName).toList();

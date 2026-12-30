@@ -185,5 +185,8 @@ class LuckPermsImportTest extends PluginTest {
 		assertTrue(answer("mp import other").contains("The export other doesn't exist! Possible are: broken"));
 		assertTrue(answer("mp import broken now").contains("Usage: /mp import <export> [confirm]"));
 		assertTrue(importFile("broken").contains("damaged"));
+
+		export("time", "", user(STEVE, "steve", "{\"key\": \"a.b\", \"value\": true, \"expiry\": " + Long.MAX_VALUE + "}"));
+		assertTrue(importFile("time").contains("damaged"));
 	}
 }

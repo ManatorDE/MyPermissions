@@ -60,6 +60,7 @@ The section of a version is published as its changelog, also for its alpha and b
 - `/group setdefault` immediately adds all players that are online
 - `/group setop` and `/excludefromdefault` only accept `true` or `false`. Until now, a typo took OP away.
 - Commands tell you if a permission has no effect, because it is also negated
+- `/group create` tells you if players still belong to a deleted group with the same name, because they get the rights of the new one
 
 **Performance**
 

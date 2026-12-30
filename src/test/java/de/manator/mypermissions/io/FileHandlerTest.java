@@ -12,7 +12,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
-import java.util.zip.ZipEntry;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,31 +22,22 @@ class FileHandlerTest {
 	Path folder;
 
 	@Test
-	void readsTheLinesItWrote() {
+	void readsTheLinesItWrote() throws IOException {
 		File file = folder.resolve("lines.yml").toFile();
 
 		FileHandler.writeLines(List.of("first", "", "  Third "), file);
 
-		assertEquals(List.of("first", "", "  Third "), FileHandler.getLines(file));
-		assertEquals(List.of("FIRST", "", "  THIRD "), FileHandler.getUpperCaseLines(file));
+		assertEquals(List.of("first", "", "  Third "), FileHandler.readLines(file));
 	}
 
 	@Test
-	void writeLineReplacesTheContent() {
+	void writeLineReplacesTheContent() throws IOException {
 		File file = folder.resolve("line.yml").toFile();
 		FileHandler.writeLines(List.of("old", "content"), file);
 
 		FileHandler.writeLine("new", file);
 
-		assertEquals(List.of("new"), FileHandler.getLines(file));
-	}
-
-	@Test
-	void refusesZipEntriesOutsideOfTheTarget() throws IOException {
-		File target = folder.toFile();
-
-		assertEquals(new File(target, "sub/file.txt"), FileHandler.newFile(target, new ZipEntry("sub/file.txt")));
-		assertThrows(IOException.class, () -> FileHandler.newFile(target, new ZipEntry("../evil.txt")));
+		assertEquals(List.of("new"), FileHandler.readLines(file));
 	}
 
 	@Test
@@ -71,7 +61,7 @@ class FileHandlerTest {
 
 		assertFalse(FileHandler.writeLines(List.of("new"), file));
 
-		assertEquals(List.of("old"), FileHandler.getLines(file));
+		assertEquals(List.of("old"), FileHandler.readLines(file));
 	}
 
 	@Test
@@ -94,5 +84,13 @@ class FileHandlerTest {
 		FileHandler.writeLine("other", file.toFile());
 
 		assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+	}
+
+	@Test
+	void aMissingFileIsEmptyButAnUnreadableOneIsAMistake() throws IOException {
+		assertEquals(List.of(), FileHandler.readLines(folder.resolve("missing.yml").toFile()));
+
+		File unreadable = Files.createDirectory(folder.resolve("folder.yml")).toFile();
+		assertTrue(assertThrows(IOException.class, () -> FileHandler.readLines(unreadable)).getMessage().contains("folder.yml"));
 	}
 }

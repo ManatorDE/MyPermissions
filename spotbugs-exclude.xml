@@ -49,10 +49,4 @@
 		<Method name="getGroups"/>
 		<Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/>
 	</Match>
-	<Match>
-		<!-- This method isn't used -->
-		<Class name="de.manator.mypermissions.io.FileHandler"/>
-		<Method name="unzipFile"/>
-		<Bug pattern="OBL_UNSATISFIED_OBLIGATION_EXCEPTION_EDGE,OS_OPEN_STREAM,URLCONNECTION_SSRF_FD"/>
-	</Match>
 </FindBugsFilter>
