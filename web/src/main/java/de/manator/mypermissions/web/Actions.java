@@ -121,7 +121,10 @@ class Actions {
             return new Result("/create-group", Notice.error(error));
         }
         core.getPlatform().runOnMainThread(core.getPlatform()::groupsChanged);
-        return new Result(path("groups", name), Notice.success("Group " + name + " created."));
+        core.reloadPlayers();
+        int players = core.getPlayerHandler().getPlayers(gh.getGroup(name)).size();
+        return new Result(path("groups", name), Notice.success("Group " + name + " created." + (players == 0 ? ""
+                : " Players who were in a deleted group with this name are in the new one now: " + players + ".")));
     }
 
     private Result handleGroup(Group g, String action, Form form) {

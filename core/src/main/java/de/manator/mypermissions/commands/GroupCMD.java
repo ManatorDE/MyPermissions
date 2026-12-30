@@ -133,6 +133,11 @@ public class GroupCMD extends SubCommands {
 		}
 		check(in.get(source) == null ? gh.addGroup(name) : gh.addGroup(name, in.get(source)));
 		CMD.success(in.sender(), "The group %s was created!", name);
+		int players = ph.getPlayers(gh.getGroup(name)).size();
+		if (players > 0) {
+			CMD.error(in.sender(), "Players who were in a deleted group with this name are in the new one now: %s. Use %s to see them.",
+					players, core.command("group getplayers " + name));
+		}
 		core.getPlatform().groupsChanged();
 	}
 

@@ -1,5 +1,6 @@
 package de.manator.mypermissions.commands;
 
+import de.manator.mypermissions.players.PlayerData;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -312,5 +313,50 @@ class CommandsTest extends PluginTest {
 
 	private List<String> complete(String command) {
 		return server.getCommandTabComplete(server.getConsoleSender(), command);
+	}
+
+	@Test
+	void aNewGroupTellsWhoWasInTheDeletedOneWithItsName() {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("group create Admin");
+		console("group addplayer Steve Admin");
+		console("group delete Admin");
+
+		assertTrue(answer("group create admin").contains("in a deleted group with this name are in the new one now: 1."));
+		console("group add admin a.b");
+		assertTrue(steve.hasPermission("a.b"));
+		assertTrue(answer("group getplayers admin").contains("-Steve"));
+
+		assertTrue(answer("group removeplayer Steve admin").contains("Removed Steve"));
+		assertFalse(steve.hasPermission("a.b"));
+		assertFalse(answer("group create Vip").contains("deleted group"));
+	}
+
+	@Test
+	void everythingThatWasGivenCanBeTakenAwayAgain() {
+		PlayerMock steve = server.addPlayer("Steve");
+		console("group create Admin");
+		console("group addplayer Steve Admin");
+		console("group add Admin a.b");
+		console("group setprefix Admin [A]");
+		console("group setsuffix Admin [S]");
+		console("group create Base");
+		console("group setparent Admin Base");
+		console("permissions add Steve c.d");
+		console("permissions negate Steve e.f");
+
+		assertTrue(answer("group remove Admin a.b").contains("was removed from the group Admin!"));
+		assertTrue(answer("group remove Admin a.b").contains("doesn't have the permission a.b!"));
+		assertFalse(steve.hasPermission("a.b"));
+		assertTrue(answer("group deleteprefix Admin").contains("The prefix of the group Admin was deleted!"));
+		assertTrue(answer("group getprefix Admin").contains("The group Admin has no prefix!"));
+		assertTrue(answer("group getsuffix Admin").contains("[S]"));
+		assertTrue(answer("group removeparent Admin").contains("no longer inherits"));
+		assertTrue(answer("group removeparent Admin").contains("doesn't inherit from another group!"));
+		assertTrue(answer("permissions remove Steve c.d").contains("was removed from the player Steve!"));
+		assertTrue(answer("permissions remove Steve c.d").contains("doesn't have the permission c.d directly"));
+		assertTrue(answer("permissions removenegation Steve e.f").contains("is no longer negated for the player Steve!"));
+		assertTrue(answer("permissions removenegation Steve e.f").contains("isn't negated for the player Steve!"));
+		assertEquals(PlayerData.EMPTY.permissions(), plugin.getPlayerHandler().getPermissions("Steve"));
 	}
 }
