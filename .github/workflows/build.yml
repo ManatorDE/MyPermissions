@@ -96,14 +96,14 @@ jobs:
             build/reports/jacoco/testCodeCoverageReport/testCodeCoverageReport.csv >> "$GITHUB_STEP_SUMMARY"
 
       # All files that get published
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: release/
           if-no-files-found: error
 
       # Test results, coverage and SpotBugs findings
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: reports
@@ -112,20 +112,20 @@ jobs:
             */build/reports/
             */build/test-results/
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plugin
           path: spigot/build/libs/MyPermissions-${{ steps.version.outputs.version }}.jar
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plugin-velocity
           path: velocity/build/libs/MyPermissions-Velocity-${{ steps.version.outputs.version }}.jar
           if-no-files-found: error
 
       # The test mod is only for the tests below.
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plugin-fabric
           path: |
@@ -135,7 +135,7 @@ jobs:
           if-no-files-found: error
 
       # The test mods are only for the tests below.
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plugin-forge
           path: |
@@ -144,7 +144,7 @@ jobs:
           if-no-files-found: error
 
       # The test mods are only for the tests below.
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plugin-neoforge
           path: |
@@ -214,7 +214,7 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plugin
           path: dist
@@ -253,7 +253,7 @@ jobs:
         run: SERVER_JAR="$RUNNER_TEMP/server.jar" PLUGIN_JAR="../dist/MyPermissions-$VERSION.jar" npm test
 
       # Server log and a screenshot of the web interface
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: e2e-${{ matrix.server }}-${{ matrix.minecraft }}
@@ -299,7 +299,7 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plugin
           path: dist
@@ -341,7 +341,7 @@ jobs:
           OLD_PLUGIN_JAR=$(ls ../old/target/MyPermissions-*.jar) npm run test:update
 
       # Server log
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: e2e-update-${{ matrix.old }}-${{ matrix.minecraft }}
@@ -378,7 +378,7 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: plugin*
           merge-multiple: true
@@ -412,7 +412,7 @@ jobs:
           npm run test:velocity
 
       # Logs of the proxy and the server
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: e2e-velocity-${{ matrix.velocity }}-${{ matrix.minecraft }}
@@ -475,7 +475,7 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plugin-fabric
           path: dist
@@ -517,7 +517,7 @@ jobs:
           export MOD_JAR TEST_MOD_JAR SERVER_TYPE=fabric
           npm run test:mods
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: e2e-fabric-${{ matrix.minecraft }}
@@ -580,7 +580,7 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plugin-forge
           path: dist
@@ -613,7 +613,7 @@ jobs:
           export SERVER_TYPE=forge SERVER_JAR MOD_JAR TEST_MOD_JAR="../dist/$MOD/build/libs/testmod.jar"
           npm run test:mods
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: e2e-forge-${{ matrix.minecraft }}
@@ -677,7 +677,7 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plugin-neoforge
           path: dist
@@ -710,7 +710,7 @@ jobs:
           export SERVER_TYPE=neoforge SERVER_JAR MOD_JAR TEST_MOD_JAR="../dist/$MOD/build/libs/testmod.jar"
           npm run test:mods
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: e2e-neoforge-${{ matrix.minecraft }}
@@ -762,7 +762,7 @@ jobs:
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: steps.check.outputs.publish == 'true'
         with:
           name: release
@@ -791,7 +791,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: dist

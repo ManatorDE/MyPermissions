@@ -57,7 +57,7 @@ mockbukkit = { module = "org.mockbukkit.mockbukkit:mockbukkit-v1.21", version.re
 mockito = "org.mockito:mockito-core:5.20.0"
 nanohttpd = "org.nanohttpd:nanohttpd:2.3.1"
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
-paperlib = "io.papermc:paperlib:1.0.6"
+paperlib = "io.papermc:paperlib:1.0.8"
 spigot-api = "org.spigotmc:spigot-api:1.21.8-R0.1-SNAPSHOT"
 velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
 # Plugins for Gradle, used in buildSrc
