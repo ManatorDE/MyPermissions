@@ -1,4 +1,5 @@
 // Starts real Paper, Fabric, Forge and NeoForge servers and Velocity proxies with the plugin in a temporary folder and talks to their console.
+// Players can also join servers with a newer Minecraft version than the players have, see VersionTranslator.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
@@ -44,9 +45,22 @@ function rconPacket (type, text) {
 /** What a server and a proxy have in common */
 class MinecraftProcess {
   lines = []
+  /** The line that says that everything is ready */
+  ready = /Done \([\d.,]+s\)!/
 
   constructor (jar, folder, port) {
     Object.assign(this, { jar, folder, port })
+  }
+
+  /** Where players join */
+  get playerPort () {
+    return (this.translator ?? this).port
+  }
+
+  /** Lets players join with an older Minecraft version than the one of the server */
+  async startTranslator (viaProxyJar) {
+    this.translator = await VersionTranslator.create(viaProxyJar, this)
+    await this.translator.start()
   }
 
   /** What Java has to start */
@@ -69,7 +83,7 @@ class MinecraftProcess {
     }
     await eventually('the server to start', () => {
       if (this.process.exitCode !== null) throw new Error(`The server stopped:\n${this.lines.slice(-60).join('\n')}`)
-      return this.lines.slice(start).some(line => /Done \([\d.,]+s\)!/.test(line))
+      return this.lines.slice(start).some(line => this.ready.test(line))
     }, 240_000)
   }
 
@@ -101,8 +115,11 @@ class MinecraftProcess {
     return this.lines.filter(line => /de\.manator\.mypermissions|(Could not (load|pass event)|Error occurred while (en|dis)abling|Unhandled exception).*MyPermissions|(Couldn't pass|Can't (load|create)).*mypermissions|Could not start web interface|mypermissions\.(\w+\.)?mixins/i.test(line))
   }
 
-  async saveLog (file) {
-    await appendFile(file, this.lines.join('\n') + '\n')
+  /** Stops everything and saves the logs with the given name in the folder */
+  async finish (folder, name) {
+    await this.translator?.finish(folder, `${name}-translator`)
+    await this.stop().catch(error => this.lines.push(String(error)))
+    await appendFile(join(folder, `${name}.log`), this.lines.join('\n') + '\n')
   }
 }
 
@@ -143,8 +160,6 @@ class MinecraftServer extends MinecraftProcess {
       'gamemode=creative',
       'view-distance=2',
       'simulation-distance=2',
-      // Only used if the tests join without mineflayer, see raw-player.js
-      'network-compression-threshold=-1',
       // An empty server would pause, and the plugin updates players in the next tick
       'pause-when-empty-seconds=-1',
       ''
@@ -277,5 +292,19 @@ export class VelocityProxy extends MinecraftProcess {
       ''
     ].join('\n'))
     return proxy
+  }
+}
+
+/** ViaProxy, which translates between a player and a server with a newer Minecraft version. mineflayer often needs months
+ *  to support a new version, and without this proxy nobody could test the commands and the chat there until then. */
+export class VersionTranslator extends MinecraftProcess {
+  javaOptions = ['-Xmx512M']
+  stopCommand = 'stop'
+  ready = /Binding proxy server to/
+
+  static async create (jar, server) {
+    const translator = new VersionTranslator(jar, await mkdtemp(join(tmpdir(), 'mypermissions-viaproxy-')), await freePort())
+    translator.options = ['cli', '--bind-address', `127.0.0.1:${translator.port}`, '--backend-address', `127.0.0.1:${server.port}`]
+    return translator
   }
 }
