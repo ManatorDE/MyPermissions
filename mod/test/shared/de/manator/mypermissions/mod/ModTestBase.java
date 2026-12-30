@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -200,15 +201,59 @@ public abstract class ModTestBase {
 		assertTrue(lines.stream().anyMatch(line -> line.contains(expected)), () -> expected + " isn't in " + lines);
 	}
 
-	/** Goes through the step of the login and returns if it worked */
-	protected boolean configure(PlayerId id) {
+	/** Somebody who is about to join */
+	protected ServerConfigurationPacketListenerImpl connection(PlayerId id) {
 		ServerConfigurationPacketListenerImpl connection = mock(ServerConfigurationPacketListenerImpl.class);
 		when(connection.getOwner()).thenReturn(new GameProfile(id.id(), id.name()));
+		when(connection.isAcceptingMessages()).thenReturn(true);
+		return connection;
+	}
+
+	/** Goes through the step of the login and returns if it worked */
+	protected boolean configure(PlayerId id) {
+		ServerConfigurationPacketListenerImpl connection = connection(id);
 		List<Object> done = new ArrayList<>();
 		doAnswer(call -> done.add("disconnected")).when(connection).disconnect(any(Component.class));
 		mod.login(connection, () -> done.add("completed"));
 		await("the end of the login", () -> !done.isEmpty());
 		return done.getFirst().equals("completed");
+	}
+
+	/** What Minecraft uses for commands that a player types */
+	private record PlayerSource(ServerPlayer player) implements CommandSource {
+		@Override
+		public void sendSystemMessage(Component message) {
+			// Nobody reads it
+		}
+
+		@Override
+		public boolean acceptsSuccess() {
+			return true;
+		}
+
+		@Override
+		public boolean acceptsFailure() {
+			return true;
+		}
+
+		@Override
+		public boolean shouldInformAdmins() {
+			return false;
+		}
+	}
+
+	/** A simulated source has no fields yet */
+	private static void setOwner(CommandSourceStack source, ServerPlayer player) {
+		try {
+			for (Field field : CommandSourceStack.class.getDeclaredFields()) {
+				if (field.getType() == CommandSource.class) {
+					field.setAccessible(true);
+					field.set(source, new PlayerSource(player));
+				}
+			}
+		} catch (IllegalAccessException e) {
+			throw new AssertionError(e);
+		}
 	}
 
 	protected ServerPlayer join(PlayerId id) {
@@ -217,6 +262,7 @@ public abstract class ModTestBase {
 		when(player.getUUID()).thenReturn(id.id());
 		when(player.getScoreboardName()).thenReturn(id.name());
 		CommandSourceStack source = TestLoader.source(player, id, server);
+		setOwner(source, player);
 		when(player.createCommandSourceStack()).thenReturn(source);
 		online.add(player);
 		mod.join(player);

@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import com.mojang.brigadier.CommandDispatcher;
@@ -100,7 +101,7 @@ public final class ServerMod {
 	 * @param done Continues with the login. It isn't called if nobody knows which permissions the player has.
 	 */
 	public void login(ServerConfigurationPacketListenerImpl connection, Runnable done) {
-		load(Game.getId(connection), loaded -> {
+		load(Game.getId(connection), connection::isAcceptingMessages, loaded -> {
 			if (loaded) {
 				done.run();
 			} else {
@@ -153,13 +154,17 @@ public final class ServerMod {
 	/**
 	 * Loads a player who is about to join
 	 * @param id The player
-	 * @param done Runs on the main thread. It gets false if nobody knows which permissions the player has.
+	 * @param connected Tells if the player still waits. Otherwise nobody would forget the player again.
+	 * @param done Runs on the main thread, if the player still waits. It gets false if nobody knows which permissions the player has.
 	 */
-	private void load(PlayerId id, Consumer<Boolean> done) {
+	private void load(PlayerId id, BooleanSupplier connected, Consumer<Boolean> done) {
 		// It can wait for the database
 		platform.runAsync(() -> {
 			boolean loaded = core.isReady() && core.getPlayerHandler().prepare(id.id(), id.name());
 			platform.runOnMainThread(() -> {
+				if (!connected.getAsBoolean()) {
+					return;
+				}
 				if (loaded) {
 					core.playerConnected(new ModPlayer(platform, id));
 					platform.getUpdater().prepare(id);

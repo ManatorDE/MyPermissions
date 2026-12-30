@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,9 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.ArgumentCommandNode;
 
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 
 /**
  * The whole mod on a simulated server. The tests in e2e use real ones.
@@ -50,6 +53,18 @@ class ServerModTest extends ModTestBase {
 		assertFalse(dispatcher.getRoot().getChild("group").canUse(source));
 		run("permissions add Steve mypermissions.admin");
 		assertTrue(dispatcher.getRoot().getChild("group").canUse(source));
+	}
+
+	/** Command blocks and data packs can run commands as any player with /execute as */
+	@Test
+	void commandsRunAsAnAdminNeedTheirOwnPermission() {
+		ServerPlayer steve = join(STEVE);
+		when(steve.getName()).thenReturn(Component.literal("Steve"));
+		when(steve.getDisplayName()).thenReturn(Component.literal("Steve"));
+		run("permissions add Steve mypermissions.admin");
+
+		assertFalse(dispatcher.getRoot().getChild("group").canUse(console(false).withEntity(steve)));
+		assertTrue(dispatcher.getRoot().getChild("group").canUse(console(true).withEntity(steve)));
 	}
 
 	@Test
@@ -197,6 +212,20 @@ class ServerModTest extends ModTestBase {
 		mod.loginEnded(STEVE.id());
 
 		assertNull(platform.getUpdater().getPermissions(STEVE.id()));
+	}
+
+	@Test
+	void loginsThatEndWhileLoadingAreForgotten() {
+		ServerConfigurationPacketListenerImpl connection = connection(STEVE);
+		AtomicBoolean completed = new AtomicBoolean();
+		mod.login(connection, () -> completed.set(true));
+		when(connection.isAcceptingMessages()).thenReturn(false);
+		mod.loginEnded(STEVE.id());
+
+		runTasks();
+
+		assertNull(platform.getUpdater().getPermissions(STEVE.id()));
+		assertFalse(completed.get());
 	}
 
 	@Test
