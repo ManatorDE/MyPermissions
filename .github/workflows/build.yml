@@ -10,10 +10,11 @@ on:
     branches: [main, beta, alpha, development]
   workflow_dispatch:
 
-# Two merges into the same branch must not publish at the same time, or both would get the same version
+# Two merges into the same branch must not publish at the same time, or both would get the same version.
+# A new commit in a pull request stops the run for the previous one.
 concurrency:
-  group: build-${{ github.event_name == 'pull_request' && github.run_id || github.ref }}
-  cancel-in-progress: false
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -55,7 +56,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-          cache: gradle
+
+      # Also contains the Minecraft versions that ForgeGradle puts together, which takes about 10 minutes.
+      # checks.yml and codeql.yml use the same cache, and gradle-cache.yml fills it for new pull requests.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle', '**/gradle-wrapper.properties', 'gradle/*.versions.toml') }}
+          restore-keys: gradle-
 
       - name: Build
         env:

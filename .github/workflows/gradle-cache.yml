@@ -1,0 +1,46 @@
+name: Gradle cache
+
+# Pull requests can only use caches from their own runs and from the branch they go to. build.yml doesn't run for
+# multi-module, so this fills its cache. It can be removed when multi-module is merged into development.
+on:
+  push:
+    branches: [multi-module]
+    paths:
+      - "**/*.gradle"
+      - "**/gradle-wrapper.properties"
+      - gradle/*.versions.toml
+      - .github/workflows/gradle-cache.yml
+  workflow_dispatch:
+
+concurrency:
+  group: gradle-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+
+      # The same as in build.yml
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle', '**/gradle-wrapper.properties', 'gradle/*.versions.toml') }}
+          restore-keys: gradle-
+
+      # Needs everything that build.yml needs, too
+      - run: ./gradlew assemble test spotbugsMain
