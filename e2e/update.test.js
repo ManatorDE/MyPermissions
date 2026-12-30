@@ -89,6 +89,7 @@ test('a server uses the older version', async () => {
   await server.command('op Alex', 'Alex a server operator')
   await server.command('group addplayer Kai Staff', 'Added Kai to the group Staff!')
   await server.command('excludefromdefault Kai true', 'was excluded from the default group!')
+  await server.command('group removeplayer Kai Player', 'Removed Kai from the group Player!')
 
   await eventually('Kai to be an operator', () => isOperator('Kai'))
   await eventually('Steve to change the color', async () => {

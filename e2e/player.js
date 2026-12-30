@@ -19,7 +19,10 @@ export function createPlayer (username, server, version) {
 /** Lets a player join a server or a proxy */
 export async function join (username, server, version) {
   const player = createPlayer(username, server, version)
-  await eventually(`${username} to join`, () => player.entity, 60_000)
+  await eventually(`${username} to join`, () => player.entity, 60_000).catch(error => {
+    const lines = [...server.lines.slice(-20), ...(server.translator?.lines.slice(-20) ?? [])]
+    throw new Error(`${error.message}. The last lines are:\n${lines.join('\n')}`)
+  })
   return player
 }
 
