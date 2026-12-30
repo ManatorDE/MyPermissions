@@ -9,7 +9,8 @@
 //   FABRIC_API_JAR   only for Fabric: the Fabric API for the version of the server
 //   LEGACY_API_JAR   only for Fabric: fabric-permissions-api, which some mods use instead of the API of Fabric. Without it, its
 //                    test is skipped. Minecraft 1.21 always needs it, because there is no other API.
-//   PLAYER_VERSION   the Minecraft version for the player. Without it, a simple player joins that can't type anything.
+//   PLAYER_VERSION   the Minecraft version for the player
+//   VIA_PROXY_JAR    ViaProxy, only needed if the server has a newer Minecraft version than PLAYER_VERSION
 //   DATABASE         the address of an empty MariaDB or MySQL database, for example localhost:3306/test, with
 //                    DATABASE_USER and DATABASE_PASSWORD. Without it, the test with a database is skipped.
 import assert from 'node:assert/strict'
@@ -17,15 +18,13 @@ import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 
-import mineflayer from 'mineflayer'
-
-import { joinRaw } from './raw-player.js'
+import { createPlayer, type } from './player.js'
 import { eventually, FabricServer, ForgeServer, NeoForgeServer, WEB_PASSWORD, WEB_USER } from './server.js'
 
-const { SERVER_TYPE, SERVER_JAR, FABRIC_API_JAR, MOD_JAR, TEST_MOD_JAR, LEGACY_API_JAR, PLAYER_VERSION, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
+const { SERVER_TYPE, SERVER_JAR, FABRIC_API_JAR, MOD_JAR, TEST_MOD_JAR, LEGACY_API_JAR, PLAYER_VERSION, VIA_PROXY_JAR, DATABASE, DATABASE_USER, DATABASE_PASSWORD } = process.env
 const Server = { fabric: FabricServer, forge: ForgeServer, neoforge: NeoForgeServer }[SERVER_TYPE]
 assert.ok(Server, 'SERVER_TYPE has to be fabric, forge or neoforge')
-assert.ok(SERVER_JAR && MOD_JAR && TEST_MOD_JAR, 'SERVER_JAR, MOD_JAR and TEST_MOD_JAR have to be set')
+assert.ok(SERVER_JAR && MOD_JAR && TEST_MOD_JAR && PLAYER_VERSION, 'SERVER_JAR, MOD_JAR, TEST_MOD_JAR and PLAYER_VERSION have to be set')
 assert.ok(SERVER_TYPE !== 'fabric' || FABRIC_API_JAR, 'FABRIC_API_JAR has to be set')
 
 const results = resolve('results')
@@ -37,7 +36,6 @@ const HOME = forge || onlyLegacy ? 'testmod.command.home' : 'testmod:command/hom
 // Forge and NeoForge don't tell mods if a permission isn't set, they get the default of the test mod
 const NOT_SET = forge ? 'FALSE' : 'DEFAULT'
 const withBothApis = { skip: LEGACY_API_JAR && !onlyLegacy ? false : 'there is only one API' }
-const withChat = { skip: PLAYER_VERSION ? false : 'the player does not support this Minecraft version yet' }
 
 let server
 let steve
@@ -51,19 +49,8 @@ function hasFilterProblem (lines) {
 async function join (attempts = 5) {
   const start = server.lines.length
   const failed = () => hasFilterProblem(server.lines.slice(start))
-  if (!PLAYER_VERSION) {
-    steve = { quit: await joinRaw(server.port, 'Steve') }
-  } else {
-    steve = mineflayer.createBot({ host: '127.0.0.1', port: server.port, username: 'Steve', auth: 'offline', version: PLAYER_VERSION })
-    steve.received = []
-    steve.on('messagestr', message => {
-      steve.received.push(message)
-      server.lines.push(`[player] received: ${message}`)
-    })
-    steve.on('error', error => server.lines.push(`[player] ${error}`))
-    steve.on('kicked', reason => server.lines.push(`[player] kicked: ${JSON.stringify(reason)}`))
-    await eventually('Steve to join', () => steve.entity || failed(), 60_000)
-  }
+  steve = createPlayer('Steve', server, PLAYER_VERSION)
+  await eventually('Steve to join', () => steve.entity || failed(), 60_000)
   await eventually('the join message', () => server.lines.slice(start).some(line => line.includes('joined the game')) || failed())
   if (attempts > 1 && failed()) {
     steve.quit()
@@ -85,28 +72,24 @@ async function permission (answer) {
   })
 }
 
-/** Types a command as the player and waits for the first of the given answers. Returns the one that came. */
-async function type (command, ...answers) {
-  const start = steve.received.length
-  steve.chat(command)
-  return eventually(`an answer to "${command}"`, () => answers.find(answer => steve.received.slice(start).some(text => text.includes(answer))))
-}
-
-const UNKNOWN = 'Unknown or incomplete command'
+const UNKNOWN = /Unknown or incomplete command/
 // Mods for Forge check the permission when somebody uses the command
-const BLOCKED = forge ? 'You are not allowed to do that' : UNKNOWN
+const BLOCKED = forge ? /You are not allowed to do that/ : UNKNOWN
+const HOME_ANSWER = /Welcome home/
+const SPAWN_ANSWER = /Welcome to the spawn/
+const DEFAULT_GROUP = /The default group is/
 
 before(async () => {
   await mkdir(results, { recursive: true })
   const mods = [FABRIC_API_JAR, MOD_JAR, TEST_MOD_JAR, LEGACY_API_JAR].filter(Boolean).map(jar => resolve(jar))
   server = await Server.create(resolve(SERVER_JAR), mods)
   await server.start()
+  if (VIA_PROXY_JAR) await server.startTranslator(resolve(VIA_PROXY_JAR))
 })
 
 after(async () => {
   steve?.quit()
-  await server?.stop().catch(error => server.lines.push(String(error)))
-  await server?.saveLog(resolve(results, 'server.log'))
+  await server?.finish(results, 'server')
 })
 
 describe('commands', () => {
@@ -158,17 +141,17 @@ describe('player without mods', () => {
     })
   })
 
-  test('commands of other mods need the permission', withChat, async () => {
-    assert.equal(await type('/testhome', 'Welcome home', BLOCKED), 'Welcome home')
-    assert.equal(await type('/testspawn', 'Welcome to the spawn', BLOCKED), 'Welcome to the spawn')
+  test('commands of other mods need the permission', async () => {
+    assert.equal(await type(steve, '/testhome', HOME_ANSWER, BLOCKED), HOME_ANSWER)
+    assert.equal(await type(steve, '/testspawn', SPAWN_ANSWER, BLOCKED), SPAWN_ANSWER)
     await server.command('permissions negate Steve testmod.command.spawn', 'testmod.command.spawn')
-    await eventually('/testspawn to be blocked', async () => await type('/testspawn', 'Welcome to the spawn', BLOCKED) === BLOCKED)
+    await eventually('/testspawn to be blocked', async () => await type(steve, '/testspawn', SPAWN_ANSWER, BLOCKED) === BLOCKED)
   })
 
-  test('can only use the commands of MyPermissions with the permission', withChat, async () => {
-    assert.equal(await type('/group getdefault', 'The default group is', UNKNOWN), UNKNOWN)
+  test('can only use the commands of MyPermissions with the permission', async () => {
+    assert.equal(await type(steve, '/group getdefault', DEFAULT_GROUP, UNKNOWN), UNKNOWN)
     await server.command('group add Admin mypermissions.admin', 'was added to the group Admin!')
-    await eventually('Steve to use the command', async () => await type('/group getdefault', 'The default group is', UNKNOWN) !== UNKNOWN)
+    await eventually('Steve to use the command', async () => await type(steve, '/group getdefault', DEFAULT_GROUP, UNKNOWN) !== UNKNOWN)
 
     assert.deepEqual((await steve.tabComplete('/group removeplayer Steve A')).map(match => match.match), ['Admin'])
   })
@@ -177,7 +160,7 @@ describe('player without mods', () => {
     await server.command('team list Admin', 'Steve')
   })
 
-  test('is shown with the prefix', withChat, async () => {
+  test('is shown with the prefix', async () => {
     await eventually('the prefix above the head', () => steve.teamMap.Steve?.prefix?.toString() === '[Admin]')
     await eventually('the prefix in the player list', () => steve.players.Steve?.displayName?.toString().startsWith('[Admin]'))
     steve.chat('hello')

@@ -11,7 +11,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.tree.CommandNode;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
@@ -60,18 +59,11 @@ public abstract class ModPermissions {
 	}
 
 	/**
-	 * Gets who can use the commands of MyPermissions. If the permission isn't set, everybody who can give OP
-	 * can use them. Asking for the level instead is different in every version of Minecraft. The permission
-	 * of a player doesn't count for others who use /execute as.
+	 * Gets who can use the commands of MyPermissions. How Minecraft wants to know it depends on the version.
 	 * @param dispatcher All commands of the server
 	 * @return The check
 	 */
-	protected Predicate<CommandSourceStack> isAdmin(CommandDispatcher<CommandSourceStack> dispatcher) {
-		return source -> get(CommandOwner.isPlayer(source) ? find(source) : null, ADMIN_NAME).orElseGet(() -> {
-			CommandNode<CommandSourceStack> op = dispatcher.getRoot().getChild("op");
-			return op != null && op.canUse(source);
-		});
-	}
+	protected abstract Predicate<CommandSourceStack> isAdmin(CommandDispatcher<CommandSourceStack> dispatcher);
 
 	/**
 	 * Checks a permission like a mod would do it

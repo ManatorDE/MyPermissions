@@ -352,7 +352,7 @@ The finished plugin is `spigot/build/libs/MyPermissions-<version>.jar`, the one 
 - `fabric`, `fabric-1.21.1` and `fabric-1.21.9` are the mods for Fabric servers with Minecraft 26, 1.21.1 to 1.21.8 and 1.21.9 to 1.21.11. Their JARs contain `core` and `web`.
 - `forge`, `forge-1.21.1`, `forge-1.21.6` and `forge-1.21.9` are the mods for Forge servers with Minecraft 1.21.11 and newer, 1.21.1 to 1.21.5, 1.21.6 to 1.21.8 and 1.21.9 to 1.21.10. Their JARs contain `core` and `web`, too.
 - `neoforge`, `neoforge-1.21.1` and `neoforge-1.21.9` are the mods for NeoForge servers with Minecraft 1.21.11 and newer, 1.21.1 to 1.21.8 and 1.21.9 to 1.21.10. Their JARs contain `core` and `web`, too.
-  - Everything that a server with mods needs, no matter which mod loader it has, is in the folder `mod` and gets built for each of them. `mod/main/shared` never uses anything of a mod loader, and what differs between versions of Minecraft is in the class `Game` in the other folders. The tests in `mod/test` work the same way.
+  - Everything that a server with mods needs, no matter which mod loader it has, is in the folder `mod` and gets built for each of them. `mod/main/shared` never uses anything of a mod loader, and what differs between versions of Minecraft is in the class `Game` in the other folders. `mod/main/1.21` is for all modules with `game = '1.21.…'`. The tests in `mod/test` work the same way.
   - `mod/commands` decides who can use the commands of MyPermissions since Minecraft 1.21.11. Only Forge and NeoForge need it, because Fabric has an own check for that.
   - `fabric/src/shared` connects it with Fabric, and both modules for 1.21 share `fabric-1.21.1/src/shared`. Tests that need Fabric are in `sharedTest`.
   - `forge/src/shared` does the same for Forge. The events of Forge are different since 1.21.6, these are in `forge/src/eventbus7`.
@@ -371,7 +371,7 @@ Every module has a small `build.gradle`. What they have in common is in `buildSr
 - [SpotBugs](https://spotbugs.github.io/) with rules for security problems. Accepted findings are in `spotbugs-exclude.xml`.
 - a check that the tests cover at least 90 % of the lines and 80 % of the branches, for all modules together and for each module of a mod loader alone. Without that, nothing can be published. The report for all modules together is `build/reports/jacoco/testCodeCoverageReport/html/index.html`.
 
-The end-to-end tests in `e2e` install the finished plugin on a real Paper or Folia server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR, or a [Folia](https://papermc.io/downloads/folia) JAR together with `SERVER_TYPE=folia`. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
+The end-to-end tests in `e2e` install the finished plugin on a real Paper or Folia server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR, a Spigot JAR (`.github/scripts/build-spigot.sh` builds one) or a [Folia](https://papermc.io/downloads/folia) JAR together with `SERVER_TYPE=folia`. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
 
 ```
 cd e2e
@@ -380,6 +380,10 @@ npx playwright install chromium
 SERVER_JAR=paper.jar PLUGIN_JAR=../spigot/build/libs/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm test
 ```
 
+mineflayer, which simulates the player, supports new Minecraft versions late. Until then, use its newest version as `PLAYER_VERSION` and let [ViaProxy](https://github.com/ViaVersion/ViaProxy) translate: `.github/scripts/download-viaproxy.sh viaproxy.jar` downloads it, and all tests use it with `VIA_PROXY_JAR=viaproxy.jar`.
+
+`npm run test:update` updates a Paper server from an older version of the plugin and checks that groups, players, settings and OP stay. It needs `OLD_PLUGIN_JAR` in addition, see `update.test.js`.
+
 The tests for Velocity also need a [Velocity](https://papermc.io/downloads/velocity) JAR. They start the proxy with a Paper server behind it:
 
 ```
@@ -387,25 +391,25 @@ PROXY_JAR=velocity.jar SERVER_JAR=paper.jar VELOCITY_PLUGIN_JAR=../velocity/buil
   PLUGIN_JAR=../spigot/build/libs/MyPermissions-<version>.jar PLAYER_VERSION=<Minecraft version> npm run test:velocity
 ```
 
-The tests for Fabric need the [launcher of a Fabric server](https://fabricmc.net/use/server/) and the Fabric API. `.github/scripts/download-fabric.sh` downloads both. For Minecraft 1.21, they also need `LEGACY_API_JAR`, see `mods.test.js`. Without `PLAYER_VERSION`, a simple player joins that works with every version, but can't type anything:
+The tests for Fabric need the [launcher of a Fabric server](https://fabricmc.net/use/server/) and the Fabric API. `.github/scripts/download-fabric.sh` downloads both. For Minecraft 1.21, they also need `LEGACY_API_JAR`, see `mods.test.js`. An example:
 
 ```
 SERVER_TYPE=fabric SERVER_JAR=fabric-server.jar FABRIC_API_JAR=fabric-api.jar TEST_MOD_JAR=../fabric/build/libs/testmod.jar \
-  MOD_JAR=../fabric/build/libs/MyPermissions-Fabric-<version>.jar npm run test:mods
+  MOD_JAR=../fabric/build/libs/MyPermissions-Fabric-<version>.jar PLAYER_VERSION=<Minecraft version> npm run test:mods
 ```
 
 The same tests run on Forge. `.github/scripts/install-forge.sh` installs a server:
 
 ```
 SERVER_TYPE=forge SERVER_JAR=<folder of the server>/forge-<Forge version>-shim.jar TEST_MOD_JAR=../forge/build/libs/testmod.jar \
-  MOD_JAR=../forge/build/libs/MyPermissions-Forge-<version>.jar npm run test:mods
+  MOD_JAR=../forge/build/libs/MyPermissions-Forge-<version>.jar PLAYER_VERSION=<Minecraft version> npm run test:mods
 ```
 
 And on NeoForge, with `.github/scripts/install-neoforge.sh`:
 
 ```
 SERVER_TYPE=neoforge SERVER_JAR=<folder of the server>/libraries/net/neoforged/neoforge/<NeoForge version>/unix_args.txt \
-  TEST_MOD_JAR=../neoforge/build/libs/testmod.jar MOD_JAR=../neoforge/build/libs/MyPermissions-NeoForge-<version>.jar npm run test:mods
+  TEST_MOD_JAR=../neoforge/build/libs/testmod.jar MOD_JAR=../neoforge/build/libs/MyPermissions-NeoForge-<version>.jar PLAYER_VERSION=<Minecraft version> npm run test:mods
 ```
 
 The tests in `web/src/test/web` open every page of the web interface in a browser and search for accessibility problems. They use a simulated server with example data, which is also handy to look at the web interface while you change it. It runs on `http://localhost:8080`, log in with `admin` and `preview`:
@@ -449,12 +453,12 @@ Changes usually go from `development` to `alpha`, then to `beta` and `main`, but
 
 1. Raise the version in `gradle.properties` and `spigot/src/main/resources/plugin.yml`, once for each stable version.
 2. Add a section `## <version>` to `CHANGELOG.md`. Alpha and beta versions use the same section, so keep it up to date.
-3. For new Minecraft versions, extend `.github/builds.json` and the versions of the `e2e` job in `.github/workflows/build.yml`. `builds.json` lists each published JAR with its platforms and Minecraft versions. `curseforge` is the ID of the project on CurseForge: 269115 for plugins, 1917508 for mods. Leave it out if a JAR only goes to Modrinth. Mods that a JAR needs are listed in `requires`, for example `["fabric-api"]`. For Fabric, Forge and NeoForge, also change the versions in `gradle/libs.versions.toml`, the `build.gradle` of the module and the `e2e-fabric`, `e2e-forge` or `e2e-neoforge` job.
+3. For new Minecraft versions, extend `.github/builds.json` and the versions of the `e2e` job in `.github/workflows/build.yml`. Also update ViaProxy in `.github/scripts/download-viaproxy.sh`, and let the job use it with `translate: true` as long as mineflayer does not know the version. `builds.json` lists each published JAR with its platforms and Minecraft versions. `curseforge` is the ID of the project on CurseForge: 269115 for plugins, 1917508 for mods. Leave it out if a JAR only goes to Modrinth. Mods that a JAR needs are listed in `requires`, for example `["fabric-api"]`. For Fabric, Forge and NeoForge, also change the versions in `gradle/libs.versions.toml`, the `build.gradle` of the module and the `e2e-fabric`, `e2e-forge` or `e2e-neoforge` job.
 4. If features or commands changed, update `website/mypermissions.json`. It is the entry on dev.manator.org.
 5. For `alpha` and `beta`, describe the known risks of the version in `.github/discord/known-risks.md`. They are part of the message on Discord. The texts of the messages are in the same folder, one file for each channel.
 6. Merge into `alpha`, `beta` or `main`.
 
-After publishing, the version is announced on Discord and entered on dev.manator.org. A version published on CurseForge gets the Git tag `v<version>`. Don't delete these tags, because the pipeline finds the next number with them.
+After publishing, the version is announced on Discord and entered on dev.manator.org. A new alpha or beta replaces the message of the previous one on Discord. A version published on CurseForge gets the Git tag `v<version>`. Don't delete these tags, because the pipeline finds the next number with them.
 
 Nothing is published if:
 

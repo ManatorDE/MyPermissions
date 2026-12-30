@@ -28,6 +28,7 @@ def folder = rootProject.file('mod')
 sourceSets {
 	main {
 		java.srcDirs "$folder/main/shared", mod.game.map { "$folder/main/$it" }
+		java.srcDirs mod.game.map { it == '26' ? [] : ["$folder/main/1.21"] }
 		resources.srcDir "$folder/resources"
 	}
 	test {

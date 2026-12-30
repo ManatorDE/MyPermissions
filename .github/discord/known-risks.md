@@ -9,7 +9,9 @@ The section of a version is part of the Discord message for its alpha and beta v
 
 ## 2.0.0
 
+- **Update from alpha.1:** its web interface has a security hole. Anybody who can reach the port can fill the disk without a login. Update, or turn the web interface off.
+- **Web interface:** it has no HTTPS of its own. Don't open its port to the internet.
 - **Changed rights:** `/mp migrate confirm` changes which group decides if two groups disagree. Read the preview of `/mp migrate` first.
 - **LuckPerms import:** not tested with the export of a real server yet
 - **Shared database:** only tested automatically, not on several live servers over a longer time
-- **Large servers:** the speed with hundreds of players online has not been measured yet
+- **Large servers:** the speed was only measured on a simulated server with 300 players, not on a real one
