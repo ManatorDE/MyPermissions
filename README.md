@@ -2,7 +2,7 @@
 
 MyPermissions is a permissions plugin for Spigot, Paper and Folia servers, for Fabric, Forge and NeoForge servers, and for the proxy Velocity. You manage permissions, groups, prefixes and suffixes with commands, an in-game menu or a web interface.
 
-This README describes version 2.0.0.
+This README describes version 2.1.0.
 
 ## Features
 
@@ -369,7 +369,7 @@ Every module has a small `build.gradle`. What they have in common is in `buildSr
 - unit tests in `src/test` of each module, in `spigot` also tests on the simulated server of [MockBukkit](https://mockbukkit.org/)
 - the tests of the database. They use a database in the memory, or a real one if `TEST_DATABASE` has its address, for example `localhost:3306/test`, with `TEST_DATABASE_USER` and `TEST_DATABASE_PASSWORD`. **They delete all tables of MyPermissions in it.**
 - [SpotBugs](https://spotbugs.github.io/) with rules for security problems. Accepted findings are in `spotbugs-exclude.xml`.
-- a check that the test coverage doesn't drop below the limit in `mypermissions.module.gradle`. Every module has to reach it with its own tests. The report for all modules together is `build/reports/jacoco/testCodeCoverageReport/html/index.html`.
+- a check that the tests cover at least 90 % of the lines and 80 % of the branches, for all modules together and for each module of a mod loader alone. Without that, nothing can be published. The report for all modules together is `build/reports/jacoco/testCodeCoverageReport/html/index.html`.
 
 The end-to-end tests in `e2e` install the finished plugin on a real Paper or Folia server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR, or a [Folia](https://papermc.io/downloads/folia) JAR together with `SERVER_TYPE=folia`. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
 
@@ -437,15 +437,30 @@ A placeholder looks like `{{name}}`. Values are escaped automatically, and a mis
 
 ### Publishing a version
 
-GitHub Actions publishes a new version on CurseForge and Modrinth when it is merged into `main` and all tests succeed. The JARs for Fabric, Forge, NeoForge and Velocity are only built, not published yet. The steps are:
+GitHub Actions publishes on CurseForge and Modrinth when something is merged into one of these branches. All tests and checks run again before that, also those for security, dependencies and the web interface. If one of them fails, nothing is published.
 
-1. Raise the `version` in `gradle.properties` and the version in `spigot/src/main/resources/plugin.yml`.
-2. Add a section `## <version>` to `CHANGELOG.md`.
-3. For new Minecraft versions, extend `GAME_VERSIONS` and the versions of the `e2e` job in `.github/workflows/build.yml`. For Fabric, these are the versions in `gradle/libs.versions.toml`, the `build.gradle` of the module and the `e2e-fabric` job. For Forge, the same applies to the `e2e-forge` job, and for NeoForge to the `e2e-neoforge` job.
+| Branch | Channel | Published version |
+| --- | --- | --- |
+| `main` | Stable | `2.0.0`, the version from `gradle.properties` |
+| `beta` | Beta | `2.0.0-beta.1`, `2.0.0-beta.2` and so on |
+| `alpha` | Alpha | `2.0.0-alpha.1`, `2.0.0-alpha.2` and so on |
+
+Changes usually go from `development` to `alpha`, then to `beta` and `main`, but you can skip a branch. The version in the files stays `2.0.0` everywhere, the pipeline adds the rest itself.
+
+1. Raise the version in `gradle.properties` and `spigot/src/main/resources/plugin.yml`, once for each stable version.
+2. Add a section `## <version>` to `CHANGELOG.md`. Alpha and beta versions use the same section, so keep it up to date.
+3. For new Minecraft versions, extend `.github/builds.json` and the versions of the `e2e` job in `.github/workflows/build.yml`. `builds.json` lists each published JAR with its platforms and Minecraft versions. `curseforge` is the ID of the project on CurseForge: 269115 for plugins, 1917508 for mods. Leave it out if a JAR only goes to Modrinth. Mods that a JAR needs are listed in `requires`, for example `["fabric-api"]`. For Fabric, Forge and NeoForge, also change the versions in `gradle/libs.versions.toml`, the `build.gradle` of the module and the `e2e-fabric`, `e2e-forge` or `e2e-neoforge` job.
 4. If features or commands changed, update `website/mypermissions.json`. It is the entry on dev.manator.org.
-5. Merge into `main`.
+5. For `alpha` and `beta`, describe the known risks of the version in `.github/discord/known-risks.md`. They are part of the message on Discord. The texts of the messages are in the same folder, one file for each channel.
+6. Merge into `alpha`, `beta` or `main`.
 
-A version published on CurseForge gets the Git tag `v<version>`. Versions that a site already has are not published there again. After publishing, the version is announced on Discord if the repository secret `DISCORD_WEBHOOK_URL` is set.
+After publishing, the version is announced on Discord and entered on dev.manator.org. A version published on CurseForge gets the Git tag `v<version>`. Don't delete these tags, because the pipeline finds the next number with them.
+
+Nothing is published if:
+
+- `main` has a version that is already published
+- the stable version is already published, so `alpha` and `beta` need a higher one
+- `alpha` or `beta` only got changes to tests, workflows or documentation
 
 ### Changing the plugin description
 

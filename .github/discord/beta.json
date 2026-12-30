@@ -1,0 +1,23 @@
+{
+  "content": "@everyone 🧪 **MyPermissions {version}** is ready for testing! This is a **beta**, not a finished release.",
+  "allowed_mentions": { "parse": ["everyone"] },
+  "embeds": [
+    {
+      "title": "⚠️ Beta version: medium risk",
+      "description": "All planned features are in, but details can still change and bugs are likely. A bug in a permissions plugin can give players rights they shouldn't have, or take rights away.\n\n**Before you install it**\n- Try it on a test server first\n- Back up the folder `plugins/MyPermissions`, and the database if you use one\n- Check the rights of your most important groups afterwards\n\n**Known risks in this version**\n{risks}",
+      "color": 16705372
+    },
+    {
+      "title": "What will change in MyPermissions {base}",
+      "url": "{site}",
+      "description": "{changes}",
+      "color": 16705372,
+      "fields": [
+        { "name": "Modrinth", "value": "[Download beta]({modrinth})", "inline": true },
+        { "name": "CurseForge", "value": "{curseforge}", "inline": true },
+        { "name": "Plugin page", "value": "[dev.manator.org]({site})", "inline": true },
+        { "name": "Found a bug?", "value": "[Report it]({issues})", "inline": true }
+      ]
+    }
+  ]
+}

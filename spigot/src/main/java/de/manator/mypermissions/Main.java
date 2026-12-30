@@ -154,6 +154,9 @@ public class Main extends JavaPlugin {
 		if (updater != null) {
 			updater.stop();
 		}
+		if (core == null || getGroupHandler() == null) {
+			return; // The plugin couldn't start, for example because the config.yml can't be read
+		}
 		getLogger().info("Resetting scoreboard...");
 		getGroupHandler().getGroups().forEach(group -> removeTeam(group.getName()));
 		getLogger().info("Scoreboard reset!");

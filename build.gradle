@@ -37,6 +37,26 @@ tasks.named('testCodeCoverageReport') {
 	})
 }
 
+// The tests of one module often use the code of another one, so the limit is for all modules together
+tasks.register('testCodeCoverageVerification', JacocoCoverageVerification) {
+	def report = tasks.named('testCodeCoverageReport', JacocoReport)
+	executionData.from(report.map { it.executionData })
+	classDirectories.from(report.map { it.classDirectories })
+	violationRules {
+		rule {
+			limit {
+				// Raise these when the coverage grows, never lower them
+				counter = 'LINE'
+				minimum = 0.90
+			}
+			limit {
+				counter = 'BRANCH'
+				minimum = 0.80
+			}
+		}
+	}
+}
+
 tasks.named('check') {
-	dependsOn 'testCodeCoverageReport'
+	dependsOn 'testCodeCoverageReport', 'testCodeCoverageVerification'
 }

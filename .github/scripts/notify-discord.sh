@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Announces a published version on Discord.
+# Announces a published version on Discord. The templates are in .github/discord.
 # Usage: notify-discord.sh <version>
 # Environment: DISCORD_WEBHOOK_URL
 set -euo pipefail
@@ -12,30 +12,37 @@ if [ -z "${DISCORD_WEBHOOK_URL:-}" ]; then
   exit 0
 fi
 
-site="https://dev.manator.org/plugins/minecraft-plugins?plugin=mypermissions"
-modrinth="https://modrinth.com/plugin/mypermissions/versions"
-curseforge="https://www.curseforge.com/minecraft/bukkit-plugins/mypermissions/files"
+channel=$(release_type "$version")
+[ "$channel" != release ] || channel=stable
 
-# The template for all versions. Discord only pings @everyone from "content", not from an embed,
-# and allows 4096 characters in the description.
-message=$(jq -nc --arg version "$version" --arg changelog "$(changelog "$version")" \
-  --arg site "$site" --arg modrinth "$modrinth" --arg curseforge "$curseforge" '
-  ($changelog | sub("^\\s+"; "") | if length > 3900 then .[:3900] + " …" else . end) as $changes
+# Discord allows 4096 characters in a description and 6000 in all embeds together. Alpha and beta
+# messages need some of them for the warnings.
+limit=3900
+[ "$channel" = stable ] || limit=2800
+
+# Fills the placeholders of the template. Longer texts end after the last line that fits.
+message=$(jq -c --arg version "$version" --arg base "${version%%-*}" \
+  --arg changes "$(changelog "$version")" --arg risks "$(risks "$version")" --argjson limit "$limit" --slurpfile builds "$builds" '
+  def shorten($max): sub("^\\s+"; "")
+    | if length > $max then (.[:$max] | sub("\\n[^\\n]*$"; "")) + "\n\n… and more, see the full list on Modrinth" else . end;
+  { paper: "Paper", spigot: "Spigot", folia: "Folia", fabric: "Fabric", forge: "Forge", neoforge: "NeoForge" } as $names
   | {
-    content: "@everyone **MyPermissions \($version)** has been released!",
-    allowed_mentions: { parse: ["everyone"] },
-    embeds: [{
-      title: "What changes in MyPermissions \($version)",
-      url: $site,
-      description: $changes,
-      color: 5763719,
-      fields: [
-        { name: "Modrinth", value: "[Download](\($modrinth))", inline: true },
-        { name: "CurseForge", value: "[Download](\($curseforge))", inline: true },
-        { name: "Plugin page", value: "[dev.manator.org](\($site))", inline: true }
-      ]
-    }]
-  }')
+    $version, $base,
+    changes: ($changes | shorten($limit)),
+    risks: ($risks | shorten(1200)),
+    site: "https://dev.manator.org/plugins/minecraft-plugins?plugin=mypermissions",
+    modrinth: "https://modrinth.com/plugin/mypermissions/versions",
+    curseforge: ([
+      { id: 269115, url: "https://www.curseforge.com/minecraft/bukkit-plugins/mypermissions/files" },
+      { id: 1917508, url: "https://www.curseforge.com/minecraft/mc-mods/mypermissions-for-fabric-forge/files" }
+      | . as $project
+      | [$builds[0][] | select(.curseforge == $project.id) | .platforms[]] | unique
+      | select(length > 0) | map($names[.] // .) | "[\(join(", "))](\($project.url))"
+    ] | join("\n")),
+    issues: "https://github.com/ManatorDE/MyPermissions/issues"
+  } as $values
+  | walk(if type == "string" then gsub("\\{(?<name>[a-z]+)\\}"; $values[.name]) else . end)' \
+  ".github/discord/$channel.json")
 
 response=$(curl -sS --fail-with-body --max-time 60 -H "Content-Type: application/json" \
   --data-binary @- "$DISCORD_WEBHOOK_URL?wait=true" <<< "$message") \

@@ -1,5 +1,9 @@
 package de.manator.mypermissions.storage;
 
+import de.manator.mypermissions.groups.Group;
+import de.manator.mypermissions.players.PlayerData;
+import de.manator.mypermissions.io.FileHandler;
+import java.io.File;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -108,5 +112,79 @@ class DatabasePluginTest extends PluginTest {
 		assertFalse(plugin.isReady());
 		assertTrue(answer("group create Admin").contains("can't be loaded"));
 		assertFalse(Files.exists(plugin.getDataFolder().toPath().resolve("groups/Admin")));
+	}
+
+	/** Runs a copy in the background and returns its answer */
+	private String migrate(String target) throws InterruptedException {
+		console("mp migrate " + target);
+		StringBuilder answers = new StringBuilder();
+		eventually(() -> {
+			for (String line = server.getConsoleSender().nextMessage(); line != null; line = server.getConsoleSender().nextMessage()) {
+				answers.append(line.replaceAll("\u00a7.", "")).append('\n');
+			}
+			return answers.toString().matches("(?s).*(Copied|still uses its old storage).*");
+		});
+		return answers.toString();
+	}
+
+	private void deleteFiles() {
+		FileHandler.removeRecursive(new File(plugin.getDataFolder(), "groups"));
+		FileHandler.removeRecursive(new File(plugin.getDataFolder(), "players"));
+	}
+
+	@Test
+	void movesToTheDatabaseAndBackWithoutLosingAnything() throws Exception {
+		restartWithConfig(config("files", TestDatabase.PASSWORD));
+		console("group create Admin");
+		console("group create Vip");
+		console("group setparent Admin Vip");
+		console("group setprefix Admin \"&c[\u00c4dmin] \"");
+		console("group setrank Admin -3");
+		console("group negate Admin c.d");
+		console("group setdefault Vip");
+		server.addPlayer("Steve");
+		console("group addplayer Steve Admin 30d");
+		console("permissions negate Steve e.f 1d");
+		console("mp setnamecolor Steve &b");
+		List<Group> groups = List.copyOf(plugin.getGroupHandler().getGroups());
+		PlayerData steve = plugin.getPlayerHandler().getData("Steve");
+
+		assertTrue(migrate("database").contains("Copied 2 groups and 1 players"));
+		restartWithConfig(config());
+		assertTrue(migrate("files").contains("There are still files of groups or players"));
+		assertTrue(migrate("database").contains("already says that the database is used"));
+		deleteFiles();
+		assertTrue(migrate("files").contains("Copied 2 groups and 1 players"));
+		restartWithConfig(config());
+
+		assertFalse(plugin.getConfigFile().isDatabaseEnabled());
+		assertEquals(steve, plugin.getPlayerHandler().getData("Steve"));
+		for (Group old : groups) {
+			Group copy = plugin.getGroupHandler().getGroup(old.getName());
+			assertEquals(List.of(String.valueOf(old.getPrefix()), old.getRank(), old.getPermissions(), old.getNegatedPermissions()),
+					List.of(String.valueOf(copy.getPrefix()), copy.getRank(), copy.getPermissions(), copy.getNegatedPermissions()));
+		}
+		assertEquals("Vip", plugin.getGroupHandler().getGroup("Admin").getParent().getName());
+		assertEquals("Vip", plugin.getGroupHandler().getDefault().getName());
+	}
+
+	@Test
+	void doesNotCopyGroupsWithMistakes() throws Exception {
+		restartWithConfig(config("files", TestDatabase.PASSWORD));
+		console("group create Admin");
+		Files.writeString(plugin.getDataFolder().toPath().resolve("groups/Admin/data.yml"), "Name: Admin\nRank: high\n");
+
+		assertTrue(migrate("database").contains("These groups have mistakes in their files: Admin"));
+		assertFalse(plugin.getConfigFile().isDatabaseEnabled());
+		assertTrue(database.createServer().isEmpty());
+	}
+
+	@Test
+	void aWrongPasswordChangesNothing() throws Exception {
+		restartWithConfig(config("files", "wrong"));
+		console("group create Admin");
+
+		assertTrue(migrate("database").contains("The database can't be used"));
+		assertFalse(plugin.getConfigFile().isDatabaseEnabled());
 	}
 }

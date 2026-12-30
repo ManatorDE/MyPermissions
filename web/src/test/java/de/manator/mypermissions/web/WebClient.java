@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -84,6 +85,21 @@ public class WebClient implements AutoCloseable {
 		HttpResponse<String> response = post(path, fields);
 		settle.run();
 		return follow(response);
+	}
+
+	/**
+	 * Reloads all files. The answer waits for the main thread, which is the one of the test.
+	 * 
+	 * @param tick Does what the main thread has to do
+	 */
+	public HttpResponse<String> reload(Runnable tick) throws Exception {
+		CompletableFuture<HttpResponse<String>> response = client.sendAsync(HttpRequest.newBuilder(URI.create(url + "/settings/reload"))
+				.header("Cookie", cookie).timeout(Duration.ofSeconds(10)).POST(BodyPublishers.noBody()).build(), BodyHandlers.ofString());
+		while (!response.isDone()) {
+			tick.run();
+			Thread.sleep(5);
+		}
+		return follow(response.get());
 	}
 
 	public HttpResponse<String> follow(HttpResponse<String> response) throws Exception {

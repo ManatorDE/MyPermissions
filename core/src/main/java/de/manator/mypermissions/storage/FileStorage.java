@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.UnaryOperator;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import de.manator.mypermissions.io.FileHandler;
 import de.manator.mypermissions.players.PlayerData;
@@ -26,6 +28,7 @@ import de.manator.mypermissions.players.PlayerData.Kind;
  */
 public class FileStorage implements Storage {
 
+	private static final Logger LOGGER = Logger.getLogger("MyPermissions");
 	private static final String DATA = "data.yml";
 	private static final String CONFIG = "config.yml";
 	private static final String GROUPS = "groups.yml";
@@ -145,7 +148,14 @@ public class FileStorage implements Storage {
 	}
 
 	private static boolean writeIfChanged(List<String> lines, File file) {
-		return file.exists() && FileHandler.getLines(file).equals(lines) || FileHandler.writeLines(lines, file);
+		try {
+			if (file.exists() && FileHandler.readLines(file).equals(lines)) {
+				return true;
+			}
+		} catch (IOException e) {
+			LOGGER.log(Level.WARNING, "{0} It is written again.", e.getMessage());
+		}
+		return FileHandler.writeLines(lines, file);
 	}
 
 	@Override
@@ -160,29 +170,47 @@ public class FileStorage implements Storage {
 		return name == null ? !defaultFile.exists() || defaultFile.delete() : FileHandler.writeLine(name, defaultFile);
 	}
 
-	@Override
-	public Map<String, PlayerData> readPlayers() throws IOException {
+	private File[] getPlayerFolders() throws IOException {
 		File[] folders = playersFolder.listFiles(File::isDirectory);
 		if (folders == null) {
 			throw new IOException("The folder " + playersFolder + " can't be read.");
 		}
+		return folders;
+	}
+
+	/**
+	 * Leaves out players whose files can't be read. As long as nobody knows them, nothing overwrites their files.
+	 */
+	@Override
+	public Map<String, PlayerData> readPlayers() throws IOException {
 		Map<String, PlayerData> players = new HashMap<>();
-		for (File folder : folders) {
-			players.put(folder.getName(), PlayerFormat.parse(Map.of(Kind.GROUP, readLines(new File(folder, GROUPS))),
-					readLines(new File(folder, CONFIG))));
+		for (File folder : getPlayerFolders()) {
+			try {
+				players.put(folder.getName(), PlayerFormat.parse(Map.of(Kind.GROUP, readLines(new File(folder, GROUPS))),
+						readLines(new File(folder, CONFIG))));
+			} catch (IOException e) {
+				LOGGER.log(Level.SEVERE, "The player {0} is left out until the files are fixed. {1}",
+						new Object[] { folder.getName(), e.getMessage() });
+			}
 		}
 		return players;
 	}
 
 	@Override
 	public Map<String, PlayerData> readCompletePlayers() throws IOException {
-		Map<String, PlayerData> players = readPlayers();
-		players.replaceAll((name, data) -> readPlayer(name));
+		Map<String, PlayerData> players = new HashMap<>();
+		for (File folder : getPlayerFolders()) {
+			try {
+				players.put(folder.getName(), readPlayer(folder.getName()));
+			} catch (IOException e) {
+				throw new IOException("The player " + folder.getName() + " can't be read. " + e.getMessage(), e);
+			}
+		}
 		return players;
 	}
 
 	@Override
-	public PlayerData readPlayer(String name) {
+	public PlayerData readPlayer(String name) throws IOException {
 		File folder = new File(playersFolder, name);
 		if (!folder.isDirectory()) {
 			return null;
@@ -202,8 +230,8 @@ public class FileStorage implements Storage {
 		});
 	}
 
-	private static List<String> readLines(File file) {
-		return file.exists() ? PlayerFormat.clean(FileHandler.getLines(file)) : List.of();
+	private static List<String> readLines(File file) throws IOException {
+		return PlayerFormat.clean(FileHandler.readLines(file));
 	}
 
 	@Override
