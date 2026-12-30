@@ -61,12 +61,13 @@ public abstract class ModPermissions {
 
 	/**
 	 * Gets who can use the commands of MyPermissions. If the permission isn't set, everybody who can give OP
-	 * can use them. Asking for the level instead is different in every version of Minecraft.
+	 * can use them. Asking for the level instead is different in every version of Minecraft. The permission
+	 * of a player doesn't count for others who use /execute as.
 	 * @param dispatcher All commands of the server
 	 * @return The check
 	 */
 	protected Predicate<CommandSourceStack> isAdmin(CommandDispatcher<CommandSourceStack> dispatcher) {
-		return source -> get(find(source), ADMIN_NAME).orElseGet(() -> {
+		return source -> get(CommandOwner.isPlayer(source) ? find(source) : null, ADMIN_NAME).orElseGet(() -> {
 			CommandNode<CommandSourceStack> op = dispatcher.getRoot().getChild("op");
 			return op != null && op.canUse(source);
 		});
