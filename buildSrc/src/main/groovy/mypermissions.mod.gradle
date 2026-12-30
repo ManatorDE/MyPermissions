@@ -56,7 +56,7 @@ tasks.named('processResources') {
 	inputs.property('java', mod.java)
 	inputs.property('game', mod.game)
 	def properties = inputs.properties
-	filesMatching(['fabric.mod.json', '*.mixins.json', 'META-INF/mods.toml']) {
+	filesMatching(['fabric.mod.json', '*.mixins.json', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml']) {
 		expand(properties)
 	}
 }

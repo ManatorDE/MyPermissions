@@ -1,4 +1,4 @@
-// Starts real Paper, Fabric and Forge servers and Velocity proxies with the plugin in a temporary folder and talks to their console.
+// Starts real Paper, Fabric, Forge and NeoForge servers and Velocity proxies with the plugin in a temporary folder and talks to their console.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
@@ -49,9 +49,14 @@ class MinecraftProcess {
     Object.assign(this, { jar, folder, port })
   }
 
+  /** What Java has to start */
+  get launch () {
+    return ['-jar', this.jar]
+  }
+
   async start () {
     const start = this.lines.length
-    this.process = spawn('java', ['-Dterminal.jline=false', '-Dterminal.ansi=false', ...this.javaOptions, '-jar', this.jar, ...this.options],
+    this.process = spawn('java', ['-Dterminal.jline=false', '-Dterminal.ansi=false', ...this.javaOptions, ...this.launch, ...this.options],
       { cwd: this.folder, stdio: ['pipe', 'pipe', 'pipe'] })
     this.exit = once(this.process, 'exit')
     for (const stream of [this.process.stdout, this.process.stderr]) {
@@ -221,6 +226,20 @@ export class ForgeServer extends ModServer {
   static async create (serverJar, modJars) {
     const server = await super.create(serverJar, modJars)
     await symlink(join(dirname(serverJar), 'libraries'), join(server.folder, 'libraries'))
+    return server
+  }
+}
+
+export class NeoForgeServer extends ModServer {
+  /** There is no JAR, but a file with everything that Java needs. Its paths start in the folder of the server. */
+  get launch () {
+    return [`@${this.jar}`]
+  }
+
+  /** The installed server stays as it is, only the libraries are used from there */
+  static async create (argumentsFile, modJars) {
+    const server = await super.create(argumentsFile, modJars)
+    await symlink(argumentsFile.slice(0, argumentsFile.lastIndexOf('/libraries/') + '/libraries'.length), join(server.folder, 'libraries'))
     return server
   }
 }

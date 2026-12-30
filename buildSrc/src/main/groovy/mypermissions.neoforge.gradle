@@ -1,0 +1,30 @@
+// A mod for NeoForge. What all versions have in common is in neoforge/src/shared. ModDevGradle has to be applied first.
+
+plugins {
+	id 'mypermissions.mod'
+}
+
+def shared = rootProject.file('neoforge/src')
+sourceSets {
+	main {
+		java.srcDir "$shared/shared/java"
+		resources.srcDir "$shared/shared/resources"
+	}
+	test {
+		java.srcDir "$shared/sharedTest/java"
+	}
+	testmod {
+		java.srcDir "$shared/testmodShared/java"
+		resources.srcDir "$shared/testmodShared/resources"
+	}
+}
+
+// ModDevGradle adds the repositories for Minecraft. A project with own repositories doesn't get the ones from settings.gradle.
+repositories {
+	mavenCentral()
+}
+
+tasks.named('shadowJar') {
+	// NeoForge doesn't start if two mods have the same package
+	relocate 'fi.iki.elonen', 'de.manator.mypermissions.lib.nanohttpd'
+}

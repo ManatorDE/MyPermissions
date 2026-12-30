@@ -1,7 +1,7 @@
 {
   "required": true,
   "minVersion": "0.8.5",
-  "package": "de.manator.mypermissions.forge.mixin",
+  "package": "de.manator.mypermissions.mod.commands.mixin",
   "compatibilityLevel": "JAVA_${java}",
   "server": [
     "PlayerPermissionsMixin"

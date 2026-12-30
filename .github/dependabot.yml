@@ -20,6 +20,7 @@ updates:
       - dependency-name: net.fabricmc.fabric-api:fabric-api
       - dependency-name: me.lucko:fabric-permissions-api
       - dependency-name: net.minecraftforge:forge
+      - dependency-name: net.neoforged:neoforge
 
   - package-ecosystem: npm
     directories: [/e2e, /web/src/test/web]

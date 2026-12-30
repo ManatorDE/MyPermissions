@@ -11,7 +11,7 @@ jacoco {
 
 dependencies {
 	// JaCoCo can't combine different classes with the same name. The modules for mods share most of their code.
-	subprojects.findAll { !(it.name ==~ /fabric-.*|forge.*/) }.each {
+	subprojects.findAll { !(it.name ==~ /fabric-.*|(neo)?forge.*/) }.each {
 		// Only the modules themselves, without their libraries and Minecraft
 		jacocoAggregation(project(it.path)) {
 			transitive = false

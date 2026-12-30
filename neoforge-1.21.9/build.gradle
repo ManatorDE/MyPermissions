@@ -1,0 +1,37 @@
+// The mod for Minecraft 1.21.9 to 1.21.10. Most of the code is in other modules.
+
+plugins {
+	alias(libs.plugins.neoforge.moddev)
+	id 'mypermissions.neoforge'
+}
+
+base {
+	archivesName = 'MyPermissions-NeoForge-mc1.21.9-1.21.10'
+}
+
+serverMod {
+	minecraft = '[1.21.9,1.21.10]'
+	java = 21
+	game = '1.21.9'
+}
+
+sourceSets {
+	main {
+		java.srcDir '../neoforge-1.21.1/src/shared/java'
+	}
+	test {
+		java.srcDir '../neoforge-1.21.1/src/sharedTest/java'
+	}
+	testmod {
+		java.srcDir '../neoforge-1.21.1/src/sharedTestmod/java'
+	}
+}
+
+neoForge {
+	enable {
+		version = libs.versions.neoforge.mc1219.get()
+		enabledSourceSets = [sourceSets.main, sourceSets.test]
+		// Only the names are needed, not the source code of Minecraft
+		disableRecompilation = true
+	}
+}

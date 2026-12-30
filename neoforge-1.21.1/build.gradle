@@ -1,0 +1,37 @@
+// The mod for Minecraft 1.21.1 to 1.21.8. src/shared also belongs to the module neoforge-1.21.9.
+
+plugins {
+	alias(libs.plugins.neoforge.moddev)
+	id 'mypermissions.neoforge'
+}
+
+base {
+	archivesName = 'MyPermissions-NeoForge-mc1.21.1-1.21.8'
+}
+
+serverMod {
+	minecraft = '[1.21.1,1.21.8]'
+	java = 21
+	game = '1.21.1'
+}
+
+sourceSets {
+	main {
+		java.srcDir 'src/shared/java'
+	}
+	test {
+		java.srcDir 'src/sharedTest/java'
+	}
+	testmod {
+		java.srcDir 'src/sharedTestmod/java'
+	}
+}
+
+neoForge {
+	enable {
+		version = libs.versions.neoforge.mc1211.get()
+		enabledSourceSets = [sourceSets.main, sourceSets.test]
+		// Only the names are needed, not the source code of Minecraft
+		disableRecompilation = true
+	}
+}
