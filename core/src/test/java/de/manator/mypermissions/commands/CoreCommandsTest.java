@@ -91,6 +91,18 @@ class CoreCommandsTest {
 		assertEquals(List.of("Vip"), opened);
 	}
 
+	/** Its place depends on the kind of server */
+	@Test
+	void theMigrationNamesTheFolderOfTheServer() {
+		core.getConfigFile().setRankDecisive(false);
+		Source console = new Source(false);
+
+		mp.run(console, new String[] { "migrate" });
+		platform.runTasks();
+
+		assertTrue(console.messages.stream().anyMatch(line -> line.contains("the folder " + folder + " ")), console.messages::toString);
+	}
+
 	@Test
 	void onlyPlayersSeeThePrefixOfThePlugin() {
 		Source player = new Source(true);
