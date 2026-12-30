@@ -371,7 +371,7 @@ Every module has a small `build.gradle`. What they have in common is in `buildSr
 - [SpotBugs](https://spotbugs.github.io/) with rules for security problems. Accepted findings are in `spotbugs-exclude.xml`.
 - a check that the tests cover at least 90 % of the lines and 80 % of the branches, for all modules together and for each module of a mod loader alone. Without that, nothing can be published. The report for all modules together is `build/reports/jacoco/testCodeCoverageReport/html/index.html`.
 
-The end-to-end tests in `e2e` install the finished plugin on a real Paper or Folia server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR, or a [Folia](https://papermc.io/downloads/folia) JAR together with `SERVER_TYPE=folia`. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
+The end-to-end tests in `e2e` install the finished plugin on a real Paper or Folia server and use it with a player and a browser. They need Node.js 22 or newer and a [Paper](https://papermc.io/downloads/paper) JAR, a Spigot JAR (`.github/scripts/build-spigot.sh` builds one) or a [Folia](https://papermc.io/downloads/folia) JAR together with `SERVER_TYPE=folia`. Running them accepts the [Minecraft EULA](https://www.minecraft.net/eula).
 
 ```
 cd e2e

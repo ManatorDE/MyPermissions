@@ -152,7 +152,7 @@ jobs:
             neoforge*/build/libs/testmod.jar
           if-no-files-found: error
 
-  # Installs the plugin on real Paper and Folia servers and uses it with a player and a browser
+  # Installs the plugin on real Paper, Spigot and Folia servers and uses it with a player and a browser
   e2e:
     name: e2e (${{ matrix.server }} ${{ matrix.minecraft }})
     needs: build
@@ -174,10 +174,26 @@ jobs:
         include:
           # "player" is the version for the simulated player. Mineflayer supports new Minecraft
           # versions late, until then ViaProxy translates between an older player and the server.
+          - { server: paper, minecraft: "1.21", java: 21, player: 1.21.1 }
           - { server: paper, minecraft: 1.21.1, java: 21, player: 1.21.1 }
+          - { server: paper, minecraft: 1.21.3, java: 21, player: 1.21.3 }
+          - { server: paper, minecraft: 1.21.4, java: 21, player: 1.21.4 }
+          - { server: paper, minecraft: 1.21.5, java: 21, player: 1.21.5 }
+          - { server: paper, minecraft: 1.21.6, java: 21, player: 1.21.6 }
+          - { server: paper, minecraft: 1.21.7, java: 21, player: 1.21.8 }
+          - { server: paper, minecraft: 1.21.8, java: 21, player: 1.21.8 }
+          - { server: paper, minecraft: 1.21.9, java: 21, player: 1.21.9 }
+          - { server: paper, minecraft: 1.21.10, java: 21, player: 1.21.9 }
           - { server: paper, minecraft: 1.21.11, java: 21, player: 1.21.11 }
+          - { server: paper, minecraft: 26.1.1, java: 25, player: 26.1.2 }
           - { server: paper, minecraft: 26.1.2, java: 25, player: 26.1.2 }
+          - { server: paper, minecraft: "26.2", java: 25, player: 26.1.2, translate: true }
+          - { server: paper, minecraft: "26.3", java: 25, player: 26.1.2, translate: true }
+          - { server: paper, minecraft: "26.4", java: 25, player: 26.1.2, translate: true }
           - { server: paper, minecraft: 26.4.1, java: 25, player: 26.1.2, translate: true }
+          # Everything that Paper adds is missing on Spigot. Building it takes some minutes, so only the oldest and newest version.
+          - { server: spigot, minecraft: 1.21.1, java: 21, player: 1.21.1 }
+          - { server: spigot, minecraft: 26.4.1, java: 25, player: 26.1.2, translate: true }
           # Folia only exists for some Minecraft versions, and gets new ones later than Paper
           - { server: folia, minecraft: 1.21.11, java: 21, player: 1.21.11 }
           - { server: folia, minecraft: 26.1.2, java: 25, player: 26.1.2 }
@@ -207,7 +223,12 @@ jobs:
         env:
           SERVER: ${{ matrix.server }}
           MINECRAFT: ${{ matrix.minecraft }}
-        run: .github/scripts/download-server.sh "$SERVER" "$MINECRAFT" "$RUNNER_TEMP/server.jar"
+        run: |
+          if [ "$SERVER" = spigot ]; then
+            .github/scripts/build-spigot.sh "$MINECRAFT" "$RUNNER_TEMP/server.jar"
+          else
+            .github/scripts/download-server.sh "$SERVER" "$MINECRAFT" "$RUNNER_TEMP/server.jar"
+          fi
 
       - name: Download ViaProxy
         if: matrix.translate

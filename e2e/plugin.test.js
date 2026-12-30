@@ -1,7 +1,7 @@
-// Tests the finished plugin on a real Paper or Folia server, with a real player and a real browser.
+// Tests the finished plugin on a real Paper, Spigot or Folia server, with a real player and a real browser.
 // Environment:
-//   SERVER_JAR   the Paper or Folia server
-//   SERVER_TYPE   folia for a Folia server. Without it, the server is expected to be Paper.
+//   SERVER_JAR   the Paper, Spigot or Folia server
+//   SERVER_TYPE   folia for a Folia server. Without it, the server is expected to be Paper or Spigot.
 //   PLUGIN_JAR   the built plugin
 //   DATABASE     the address of an empty MariaDB or MySQL database, for example localhost:3306/test, with
 //                DATABASE_USER and DATABASE_PASSWORD. Without it, the tests with a database are skipped.
