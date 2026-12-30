@@ -74,7 +74,11 @@ public class OpCommands implements Listener {
 		if (args.length != 2) {
 			return;
 		}
-		String command = args[0].toLowerCase().replaceFirst("^/", "").replaceFirst("^minecraft:", "");
+		String command = args[0].toLowerCase().replaceFirst("^/", "").replaceFirst("^(minecraft|bukkit):", "");
+		if ((command.equals("reload") || command.equals("rl")) && args[1].equalsIgnoreCase("permissions")) {
+			main.reloadPlayers(); // The server is about to forget all permissions that plugins registered
+			return;
+		}
 		if (!command.equals("op") && !command.equals("deop")) {
 			return;
 		}

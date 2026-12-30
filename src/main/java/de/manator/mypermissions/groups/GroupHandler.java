@@ -1,28 +1,22 @@
 package de.manator.mypermissions.groups;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
-import de.manator.mypermissions.io.FileHandler;
+import de.manator.mypermissions.storage.FileStorage;
+import de.manator.mypermissions.storage.GroupData;
+import de.manator.mypermissions.storage.SavedGroups;
+import de.manator.mypermissions.storage.Storage;
 
 /**
  * A class used to handle all groups
@@ -31,29 +25,20 @@ import de.manator.mypermissions.io.FileHandler;
  */
 public class GroupHandler {
 
-	private static final String DATA = "data.yml";
-	private static final String PERMISSIONS = "permissions.yml";
-	private static final String NEGATED_PERMISSIONS = "negated_permissions.yml";
-
 	/**
 	 * The allowed names for new groups. The name is used as folder name and in the web interface.
 	 */
 	private static final Pattern VALID_NAME = Pattern.compile("[\\p{L}\\p{N}_-]+");
 
 	/**
-	 * The folder to store all group data
+	 * The place where the groups are saved
 	 */
-	private final File groupFolder;
+	private final Storage storage;
 
 	/**
 	 * A list of all groups
 	 */
 	private volatile List<Group> groups;
-
-	/**
-	 * The file with the name of the default group
-	 */
-	private final File defaultFile;
 
 	/**
 	 * The name of the default group or null
@@ -73,7 +58,12 @@ public class GroupHandler {
 	/**
 	 * True as soon as the groups were loaded once
 	 */
-	private boolean loaded = false;
+	private volatile boolean loaded = false;
+
+	/**
+	 * Counts all changes, so that loading the groups notices them
+	 */
+	private final AtomicInteger modifications = new AtomicInteger();
 
 	/**
 	 * The constructor of GroupHandler
@@ -81,12 +71,17 @@ public class GroupHandler {
 	 * @param dataFolder The dataFolder of the plugin
 	 */
 	public GroupHandler(File dataFolder) {
-		this.groupFolder = new File(dataFolder.getAbsolutePath() + "/groups");
-		if (!this.groupFolder.exists()) {
-			this.groupFolder.mkdirs();
-		}
+		this(new FileStorage(dataFolder));
+	}
+
+	/**
+	 * The constructor of GroupHandler
+	 * 
+	 * @param storage The place where the groups are saved
+	 */
+	public GroupHandler(Storage storage) {
+		this.storage = storage;
 		this.groups = new CopyOnWriteArrayList<>();
-		this.defaultFile = new File(groupFolder, "default.yml");
 	}
 
 	/**
@@ -105,17 +100,29 @@ public class GroupHandler {
 	 * @param name The name of the group
 	 * @return True if it worked, false if not
 	 */
-	public synchronized boolean addGroup(String name) {
-		Group g = new Group(name, 0);
-		if (!isValidName(name) || groupExists(g)) {
+	public boolean addGroup(String name) {
+		return addNewGroup(name, new Group(name, 0));
+	}
+
+	/**
+	 * Adds a group with all its settings except the parent
+	 * 
+	 * @param data The settings
+	 * @return True if it worked, false if the name isn't possible, already exists or couldn't be saved
+	 */
+	public boolean addGroup(GroupData data) {
+		Group g = new Group(data);
+		g.setParent(null);
+		return addNewGroup(data.name(), g);
+	}
+
+	private synchronized boolean addNewGroup(String name, Group g) {
+		if (!isValidName(name) || groupExists(g) || isBroken(name) || !storage.saveGroup(g.toData())) {
 			return false;
-		} else {
-			if (!createGroupFile(g)) {
-				return false;
-			}
-			groups.add(g);
-			return true;
 		}
+		groups.add(g);
+		modifications.incrementAndGet();
+		return true;
 	}
 
 	/**
@@ -126,19 +133,14 @@ public class GroupHandler {
 	 * @return True if it worked, false if not
 	 */
 	public synchronized boolean addGroup(String name, Group sg) {
-		Group g = new Group(name, 0);
-		if (!isValidName(name) || groupExists(g) || !groupExists(sg)) {
+		if (!groupExists(sg)) {
 			return false;
-		} else {
-			LinkedList<String> permissions = getPermissions(sg);
-			g.setRank(sg.getRank());
-			if (!createGroupFile(g)) {
-				return false;
-			}
-			groups.add(g);
-			setPermissions(permissions, g);
-			return true;
 		}
+		Group template = getGroup(sg.getName());
+		Group g = new Group(name, template.getRank());
+		g.setPermissions(template.getPermissions());
+		g.setNegatedPermissions(template.getNegatedPermissions());
+		return addNewGroup(name, g);
 	}
 
 	/**
@@ -148,28 +150,22 @@ public class GroupHandler {
 	 * @return True if it worked, false if not
 	 */
 	public synchronized boolean deleteGroup(Group g) {
-		if (groupExists(g)) {
-			Group defaultGroup = getDefault();
-			if (defaultGroup != null && defaultGroup.getName().equalsIgnoreCase(g.getName())) {
-				removeDefault();
-			}
-			File folder = new File(groupFolder.getAbsolutePath() + "/" + g.getName());
-			deleteFiles(folder);
-			groups.remove(getGroup(g.getName()));
-			return true;
+		if (!groupExists(g)) {
+			return false;
 		}
-		return false;
-	}
-	
-	private void deleteFiles(File f) {
-		if(f.isDirectory() && Objects.requireNonNull(f.listFiles()).length != 0) {
-			for(File file : Objects.requireNonNull(f.listFiles())) {
-				deleteFiles(file);
-			}
-			f.delete();
-		} else {
-			f.delete();
+		Group group = getGroup(g.getName());
+		if (group.equals(getDefault())) {
+			removeDefault();
 		}
+		for (Group child : getChildren(group)) {
+			setParent(child, null);
+		}
+		if (!storage.deleteGroup(group.getName())) {
+			return false;
+		}
+		groups.remove(group);
+		modifications.incrementAndGet();
+		return true;
 	}
 
 	/**
@@ -177,82 +173,64 @@ public class GroupHandler {
 	 * when the server starts there is nothing to keep, then all other groups are loaded.
 	 * @return True if all files were read, false if not. {@link #getLoadErrors()} tells the reasons.
 	 */
-	public synchronized boolean loadGroups() {
-		List<Group> read = new ArrayList<>();
-		List<String> errors = new ArrayList<>();
-		Set<String> broken = new HashSet<>();
-		File[] folders = groupFolder.listFiles(File::isDirectory);
-		if (folders == null) {
-			errors.add("The folder " + groupFolder + " can't be read.");
-		} else {
-			Arrays.sort(folders);
-			for (File folder : folders) {
-				try {
-					read.add(readGroup(folder));
-				} catch (IOException e) {
-					errors.add("groups/" + folder.getName() + "/data.yml: " + e.getMessage());
-					broken.add(folder.getName().toLowerCase(Locale.ROOT));
+	public boolean loadGroups() {
+		while (true) {
+			int before = modifications.get();
+			SavedGroups saved;
+			try {
+				saved = storage.readGroups();
+			} catch (IOException e) {
+				loadErrors = List.of(e.getMessage());
+				return false;
+			}
+			synchronized (this) {
+				// A change during the reading could be missing in what was read
+				if (before == modifications.get()) {
+					return use(saved);
 				}
 			}
 		}
+	}
+
+	private boolean use(SavedGroups saved) {
+		List<String> errors = new ArrayList<>();
+		Set<String> broken = new HashSet<>();
+		saved.broken().forEach((name, reason) -> {
+			errors.add("groups/" + name + "/data.yml: " + reason);
+			broken.add(name.toLowerCase(Locale.ROOT));
+		});
+		List<Group> read = new ArrayList<>(saved.groups().stream().map(Group::new).toList());
+		linkParents(read, errors);
 
 		loadErrors = List.copyOf(errors);
 		brokenGroups = Set.copyOf(broken);
 		if (errors.isEmpty() || !loaded) {
 			groups = new CopyOnWriteArrayList<>(read);
-			List<String> lines = defaultFile.exists() ? FileHandler.getLines(defaultFile) : List.of();
-			defaultGroup = lines.isEmpty() ? null : lines.getFirst().trim();
+			defaultGroup = saved.defaultGroup();
 			loaded = true;
 		}
 		return errors.isEmpty();
 	}
 
 	/**
-	 * Reads the data.yml of a group
-	 * @param folder The folder of the group
-	 * @return The group
-	 * @throws IOException If the file is missing or has a mistake, with a message for the admin
+	 * Replaces the names of the parents by the groups
 	 */
-	private static Group readGroup(File folder) throws IOException {
-		Map<String, String> data = new HashMap<>();
-		try (InputStream in = new FileInputStream(new File(folder, DATA))) {
-			String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(in.readAllBytes())).toString();
-			for (String line : text.lines().toList()) {
-				int colon = line.indexOf(':');
-				if (colon > 0) {
-					data.put(line.substring(0, colon).trim(), readValue(line));
-				}
+	private static void linkParents(List<Group> read, List<String> errors) {
+		for (Group g : read) {
+			String name = g.getParentName();
+			if (name == null) {
+				continue;
 			}
-		} catch (FileNotFoundException e) {
-			throw new IOException("The file is missing or can't be opened.", e);
-		} catch (CharacterCodingException e) {
-			throw new IOException("The file isn't saved as UTF-8.", e);
+			Group parent = read.stream().filter(other -> other.getName().equalsIgnoreCase(name)).findFirst().orElse(null);
+			if (parent == null) {
+				errors.add("groups/" + g.getName() + "/data.yml: The parent " + name + " doesn't exist or has a mistake.");
+			} else if (parent.getLineage().contains(g)) {
+				errors.add("groups/" + g.getName() + "/data.yml: The group can't inherit from " + name + ", because " + name
+						+ " already inherits from it.");
+			} else {
+				g.setParent(parent);
+			}
 		}
-
-		String name = data.get("Name");
-		if (name == null) {
-			throw new IOException("The name is missing.");
-		}
-		if (!new File(folder.getParentFile(), name.trim() + "/data.yml").exists()) {
-			throw new IOException("The name " + name.trim() + " differs from the name of the folder.");
-		}
-		String rank = data.get("Rank");
-		if (rank == null) {
-			throw new IOException("The rank is missing.");
-		}
-		Group g;
-		try {
-			g = new Group(name.trim(), Integer.parseInt(rank.trim()));
-		} catch (NumberFormatException e) {
-			throw new IOException("The rank has to be a whole number, but is \"" + rank.trim() + "\".", e);
-		}
-		g.setPrefix(data.get("Prefix"));
-		g.setSuffix(data.get("Suffix"));
-		String op = data.get("OP");
-		g.setOp(op != null && Boolean.parseBoolean(op.trim()));
-		g.setPermissions(readPermissions(new File(folder, PERMISSIONS)));
-		g.setNegatedPermissions(readPermissions(new File(folder, NEGATED_PERMISSIONS)));
-		return g;
 	}
 
 	/**
@@ -261,6 +239,14 @@ public class GroupHandler {
 	 */
 	public List<String> getLoadErrors() {
 		return loadErrors;
+	}
+
+	/**
+	 * Checks if the groups were read at least once
+	 * @return False if the storage couldn't be reached since the start
+	 */
+	public boolean isLoaded() {
+		return loaded;
 	}
 
 	/**
@@ -273,30 +259,6 @@ public class GroupHandler {
 	}
 
 	/**
-	 * Gets the value of a line like "Prefix: [Admin] ". Spaces inside and behind the value are kept.
-	 * 
-	 * @param line The line of the data file
-	 * @return The value or null if there is none
-	 */
-	private static String readValue(String line) {
-		if (line == null) {
-			return null;
-		}
-		String value = line.substring(line.indexOf(':') + 1);
-		if (value.isBlank()) {
-			return null;
-		}
-		return value.startsWith(" ") ? value.substring(1) : value;
-	}
-
-	private static List<String> readPermissions(File f) {
-		if (!f.exists()) {
-			return List.of();
-		}
-		return FileHandler.getLines(f).stream().map(String::trim).filter(line -> !line.isEmpty()).toList();
-	}
-
-	/**
 	 * Changes the settings of a group and saves them
 	 */
 	private synchronized boolean change(Group g, Consumer<Group> change) {
@@ -304,37 +266,18 @@ public class GroupHandler {
 			return false;
 		}
 		Group group = getGroup(g.getName());
+		GroupData old = group.toData();
+		Group oldParent = group.getParent();
 		change.accept(group);
-		return saveData(group);
-	}
-
-	private boolean saveData(Group g) {
-		return FileHandler.writeLines(List.of(
-				"Name: " + g.getName(),
-				"Rank: " + g.getRank(),
-				"Prefix: " + (g.getPrefix() == null ? "" : g.getPrefix()),
-				"Suffix: " + (g.getSuffix() == null ? "" : g.getSuffix()),
-				"OP: " + g.isOp()), getFile(g, DATA));
-	}
-
-	private synchronized boolean savePermissions(Group g, List<String> permissions) {
-		if (!FileHandler.writeLines(permissions, getFile(g, PERMISSIONS))) {
-			return false;
+		modifications.incrementAndGet();
+		if (storage.saveGroup(group.toData())) {
+			return true;
 		}
-		g.setPermissions(permissions);
-		return true;
-	}
-
-	private synchronized boolean saveNegatedPermissions(Group g, List<String> permissions) {
-		if (!FileHandler.writeLines(permissions, getFile(g, NEGATED_PERMISSIONS))) {
-			return false;
+		group.use(old);
+		if (oldParent != null) {
+			group.setParent(oldParent);
 		}
-		g.setNegatedPermissions(permissions);
-		return true;
-	}
-
-	private File getFile(Group g, String name) {
-		return new File(groupFolder, g.getName() + "/" + name);
+		return false;
 	}
 
 	private static List<String> with(List<String> list, String value) {
@@ -429,6 +372,32 @@ public class GroupHandler {
 	}
 
 	/**
+	 * Sets the group from which a group inherits permissions, prefix and suffix. Rank and OP are not inherited.
+	 * 
+	 * @param g      The group
+	 * @param parent The other group or null
+	 * @return True if it worked, false if the parent doesn't exist or already inherits from the group
+	 */
+	public synchronized boolean setParent(Group g, Group parent) {
+		Group other = parent == null ? null : getGroup(parent.getName());
+		if (parent != null && (other == null || !groupExists(g) || other.getLineage().contains(getGroup(g.getName())))) {
+			return false;
+		}
+		return change(g, group -> group.setParent(other));
+	}
+
+	/**
+	 * Gets all groups that inherit directly from a group
+	 * 
+	 * @param g The group
+	 * @return The groups
+	 */
+	public List<Group> getChildren(Group g) {
+		return groups.stream().filter(other -> g != null && other.getParent() != null
+				&& other.getParent().getName().equalsIgnoreCase(g.getName())).toList();
+	}
+
+	/**
 	 * Gets the rank of a group
 	 * 
 	 * @param g The group
@@ -454,7 +423,7 @@ public class GroupHandler {
 			return false;
 		}
 		Group group = getGroup(g.getName());
-		return !group.getPermissions().contains(perm) && savePermissions(group, with(group.getPermissions(), perm));
+		return !group.getPermissions().contains(perm) && change(group, target -> target.setPermissions(with(group.getPermissions(), perm)));
 	}
 
 	/**
@@ -469,7 +438,7 @@ public class GroupHandler {
 			return false;
 		}
 		Group group = getGroup(g.getName());
-		return group.getPermissions().contains(perm) && savePermissions(group, without(group.getPermissions(), perm));
+		return group.getPermissions().contains(perm) && change(group, target -> target.setPermissions(without(group.getPermissions(), perm)));
 	}
 
 	/**
@@ -484,7 +453,7 @@ public class GroupHandler {
 			return false;
 		}
 		Group group = getGroup(g.getName());
-		return !group.getNegatedPermissions().contains(nperm) && saveNegatedPermissions(group, with(group.getNegatedPermissions(), nperm));
+		return !group.getNegatedPermissions().contains(nperm) && change(group, target -> target.setNegatedPermissions(with(group.getNegatedPermissions(), nperm)));
 	}
 
 	/**
@@ -499,7 +468,7 @@ public class GroupHandler {
 			return false;
 		}
 		Group group = getGroup(g.getName());
-		return group.getNegatedPermissions().contains(nperm) && saveNegatedPermissions(group, without(group.getNegatedPermissions(), nperm));
+		return group.getNegatedPermissions().contains(nperm) && change(group, target -> target.setNegatedPermissions(without(group.getNegatedPermissions(), nperm)));
 	}
 
 	/**
@@ -558,17 +527,6 @@ public class GroupHandler {
 	}
 
 	/**
-	 * A method used to create a groups files
-	 * 
-	 * @param g The group
-	 * @return True if it worked, false if not
-	 */
-	private boolean createGroupFile(Group g) {
-		return new File(groupFolder, g.getName()).mkdirs() && saveData(g) && savePermissions(g, List.of())
-				&& saveNegatedPermissions(g, List.of());
-	}
-
-	/**
 	 * Gets a group object by its name
 	 * 
 	 * @param name The name of the group
@@ -594,7 +552,7 @@ public class GroupHandler {
 	}
 
 	private synchronized boolean saveDefault(Group g) {
-		if (!FileHandler.writeLine(g.getName(), defaultFile)) {
+		if (!storage.saveDefaultGroup(g.getName())) {
 			return false;
 		}
 		defaultGroup = g.getName();
@@ -607,7 +565,7 @@ public class GroupHandler {
      * @return True, if the default group was deleted
      */
 	public synchronized boolean removeDefault() {
-		if (getDefault() == null || !defaultFile.delete()) {
+		if (getDefault() == null || !storage.saveDefaultGroup(null)) {
 			return false;
 		}
 		defaultGroup = null;
@@ -642,7 +600,7 @@ public class GroupHandler {
 	 * @return true, if it was successful
 	 */
 	public boolean setPermissions(List<String> perms, Group g) {
-		return groupExists(g) && savePermissions(getGroup(g.getName()), perms);
+		return change(g, group -> group.setPermissions(perms));
 	}
 	
 	
@@ -655,6 +613,6 @@ public class GroupHandler {
 	 * @return true, if it was successful
 	 */
 	public boolean setNegatedPermissions(List<String> perms, Group g) {
-		return groupExists(g) && saveNegatedPermissions(getGroup(g.getName()), perms);
+		return change(g, group -> group.setNegatedPermissions(perms));
 	}
 }

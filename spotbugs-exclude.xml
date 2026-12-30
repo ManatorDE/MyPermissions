@@ -27,6 +27,12 @@
 		<Bug pattern="RV_RETURN_VALUE_IGNORED_BAD_PRACTICE"/>
 	</Match>
 
+	<!-- The commands that create the tables end with a constant that depends on the database -->
+	<Match>
+		<Class name="de.manator.mypermissions.storage.SqlStorage$Session"/>
+		<Bug pattern="SQL_INJECTION_JDBC"/>
+	</Match>
+
 	<!-- The password is only generated once -->
 	<Match>
 		<Class name="de.manator.mypermissions.config.ConfigFile"/>
@@ -42,11 +48,5 @@
 		<Class name="de.manator.mypermissions.players.PlayerHandler"/>
 		<Method name="getGroups"/>
 		<Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/>
-	</Match>
-	<Match>
-		<!-- This method isn't used -->
-		<Class name="de.manator.mypermissions.io.FileHandler"/>
-		<Method name="unzipFile"/>
-		<Bug pattern="OBL_UNSATISFIED_OBLIGATION_EXCEPTION_EDGE,OS_OPEN_STREAM,URLCONNECTION_SSRF_FD"/>
 	</Match>
 </FindBugsFilter>

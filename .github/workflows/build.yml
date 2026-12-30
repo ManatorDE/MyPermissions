@@ -1,33 +1,55 @@
 name: Build and publish
 
-# Builds and tests every pull request and every push to development and main.
-# On main, a new version is also published: on CurseForge if it has no tag yet, on Modrinth if
-# Modrinth doesn't have it yet. After that, it is announced on Discord
-# and entered on dev.manator.org.
+# Builds and tests every pull request and every push to the branches below.
+# main, beta and alpha also publish: on CurseForge if the version has no tag yet, on Modrinth if
+# Modrinth doesn't have it yet. After that, it is announced on Discord and entered on dev.manator.org.
+# main publishes the version from pom.xml, beta and alpha add a number, for example 2.0.0-beta.1.
 on:
   pull_request:
   push:
-    branches: [main, development]
+    branches: [main, beta, alpha, development]
   workflow_dispatch:
+
+# Two merges into the same branch must not publish at the same time, or both would get the same version
+concurrency:
+  group: build-${{ github.event_name == 'pull_request' && github.run_id || github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 env:
-  # Minecraft versions shown on CurseForge and Modrinth. Add new ones here.
-  GAME_VERSIONS: >-
-    1.21 1.21.1 1.21.2 1.21.3 1.21.4 1.21.5 1.21.6 1.21.7 1.21.8 1.21.9 1.21.10 1.21.11
-    26.1 26.1.1 26.1.2 26.2 26.3 26.4 26.4.1
+  MODRINTH_PROJECT: mypermissions
 
 jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      # stable, beta or alpha. Empty if there is nothing to publish.
+      channel: ${{ steps.version.outputs.channel }}
+    services:
+      mariadb:
+        image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        env:
+          MARIADB_DATABASE: test
+          MARIADB_USER: test
+          MARIADB_PASSWORD: test
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports: ["3306:3306"]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # with the tags of the published versions
+
+      - name: Choose the version
+        id: version
+        env:
+          # Only a push publishes. A run started by hand only tests.
+          BRANCH: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: .github/scripts/prepare-release.sh "$BRANCH"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -36,22 +58,25 @@ jobs:
           cache: maven
 
       - name: Build
+        env:
+          TEST_DATABASE: 127.0.0.1:3306/test
+          TEST_DATABASE_USER: test
+          TEST_DATABASE_PASSWORD: test
         run: mvn --batch-mode --no-transfer-progress verify
 
-      - name: Check the version in pom.xml, plugin.yml and CHANGELOG.md
-        id: version
+      - name: Check the version and the published files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version=$(mvn --quiet --batch-mode help:evaluate -Dexpression=project.version -DforceStdout)
-          plugin=$(unzip -p "target/MyPermissions-${version}.jar" plugin.yml | sed -n 's/^version:[[:space:]]*//p' | tr -d "\r\"'")
-          if [ "$version" != "$plugin" ]; then
-            echo "::error::pom.xml has version '$version', but plugin.yml has '$plugin'"
+          plugin=$(unzip -p "target/MyPermissions-$VERSION.jar" plugin.yml | sed -n 's/^version:[[:space:]]*//p' | tr -d "\r\"'")
+          if [ "$VERSION" != "$plugin" ]; then
+            echo "::error::The plugin.yml in the JAR has version '$plugin' instead of '$VERSION'"
             exit 1
           fi
-          if ! grep -qxF "## $version" <<< "$(tr -d '\r' < CHANGELOG.md)"; then
-            echo "::error::CHANGELOG.md has no section '## $version'"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          jq -r '.[].file' .github/builds.json | while read -r file; do
+            file="target/${file//\{version\}/$VERSION}"
+            [ -f "$file" ] || { echo "::error::.github/builds.json lists $file, but the build didn't create it"; exit 1; }
+          done
 
       - name: Check that the website entry has all commands
         run: |
@@ -91,6 +116,16 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        env:
+          MARIADB_DATABASE: test
+          MARIADB_USER: test
+          MARIADB_PASSWORD: test
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports: ["3306:3306"]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
     strategy:
       fail-fast: false
       matrix:
@@ -138,6 +173,9 @@ jobs:
         env:
           PLAYER_VERSION: ${{ matrix.player }}
           VERSION: ${{ needs.build.outputs.version }}
+          DATABASE: 127.0.0.1:3306/test
+          DATABASE_USER: test
+          DATABASE_PASSWORD: test
         run: SERVER_JAR="$RUNNER_TEMP/paper.jar" PLUGIN_JAR="../dist/MyPermissions-$VERSION.jar" npm test
 
       # Server log and a screenshot of the web interface
@@ -148,17 +186,29 @@ jobs:
           path: e2e/results/
           if-no-files-found: ignore
 
+  # Nothing is published unless all tests and checks pass. Pull requests and development run these two
+  # workflows on their own.
+  checks:
+    needs: build
+    if: needs.build.outputs.channel != ''
+    uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository] actionlint does not know $/ yet
+
+  codeql:
+    needs: build
+    if: needs.build.outputs.channel != ''
+    permissions:
+      contents: read
+      security-events: write # to upload the results
+    uses: ./.github/workflows/codeql.yml # zizmor: ignore[self-repository] actionlint does not know $/ yet
+
   publish:
-    needs: [build, e2e]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [build, e2e, checks, codeql]
+    if: needs.build.outputs.channel != ''
     runs-on: ubuntu-latest
     outputs:
       published: ${{ steps.check.outputs.publish }}
     permissions:
       contents: write # for the version tag
-    concurrency:
-      group: publish
-      cancel-in-progress: false
     env:
       VERSION: ${{ needs.build.outputs.version }}
       GH_TOKEN: ${{ github.token }}
@@ -190,7 +240,7 @@ jobs:
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
           CURSEFORGE_PROJECT_ID: 269115
-        run: .github/scripts/publish-curseforge.sh "$VERSION" "dist/MyPermissions-$VERSION.jar"
+        run: .github/scripts/publish-curseforge.sh "$VERSION" dist
 
       - name: Tag the published version
         if: steps.check.outputs.publish == 'true'
@@ -199,14 +249,11 @@ jobs:
   # A job of its own, so a problem with one site doesn't stop the other. It needs no tag, because
   # Modrinth tells which versions it already has.
   publish-modrinth:
-    needs: [build, e2e]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [build, e2e, checks, codeql]
+    if: needs.build.outputs.channel != ''
     runs-on: ubuntu-latest
     outputs:
       published: ${{ steps.modrinth.outputs.published }}
-    concurrency:
-      group: publish-modrinth
-      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -221,10 +268,8 @@ jobs:
         id: modrinth
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          MODRINTH_PROJECT: mypermissions
-          LOADERS: paper spigot
           VERSION: ${{ needs.build.outputs.version }}
-        run: .github/scripts/publish-modrinth.sh "$VERSION" "dist/MyPermissions-$VERSION.jar"
+        run: .github/scripts/publish-modrinth.sh "$VERSION" dist
 
   # Runs once both sites are done, so there is only one message for each version. If one of them
   # fails, the message follows after its job was re-run.
@@ -232,6 +277,8 @@ jobs:
     needs: [build, publish, publish-modrinth]
     if: needs.publish.outputs.published == 'true' || needs.publish-modrinth.outputs.published == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # to save the ID of the message
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -240,6 +287,7 @@ jobs:
       - name: Send a message to Discord
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: .github/scripts/notify-discord.sh "$VERSION"
 

@@ -306,4 +306,98 @@ class GroupHandlerTest {
 		assertNull(handler.getDefault());
 		assertNull(restart().getDefault());
 	}
+
+	@Test
+	void theParentIsStillThereAfterARestart() {
+		Group player = create("Player");
+		Group mod = create("Mod");
+		Group admin = create("Admin");
+		assertTrue(handler.setParent(mod, player));
+		assertTrue(handler.setParent(admin, mod));
+
+		GroupHandler reloaded = restart();
+
+		assertEquals(List.of("Player", "Mod", "Admin"),
+				reloaded.getGroup("Admin").getLineage().stream().map(Group::getName).toList());
+	}
+
+	@Test
+	void groupsCanNotInheritInACircle() {
+		Group player = create("Player");
+		Group mod = create("Mod");
+		Group admin = create("Admin");
+		handler.setParent(mod, player);
+		handler.setParent(admin, mod);
+
+		assertFalse(handler.setParent(player, admin));
+		assertFalse(handler.setParent(player, player));
+		assertFalse(handler.setParent(player, new Group("Unknown", 0)));
+
+		assertNull(player.getParent());
+	}
+
+	@Test
+	void prefixAndSuffixComeFromTheClosestAncestor() {
+		Group player = create("Player");
+		Group mod = create("Mod");
+		handler.setPrefix(player, "[P]");
+		handler.setSuffix(player, "[S]");
+		handler.setParent(mod, player);
+		assertEquals("[P]", mod.getShownPrefix());
+
+		handler.setPrefix(mod, "[M]");
+
+		assertEquals("[M]", mod.getShownPrefix());
+		assertEquals("[S]", mod.getShownSuffix());
+		assertNull(mod.getSuffix());
+	}
+
+	@Test
+	void deletingAParentStopsTheInheritance() {
+		Group player = create("Player");
+		Group mod = create("Mod");
+		handler.setParent(mod, player);
+
+		assertTrue(handler.deleteGroup(player));
+
+		assertNull(restart().getGroup("Mod").getParent());
+	}
+
+	@Test
+	void mistakesInParentsAreReported() throws IOException {
+		create("Player");
+		create("Mod");
+		writeData("Player", "Name: Player", "Rank: 0", "Parent: Mod");
+		writeData("Mod", "Name: Mod", "Rank: 0", "Parent: Player");
+		GroupHandler circle = new GroupHandler(folder.toFile());
+		assertFalse(circle.loadGroups());
+		assertEquals(2, circle.getGroups().size());
+		assertTrue(circle.getLoadErrors().getFirst().contains("can't inherit from"), circle.getLoadErrors().toString());
+
+		writeData("Player", "Name: Player", "Rank: 0", "Parent: Nobody");
+		GroupHandler missing = new GroupHandler(folder.toFile());
+		assertFalse(missing.loadGroups());
+		assertEquals(List.of("groups/Player/data.yml: The parent Nobody doesn't exist or has a mistake."), missing.getLoadErrors());
+
+		// Changing something else must not forget the parent
+		missing.setRank(missing.getGroup("Player"), 3);
+		assertTrue(Files.readString(folder.resolve("groups/Player/data.yml")).contains("Parent: Nobody"));
+	}
+
+	@Test
+	void unreadablePermissionsAreReportedAndNotOverwritten() throws IOException {
+		assertTrue(handler.loadGroups());
+		handler.addPermission(create("Admin"), "a.b");
+		Path file = folder.resolve("groups/Admin/permissions.yml");
+		Path backup = Files.move(file, file.resolveSibling("backup"));
+		Files.createDirectory(file); // Exists, but nobody can read lines from it
+
+		assertFalse(handler.loadGroups());
+		assertEquals(List.of("a.b"), handler.getGroup("Admin").getPermissions());
+		assertTrue(handler.getLoadErrors().getFirst().contains("permissions.yml"), handler.getLoadErrors().toString());
+
+		Files.delete(file);
+		Files.move(backup, file);
+		assertEquals(List.of("a.b"), restart().getGroup("Admin").getPermissions());
+	}
 }

@@ -2,16 +2,18 @@ package de.manator.mypermissions;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.HashMap;
+import java.time.Instant;
 import java.util.LinkedList;
-import java.util.UUID;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import de.manator.mypermissions.web.WebServerHTTPD;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
-import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
@@ -19,21 +21,24 @@ import org.bukkit.scoreboard.Team;
 import com.earth2me.essentials.Essentials;
 
 import de.manator.mypermissions.commands.ExcludeFromDefaultCMD;
-import de.manator.mypermissions.commands.ExcludeTab;
 import de.manator.mypermissions.commands.GroupCMD;
-import de.manator.mypermissions.commands.GroupTab;
 import de.manator.mypermissions.commands.MP;
-import de.manator.mypermissions.commands.MPTab;
 import de.manator.mypermissions.commands.Permissions;
-import de.manator.mypermissions.commands.PermissionsTab;
 import de.manator.mypermissions.config.ConfigFile;
 import de.manator.mypermissions.events.ConfigEvents;
 import de.manator.mypermissions.events.OpCommands;
 import de.manator.mypermissions.events.PlayerJoin;
+import de.manator.mypermissions.events.PlayerLogin;
 import de.manator.mypermissions.groups.Group;
 import de.manator.mypermissions.groups.GroupHandler;
+import de.manator.mypermissions.players.PermissionResolver;
+import de.manator.mypermissions.players.PlayerData;
 import de.manator.mypermissions.players.PlayerHandler;
+import de.manator.mypermissions.players.PlayerHandler.Connection;
 import de.manator.mypermissions.players.PlayerUpdater;
+import de.manator.mypermissions.storage.FileStorage;
+import de.manator.mypermissions.storage.SqlStorage;
+import de.manator.mypermissions.storage.Storage;
 
 /**
  * The main class of MyPermissions
@@ -55,14 +60,24 @@ public class Main extends JavaPlugin {
 	private GroupHandler gh;
 
 	/**
+	 * The database, null if groups and players are saved in files
+	 */
+	private SqlStorage database;
+
+	/**
 	 * A reference to the PlayerHandler of MyPermissions
 	 */
 	private PlayerHandler ph;
 
 	/**
-	 * A map storing all permission nodes of all players
+	 * Applies all changes to the online players
 	 */
-	private HashMap<UUID, PermissionAttachment> perms;
+	private PlayerUpdater updater;
+
+	/**
+	 * True while the files are read again
+	 */
+	private final AtomicBoolean reloading = new AtomicBoolean();
 
 	/**
 	 * A reference to the events used for group configuration
@@ -102,11 +117,13 @@ public class Main extends JavaPlugin {
 		}
 
 		getLogger().info("Loading groups...");
-		gh = new GroupHandler(getDataFolder());
+		Storage storage = openStorage();
+		gh = new GroupHandler(storage);
 		if (gh.loadGroups()) {
 			getLogger().info("Loaded groups!");
 		} else {
-			getLogger().severe("Some groups have mistakes in their files and are missing until you fix them and run /mp rl:");
+			getLogger().severe(database != null ? "The groups can't be loaded. Nobody can join until it works:"
+					: "Some groups have mistakes in their files and are missing until you fix them and run /mp rl:");
 			gh.getLoadErrors().forEach(getLogger()::severe);
 		}
 
@@ -120,19 +137,27 @@ public class Main extends JavaPlugin {
 		getLogger().info("Scoreboard reset!");
 
 		getLogger().info("Loading players...");
-		ph = new PlayerHandler(getDataFolder());
-		markManualOps();
+		ph = new PlayerHandler(storage);
+		if (isReady()) {
+			markManualOps();
+		}
 		getLogger().info("Players loaded!");
+		if (!configFile.isRankDecisive()) {
+			getLogger().warning("Since version 2.0.0, the group with the higher rank wins if two groups disagree about a permission. "
+					+ "This server still uses the old rule. Run /mp migrate to see what would change.");
+		}
 
 		getLogger().info("Loading commands...");
 		registerCommands();
 		getLogger().info("Commands loaded!");
 
-		perms = new HashMap<>();
+		updater = new PlayerUpdater(this);
+		reloading.set(false); // A reload that was running when the plugin stopped never ended
 
 		getLogger().info("Registering listeners...");
 		registerListeners();
 		getLogger().info("Listeners registered!");
+		Bukkit.getScheduler().runTaskTimer(this, () -> removeExpired(Instant.now()), 20, 20);
 		
 		getLogger().info("Initializing webserver...");
 		if(server == null) {
@@ -153,6 +178,12 @@ public class Main extends JavaPlugin {
 		if (configs != null) {
 			configs.closeAll();
 		}
+		if (updater != null) {
+			updater.stop();
+		}
+		if (gh == null) {
+			return; // The plugin couldn't start, for example because the config.yml can't be read
+		}
 		getLogger().info("Resetting scoreboard...");
 		Scoreboard sb = Bukkit.getScoreboardManager().getMainScoreboard();
 		for (Group g : gh.getGroups()) {
@@ -163,7 +194,77 @@ public class Main extends JavaPlugin {
 		getLogger().info("Scoreboard reset!");
 		if(server != null) {
 		    server.stop();
+		    server = null; // Otherwise it would stay off when the plugin is enabled again
 		}
+		if (database != null) {
+			getLogger().info("Saving the last changes in the database...");
+			database.stop();
+		}
+	}
+
+	private Storage openStorage() {
+		database = configFile.isDatabaseEnabled() ? connectDatabase() : null;
+		if (database == null) {
+			return new FileStorage(getDataFolder());
+		}
+		database.start(new SqlStorage.Listener() {
+			@Override
+			public void playerChanged(String name, PlayerData data) {
+				if (ph != null && ph.use(name, data)) {
+					runOnMainThread(() -> {
+						Player player = Bukkit.getPlayerExact(name);
+						if (player != null) {
+							updater.update(player);
+						}
+					});
+				}
+			}
+
+			@Override
+			public void groupsChanged() {
+				runOnMainThread(() -> reloadChanges(false));
+			}
+
+			@Override
+			public void everythingChanged() {
+				runOnMainThread(() -> reloadChanges(true));
+			}
+		});
+		return database;
+	}
+
+	/**
+	 * Creates the connection to the database from the config file
+	 *
+	 * @return The database. It connects when it is used the first time.
+	 */
+	public SqlStorage connectDatabase() {
+		return SqlStorage.connect(configFile.getDatabaseUrl(), configFile.getDatabaseUser(), configFile.getDatabasePassword(), getLogger());
+	}
+
+	private void runOnMainThread(Runnable task) {
+		if (isEnabled()) {
+			Bukkit.getScheduler().runTask(this, task);
+		}
+	}
+
+	/**
+	 * Reads what other servers changed
+	 */
+	private void reloadChanges(boolean players) {
+		if (!reload(players, loaded -> { })) {
+			// The running reload could have read the older state
+			Bukkit.getScheduler().runTaskLater(this, () -> reloadChanges(players), 10);
+		}
+	}
+
+	/**
+	 * Checks if groups and players were loaded. While they are not, nobody can join and nothing can be changed.
+	 *
+	 * @return False if the storage couldn't be reached since the start
+	 */
+	public boolean isReady() {
+		return gh.isLoaded() && ph.isLoaded();
 	}
 
 	/**
@@ -171,6 +272,7 @@ public class Main extends JavaPlugin {
 	 */
 	private void registerListeners() {
 		Bukkit.getPluginManager().registerEvents(new PlayerJoin(this), this);
+		Bukkit.getPluginManager().registerEvents(new PlayerLogin(this), this);
 		Bukkit.getPluginManager().registerEvents(new OpCommands(this), this);
 
 		configs = new ConfigEvents(this);
@@ -183,21 +285,16 @@ public class Main extends JavaPlugin {
 	private void registerCommands() {
 		commands = new LinkedList<>();
 
-		commands.add("mp");
-		getCommand("mp").setExecutor(new MP(this));
-		getCommand("mp").setTabCompleter(new MPTab(this));
+		registerCommand("mp", new MP(this));
+		registerCommand("group", new GroupCMD(this));
+		registerCommand("permissions", new Permissions(this));
+		registerCommand("excludefromdefault", new ExcludeFromDefaultCMD(this));
+	}
 
-		commands.add("group");
-		getCommand("group").setExecutor(new GroupCMD(this));
-		getCommand("group").setTabCompleter(new GroupTab(this));
-
-		commands.add("permissions");
-		getCommand("permissions").setExecutor(new Permissions(this));
-		getCommand("permissions").setTabCompleter(new PermissionsTab(this));
-
-		commands.add("excludefromdefault");
-		getCommand("excludefromdefault").setExecutor(new ExcludeFromDefaultCMD(this));
-		getCommand("excludefromdefault").setTabCompleter(new ExcludeTab(this));
+	private void registerCommand(String name, TabExecutor executor) {
+		commands.add(name);
+		getCommand(name).setExecutor(executor);
+		getCommand(name).setTabCompleter(executor);
 	}
 
 	/**
@@ -269,93 +366,172 @@ public class Main extends JavaPlugin {
 	}
 
 	/**
-	 * A method used to reload the player data - Permissions - Grouos - Prefixes and
-	 * suffixes
+	 * Gets the reference to the PlayerUpdater of MyPermissions
+	 * 
+	 * @return A reference to the PlayerUpdater
 	 */
-	public void reloadPlayers() {
-		Bukkit.getScheduler().runTaskAsynchronously(this, new PlayerUpdater(this));
+	public PlayerUpdater getPlayerUpdater() {
+		return updater;
 	}
 
 	/**
-	 * A method used to reload the player data of a single player
+	 * Reads the config, all groups and all players again without blocking the server, and applies them
+	 * to the online players. Can be called from any thread.
 	 * 
-	 * @param p The player that should be reloaded
+	 * @param done Runs afterwards on the main thread. It gets false if the groups have mistakes and
+	 *             stayed as they were, see {@link GroupHandler#getLoadErrors()}.
+	 * @return False if the last reload is still running, so nothing was started
 	 */
-	public void reloadPlayer(Player p) {
-		// Every reload starts with an empty attachment, otherwise removed permissions would stay active
-		PermissionAttachment old = getPerms().remove(p.getUniqueId());
-		if (old != null) {
+	public boolean reload(Consumer<Boolean> done) {
+		return reload(true, done);
+	}
+
+	private boolean reload(boolean players, Consumer<Boolean> done) {
+		if (!reloading.compareAndSet(false, true)) {
+			return false;
+		}
+		boolean wasReady = isReady();
+		List<String> oldGroups = gh.getGroups().stream().map(Group::getName).toList();
+		Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
+			boolean loaded;
 			try {
-				old.remove();
-			} catch (IllegalArgumentException e) {
-				// The attachment belongs to an earlier connection of the player and is already gone
+				if (players) {
+					configFile.reload();
+				}
+				loaded = (!players || ph.reload()) & gh.loadGroups();
+			} catch (RuntimeException e) {
+				reloading.set(false);
+				throw e;
+			}
+			if (!isEnabled()) {
+				return;
+			}
+			Bukkit.getScheduler().runTask(this, () -> {
+				reloading.set(false);
+				if (!wasReady && isReady()) {
+					markManualOps();
+				}
+				oldGroups.stream().filter(name -> gh.getGroup(name) == null).forEach(Main::removeTeam);
+				configs.updateGroups();
+				reloadPlayers();
+				done.accept(loaded);
+			});
+		});
+		return true;
+	}
+
+	/**
+	 * Checks if the files are being read again
+	 * 
+	 * @return True while a reload is running
+	 */
+	public boolean isReloading() {
+		return reloading.get();
+	}
+
+	/**
+	 * Applies changed permissions, groups, prefixes and suffixes to all online players in the next
+	 * tick. Can be called from any thread.
+	 */
+	public void reloadPlayers() {
+		if (isReady()) {
+			updater.updateAll();
+		}
+	}
+
+	/**
+	 * Takes temporary groups and permissions away that ended
+	 * 
+	 * @param now The current time
+	 */
+	void removeExpired(Instant now) {
+		List<String> players = ph.removeExpired(now);
+		if (!players.isEmpty()) {
+			getLogger().info("Temporary groups or permissions ended for " + String.join(", ", players));
+			reloadPlayers();
+		}
+	}
+
+	/**
+	 * Gets the groups of a player
+	 * 
+	 * @param player The name of the player
+	 * @return The groups, the one that decides about permissions comes last
+	 */
+	public List<Group> getGroups(String player) {
+		return getGroups(player, configFile.isRankDecisive());
+	}
+
+	/**
+	 * Gets the groups of a player
+	 * 
+	 * @param player      The name of the player
+	 * @param rankDecides True for the rule of version 2.0.0, see {@link PermissionResolver#sort}
+	 * @return The groups, the one that decides about permissions comes last
+	 */
+	public List<Group> getGroups(String player, boolean rankDecides) {
+		return PermissionResolver.sort(ph.getGroups(player).stream().map(gh::getGroup).filter(Objects::nonNull).toList(), rankDecides);
+	}
+
+	/**
+	 * Sets the default group and adds the players that are online. Everybody else gets it at the next join.
+	 * 
+	 * @param g The group
+	 * @return True if it worked, false if the group doesn't exist or couldn't be saved
+	 */
+	public boolean setDefaultGroup(Group g) {
+		if (!gh.setDefault(g)) {
+			return false;
+		}
+		for (Player p : Bukkit.getOnlinePlayers()) {
+			if (!ph.isExcluded(p.getName())) {
+				ph.addGroup(g, p.getName());
 			}
 		}
-		PermissionAttachment attachment = p.addAttachment(this);
-		getPerms().put(p.getUniqueId(), attachment);
-		if (ph.isKnown(p.getName())) {
-			Group prefix = null;
-			for (String gr : ph.getGroups(p.getName())) {
-				Group g = gh.getGroup(gr);
-				if (g != null) {
-					if (prefix == null || prefix.getRank() < g.getRank()) {
-						prefix = g;
-					}
-					for (String perm : gh.getPermissions(gh.getGroup(gr))) {
-						attachment.setPermission(perm, true);
-					}
-					for (String nperm : gh.getNegatedPermissions(gh.getGroup(gr))) {
-						attachment.setPermission(nperm, false);
-					}
-				}
-			}
+		reloadPlayers();
+		return true;
+	}
 
-			updateOp(p);
-
-			for (String perm : ph.getPermissions(p.getName())) {
-				attachment.setPermission(perm, true);
-			}
-			for (String nperm : ph.getNegatedPermissions(p.getName())) {
-				attachment.setPermission(nperm, false);
-			}
-			String name = "";
-			Team t = null;
-			if (prefix != null) {
-				Scoreboard s = Bukkit.getScoreboardManager().getMainScoreboard();
-
-				if (s.getTeam(prefix.getName()) == null) {
-					t = Bukkit.getScoreboardManager().getMainScoreboard().registerNewTeam(prefix.getName());
-				} else {
-					t = s.getTeam(prefix.getName());
-				}
-				t.setPrefix(prefix.getPrefix() != null ? prefix.getPrefix() : "");
-				t.setSuffix(prefix.getSuffix() != null ? prefix.getSuffix() : "");
-				if (prefix.getPrefix() != null) {
-                    if(configFile.isPrefixSpaceEnabled()) {
-                        name += prefix.getPrefix() + " ";
-                    } else {
-                        name += prefix.getPrefix();
-                    }
-                }
-                name += ph.getPlayerNameColor(p.getName()) + p.getName() + ChatColor.WHITE;
-                if (prefix.getSuffix() != null) {
-                    if(configFile.isSuffixSpaceEnabled()) {
-                        name += " " + prefix.getSuffix();
-                    } else {
-                        name += prefix.getSuffix();
-                    }
-                }
-			}
-
-			if (t != null) {
-				t.addEntry(p.getName());
-				p.setCustomName(name);
-				p.setDisplayName(name);
-				p.setPlayerListName(name);
-				p.setCustomNameVisible(true);
-			}
-			p.updateCommands();
+	private Connection connect(Player p) {
+		String name = p.getName();
+		if (!configFile.isUuidCheckEnabled()) {
+			return ph.addPlayer(name) ? Connection.NEW : Connection.KNOWN;
 		}
+		Connection connection = ph.connect(p.getUniqueId(), name);
+		if (connection == Connection.BOUND && !p.hasPlayedBefore()) {
+			getLogger().warning(name + " is new on this server, but got the groups and permissions that were already saved for this name.");
+		} else if (connection == Connection.RENAMED) {
+			getLogger().info(name + " has a new name and keeps all groups and permissions.");
+		} else if (connection == Connection.NAME_REUSED) {
+			getLogger().warning("The name " + name + " belonged to another player before (other UUID). The new player doesn't get "
+					+ "the old groups and permissions, they are kept for the old player.");
+		}
+		return connection;
+	}
+
+	/**
+	 * Adds a player to MyPermissions and the default group if needed, and applies the permissions
+	 * 
+	 * @param p The player that logs in or joins
+	 */
+	public void playerConnected(Player p) {
+		if (!isReady()) {
+			return;
+		}
+		String name = p.getName();
+		Connection connection = connect(p);
+		if (connection == Connection.FAILED) {
+			getLogger().severe("The files of " + name + " can't be used, so the player gets no permissions. Check the folder players.");
+			return;
+		}
+		if ((connection == Connection.NEW || connection == Connection.NAME_REUSED) && p.isOp()) {
+			// A new player can only have OP if it was given manually
+			ph.setManualOp(name, true);
+		}
+		if (!ph.isExcluded(name)) {
+			ph.addGroup(gh.getDefault(), name);
+		}
+		updater.update(p);
 	}
 
 	/**
@@ -364,7 +540,7 @@ public class Main extends JavaPlugin {
 	 * 
 	 * @param p The player
 	 */
-	private void updateOp(Player p) {
+	public void updateOp(Player p) {
 		boolean groupOp = isOpByGroup(p.getName());
 		boolean manualOp = ph.isManualOp(p.getName());
 		if (p.isOp()) {
@@ -388,8 +564,8 @@ public class Main extends JavaPlugin {
 	 */
 	public void updateOfflineOps() {
 		for (OfflinePlayer p : Bukkit.getOperators()) {
-			String name = p.getName();
-			if (!p.isOnline() && name != null && ph.isKnown(name) && !isOpByGroup(name) && !ph.isManualOp(name)
+			String name = getStoredName(p);
+			if (!p.isOnline() && name != null && ph.isKnown(name) && ph.load(name) && !isOpByGroup(name) && !ph.isManualOp(name)
 					&& !isInBrokenGroup(name)) {
 				p.setOp(false);
 			}
@@ -402,13 +578,18 @@ public class Main extends JavaPlugin {
 	 */
 	private void markManualOps() {
 		for (OfflinePlayer p : Bukkit.getOperators()) {
-			String name = p.getName();
-			if (name != null && ph.isKnown(name) && !isOpByGroup(name) && !ph.isManualOp(name)
+			String name = getStoredName(p);
+			if (name != null && ph.isKnown(name) && ph.load(name) && !isOpByGroup(name) && !ph.isManualOp(name)
 					&& !isInBrokenGroup(name)) {
 				ph.setManualOp(name, true);
 				getLogger().info(name + " is OP without an opped group and was marked as manually opped.");
 			}
 		}
+	}
+
+	private String getStoredName(OfflinePlayer p) {
+		String name = p.getName();
+		return name == null ? null : ph.getStoredName(p.getUniqueId(), name);
 	}
 
 	/**
@@ -444,12 +625,16 @@ public class Main extends JavaPlugin {
 	 * @param g The deleted group
 	 */
 	public void groupDeleted(Group g) {
-		Team t = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(g.getName());
+		removeTeam(g.getName());
+		configs.updateGroups();
+		reloadPlayers();
+	}
+
+	private static void removeTeam(String group) {
+		Team t = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(group);
 		if (t != null) {
 			t.unregister();
 		}
-		configs.updateGroups();
-		reloadPlayers();
 	}
 
 	/**
@@ -459,15 +644,6 @@ public class Main extends JavaPlugin {
 	 */
 	public ConfigEvents getConfigs() {
 		return configs;
-	}
-
-	/**
-	 * Gets the perms HashMap
-	 * 
-	 * @return A HashMap of all permissions of all player
-	 */
-	public HashMap<UUID, PermissionAttachment> getPerms() {
-		return perms;
 	}
 
 	/**

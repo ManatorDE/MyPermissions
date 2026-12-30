@@ -1,23 +1,38 @@
 name: Checks
 
+# For main, beta and alpha, build.yml runs these checks, because nothing may be published if they fail.
 on:
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  # Fails if a pull request adds a dependency with a known security problem
+  # Fails if a pull request or a release adds a dependency with a known security problem
   dependencies:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # with the tags of the published versions
+
+      # A release is compared with the last published version, a pull request with its base
+      - name: Choose what to compare with
+        id: base
+        env:
+          PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base=${PULL_REQUEST_BASE:-$(git describe --tags --abbrev=0 --match 'v*')}
+          echo "Comparing with $base"
+          echo "commit=$(git rev-parse "$base^{commit}")" >> "$GITHUB_OUTPUT"
 
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+          base-ref: ${{ steps.base.outputs.commit }}
+          head-ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
   # Searches the workflows for mistakes and security problems
   workflows:
@@ -26,6 +41,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Test the message on Discord
+        run: .github/scripts/test-notify-discord.sh
 
       - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
 

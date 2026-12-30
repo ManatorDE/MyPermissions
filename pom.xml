@@ -70,13 +70,34 @@
             <version>2.3.1</version>
         </dependency>
 
+        <!-- For MariaDB and MySQL -->
+        <dependency>
+            <groupId>org.mariadb.jdbc</groupId>
+            <artifactId>mariadb-java-client</artifactId>
+            <version>3.5.11</version>
+            <exclusions>
+                <!-- Only for logins with Windows accounts -->
+                <exclusion>
+                    <groupId>com.github.waffle</groupId>
+                    <artifactId>waffle-jna</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- A database in the memory for the tests -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.4.240</version>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>io.papermc</groupId>
             <artifactId>paperlib</artifactId>
             <version>1.0.8</version>
         </dependency>
 	</dependencies>
-	<version>1.4.0</version>
+	<version>2.0.0</version>
 	<properties>
 		<maven.compiler.source>21</maven.compiler.source>
 		<maven.compiler.target>21</maven.compiler.target>
@@ -144,7 +165,11 @@
 										<!-- Raise this when the coverage grows, never lower it -->
 										<limit>
 											<counter>LINE</counter>
-											<minimum>0.70</minimum>
+											<minimum>0.90</minimum>
+										</limit>
+										<limit>
+											<counter>BRANCH</counter>
+											<minimum>0.80</minimum>
 										</limit>
 									</limits>
 								</rule>
@@ -185,6 +210,27 @@
                 <configuration>
                     <!-- Only needed for libraries -->
                     <createDependencyReducedPom>false</createDependencyReducedPom>
+                    <!-- Other plugins can bring another version of the same library -->
+                    <relocations>
+                        <relocation>
+                            <pattern>org.mariadb.jdbc</pattern>
+                            <shadedPattern>de.manator.mypermissions.lib.mariadb</shadedPattern>
+                        </relocation>
+                    </relocations>
+                    <filters>
+                        <filter>
+                            <artifact>org.mariadb.jdbc:mariadb-java-client</artifact>
+                            <excludes>
+                                <!-- Not used by plugins -->
+                                <exclude>META-INF/versions/**</exclude>
+                                <exclude>META-INF/native-image/**</exclude>
+                                <exclude>META-INF/MANIFEST.MF</exclude>
+                            </excludes>
+                        </filter>
+                    </filters>
+                    <transformers>
+                        <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                    </transformers>
                 </configuration>
                 <executions>
                     <execution>

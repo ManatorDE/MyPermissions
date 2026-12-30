@@ -2,6 +2,7 @@ package de.manator.mypermissions.players;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.manator.mypermissions.groups.Group;
+import de.manator.mypermissions.storage.FileStorage;
 
 class PlayerHandlerTest {
 
@@ -193,5 +195,74 @@ class PlayerHandlerTest {
 
 		assertEquals(200, handler.getPermissions("Steve").size());
 		assertEquals(200, new PlayerHandler(folder.toFile()).getPermissions("Steve").size());
+	}
+
+	@Test
+	void changesDuringAReloadDoNotGetLost() throws InterruptedException {
+		Group admin = new Group("Admin", 0);
+		for (int i = 0; i < 300; i++) {
+			handler.addPlayer("p" + i);
+		}
+		Thread reload = new Thread(() -> {
+			for (int i = 0; i < 20; i++) {
+				handler.reload();
+			}
+		});
+
+		reload.start();
+		for (int i = 0; i < 300; i++) {
+			assertTrue(handler.addGroup(admin, "p" + i));
+		}
+		reload.join();
+
+		assertEquals(300, handler.getPlayers(admin).size());
+	}
+
+	/** Replaces a file by a folder, so that reading it fails also for administrators */
+	private Path makeUnreadable(String file) throws IOException {
+		Path path = folder.resolve("players/Steve").resolve(file);
+		Files.move(path, path.resolveSibling(file + ".backup"));
+		return Files.createDirectory(path);
+	}
+
+	private void makeReadable(Path path) throws IOException {
+		Files.delete(path);
+		Files.move(path.resolveSibling(path.getFileName() + ".backup"), path);
+	}
+
+	@Test
+	void permissionsStayIfTheirFileCannotBeRead() throws IOException {
+		handler.addPermission("Steve", "a.b");
+		Path file = makeUnreadable("permissions.yml");
+		handler.reload();
+
+		assertFalse(handler.load("Steve"));
+		assertFalse(handler.addPermission("Steve", "c.d"));
+
+		makeReadable(file);
+		assertTrue(handler.addPermission("Steve", "c.d"));
+		assertEquals(List.of("a.b", "c.d"), handler.getPermissions("Steve"));
+	}
+
+	@Test
+	void aPlayerWithUnreadableGroupsIsLeftOutAndNotOverwritten() throws IOException {
+		handler.addPlayer("Alex");
+		handler.addGroup(new Group("Admin", 0), "Steve");
+		Path file = makeUnreadable("groups.yml");
+
+		assertTrue(handler.reload());
+		assertEquals(List.of("Alex"), handler.getPlayers());
+		assertEquals(PlayerHandler.Connection.FAILED, handler.connect(new java.util.UUID(0, 1), "Steve"));
+
+		makeReadable(file);
+		handler.reload();
+		assertEquals(List.of("Admin"), handler.getGroups("Steve"));
+	}
+
+	@Test
+	void anUnreadablePlayerStopsTheCopyToAnotherStorage() throws IOException {
+		makeUnreadable("groups.yml");
+
+		assertThrows(IOException.class, () -> new FileStorage(folder.toFile()).readCompletePlayers());
 	}
 }
