@@ -671,6 +671,8 @@ jobs:
     needs: [build, publish, publish-modrinth]
     if: needs.publish.outputs.published == 'true' || needs.publish-modrinth.outputs.published == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # to save the ID of the message
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -679,6 +681,7 @@ jobs:
       - name: Send a message to Discord
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: .github/scripts/notify-discord.sh "$VERSION"
 

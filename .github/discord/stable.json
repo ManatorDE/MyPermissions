@@ -10,7 +10,8 @@
       "fields": [
         { "name": "Modrinth", "value": "[Download]({modrinth})", "inline": true },
         { "name": "CurseForge", "value": "{curseforge}", "inline": true },
-        { "name": "Plugin page", "value": "[dev.manator.org]({site})", "inline": true }
+        { "name": "Plugin page", "value": "[dev.manator.org]({site})", "inline": true },
+        { "name": "Not on CurseForge yet?", "value": "CurseForge checks every version before it appears there. This can take a few days. Until then, you can get it on Modrinth." }
       ]
     }
   ]
