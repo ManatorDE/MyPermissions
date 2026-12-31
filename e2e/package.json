@@ -6,10 +6,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test --test-timeout=300000 plugin.test.js",
-    "test:update": "node --test --test-timeout=300000 update.test.js",
-    "test:velocity": "node --test --test-timeout=300000 velocity.test.js",
-    "test:mods": "node --test --test-timeout=300000 mods.test.js"
+    "test": "node --test --test-timeout=300000 --test-force-exit plugin.test.js",
+    "test:update": "node --test --test-timeout=300000 --test-force-exit update.test.js",
+    "test:velocity": "node --test --test-timeout=300000 --test-force-exit velocity.test.js",
+    "test:mods": "node --test --test-timeout=300000 --test-force-exit mods.test.js"
   },
   "devDependencies": {
     "mineflayer": "4.39.1",

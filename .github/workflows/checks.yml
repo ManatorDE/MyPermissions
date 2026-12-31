@@ -5,6 +5,11 @@ on:
   pull_request:
   workflow_call:
 
+# A new commit in a pull request stops the run for the previous one
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -35,9 +40,20 @@ jobs:
           distribution: temurin
           java-version: 25
 
+      # The cache of gradle-cache.yml, so Minecraft doesn't have to be put together again
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle', '**/gradle-wrapper.properties', 'gradle/*.versions.toml') }}
+          restore-keys: gradle-
+
       # GitHub can't read the dependencies from the files of Gradle. This also checks the Gradle wrapper.
       - name: Submit the dependencies to GitHub
         uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
         env:
           # Only what is in the finished plugins. Everything else counts as a development dependency.
           DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS: runtimeClasspath
@@ -47,8 +63,9 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
-          # The submitted dependencies can arrive a bit later
+          # The submitted dependencies can arrive a bit later. Those of the base are never submitted, so waiting longer is useless.
           retry-on-snapshot-warnings: true
+          retry-on-snapshot-warnings-timeout: 30
           base-ref: ${{ steps.base.outputs.commit }}
           head-ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
