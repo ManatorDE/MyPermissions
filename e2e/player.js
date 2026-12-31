@@ -1,4 +1,5 @@
-// A simulated player for the tests
+// A simulated player for the tests. A second quit() keeps Node.js running for 30 more seconds, that is why the scripts in
+// package.json use --test-force-exit.
 import mineflayer from 'mineflayer'
 
 import { eventually } from './server.js'

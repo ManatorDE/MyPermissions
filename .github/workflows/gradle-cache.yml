@@ -1,0 +1,43 @@
+name: Gradle cache
+
+# Saves everything that Gradle downloads and puts together. Pull requests can only use caches from their own runs and
+# from the branch they go to. GitHub deletes a cache that nobody used for a week, so every push checks if it is still there.
+on:
+  push:
+    branches: [development, multi-module]
+  workflow_dispatch:
+
+concurrency:
+  group: gradle-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          # The same as in build.yml, checks.yml and codeql.yml
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle', '**/gradle-wrapper.properties', 'gradle/*.versions.toml') }}
+          lookup-only: true
+
+      # Needs everything that build.yml needs, too
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: ./gradlew assemble test spotbugsMain
