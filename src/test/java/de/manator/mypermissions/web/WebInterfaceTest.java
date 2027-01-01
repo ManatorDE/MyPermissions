@@ -175,6 +175,48 @@ class WebInterfaceTest extends PluginTest {
 		assertNotice("error", "Try again in a minute", response);
 	}
 
+	/** Tries a wrong password like a reverse proxy that adds its client to what the client sent */
+	private int guessThroughProxy(String client, String madeUp) throws Exception {
+		return send(HttpRequest.newBuilder(URI.create(url + "/login")).header("X-Forwarded-For", madeUp).header("X-Forwarded-For", client)
+				.header("Content-Type", "application/x-www-form-urlencoded").POST(BodyPublishers.ofString("username=marc&password=wrong"))).statusCode();
+	}
+
+	@Test
+	void usersBehindATrustedProxyDoNotLockOutEachOther() throws Exception {
+		restartWithConfig(config + "Web-Trusted-Proxies: 127.0.0.1\n");
+		for (int i = 0; i < LoginThrottle.ATTEMPTS; i++) {
+			assertEquals(200, guessThroughProxy("192.0.2.1", "192.0.2.10" + i));
+		}
+
+		assertEquals(429, guessThroughProxy("192.0.2.1", "192.0.2.109"));
+		assertEquals(200, guessThroughProxy("192.0.2.2", "192.0.2.1"));
+	}
+
+	@Test
+	void unknownProxiesCannotGetAroundTheLimit() throws Exception {
+		for (int i = 0; i < LoginThrottle.ATTEMPTS; i++) {
+			assertEquals(200, guessThroughProxy("192.0.2." + i, "192.0.2.100"));
+		}
+
+		assertEquals(429, guessThroughProxy("192.0.2.99", "192.0.2.100"));
+	}
+
+	@Test
+	void aNewGroupDoesNotGetThePlayersOfADeletedOne() throws Exception {
+		server.addPlayer("Steve");
+		login();
+		change("/create-group", "new-group-name", "Admin");
+		change("/groups/Admin/add-player", "player-name", "Steve");
+		Group admin = plugin.getGroupHandler().getGroup("Admin");
+		plugin.getGroupHandler().deleteGroup(admin); // Without its players, like before version 2.0.0
+
+		assertNotice("error", "try again in a moment", change("/create-group", "new-group-name", "Admin"));
+		server.getScheduler().waitAsyncTasksFinished();
+
+		assertNotice("success", "Group Admin created.", change("/create-group", "new-group-name", "Admin"));
+		assertFalse(plugin.getPlayerHandler().isInGroup("Steve", admin));
+	}
+
 	@Test
 	void loggingOutEndsTheSession() throws Exception {
 		login();
@@ -292,7 +334,10 @@ class WebInterfaceTest extends PluginTest {
 		assertFalse(steve.isOp());
 		assertFalse(steve.hasPermission("a.b"));
 
+		change("/groups/Admin/add-player", "player-name", "Steve");
 		assertNotice("success", "Group Admin deleted", change("/groups/Admin/delete"));
+		server.getScheduler().waitAsyncTasksFinished();
+		assertEquals(List.of(), plugin.getPlayerHandler().getGroups("Steve"));
 		assertNull(plugin.getGroupHandler().getGroup("Admin"));
 	}
 

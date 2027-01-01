@@ -49,6 +49,8 @@ public class WebServerHTTPD extends NanoHTTPD {
 
     private final LoginThrottle throttle = new LoginThrottle(System::currentTimeMillis);
 
+    private final TrustedProxies proxies;
+
     private final Pages pages;
 
     private final Actions actions;
@@ -66,6 +68,7 @@ public class WebServerHTTPD extends NanoHTTPD {
             }
         });
         this.main = main;
+        this.proxies = new TrustedProxies(main.getConfigFile().getTrustedProxies(), main.getLogger());
         this.pages = new Pages(main);
         this.actions = new Actions(main);
         try {
@@ -234,7 +237,7 @@ public class WebServerHTTPD extends NanoHTTPD {
         if (form == null) {
             return badRequest();
         }
-        String address = session.getRemoteIpAddress();
+        String address = proxies.findClient(session.getRemoteIpAddress(), session.getHeaders().get("x-forwarded-for"));
         if (!throttle.tryLogin(address)) {
             return page(Response.Status.TOO_MANY_REQUESTS, pages.login(), Notice.error("Too many attempts. Try again in a minute."));
         }

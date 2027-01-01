@@ -55,7 +55,7 @@ All commands need the permission `mypermissions.admin`. Operators have it automa
 | Command | Description |
 | --- | --- |
 | `/group create <group> [group to copy]` | Creates a group. With a second group, its permissions, negations and rank are copied once. |
-| `/group delete <group>` | Deletes a group |
+| `/group delete <group>` | Deletes a group and removes its players from it |
 | `/group config <group>` | Opens the in-game menu for a group (players only) |
 | `/group add <group> <permission>` | Adds a permission |
 | `/group remove <group> <permission>` | Removes a permission |
@@ -173,7 +173,9 @@ The web interface is turned off by default. To use it:
 
 MyPermissions generates a random password on the first start. It also replaces the password if it is empty or still `admin`. You can set your own in the `config.yml`.
 
-You are logged out after 30 minutes without a click. After 5 wrong passwords, your address has to wait a minute. Behind a reverse proxy, all users share this limit.
+You are logged out after 30 minutes without a click. After 5 wrong passwords, your address has to wait a minute.
+
+Behind a reverse proxy, all users share this limit until you enter the IP address from which the proxy connects as `Web-Trusted-Proxies`, for example `127.0.0.1` if it runs on the same machine. The proxy has to add the address of the client to the header `X-Forwarded-For`, in nginx with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. Only enter proxies that do that. Otherwise, clients can make up their address and get around the limit.
 
 > [!WARNING]
 > The web interface uses HTTP without encryption, and anyone who logs in can give OP to groups. Don't open the port to the internet. If you need access from outside, use a VPN or a reverse proxy with HTTPS.
@@ -188,6 +190,7 @@ You are logged out after 30 minutes without a click. After 5 wrong passwords, yo
 | `Webserver-Port` | `8080` | Port of the web interface (after a restart) |
 | `Web-Username` | `admin` | User name for the web interface |
 | `Web-Password` | random | Password for the web interface |
+| `Web-Trusted-Proxies` | empty | IP addresses of your reverse proxies, separated by commas (after a restart), see [Web interface](#web-interface) |
 | `Prefix-Space` | `false` | Space between prefix and name |
 | `Suffix-Space` | `false` | Space between name and suffix |
 | `Rank-Decides` | `true` | The group with the higher rank wins if two groups disagree. `false` on servers that were updated and not migrated yet. |

@@ -80,6 +80,11 @@ public class Main extends JavaPlugin {
 	private final AtomicBoolean reloading = new AtomicBoolean();
 
 	/**
+	 * Only one thread may remove the players of deleted groups at the same time
+	 */
+	private final Object formerPlayersLock = new Object();
+
+	/**
 	 * A reference to the events used for group configuration
 	 */
 	private ConfigEvents configs;
@@ -619,7 +624,7 @@ public class Main extends JavaPlugin {
 	}
 
 	/**
-	 * Removes the scoreboard team and the config menu of a deleted group. Has to be
+	 * Removes the scoreboard team, the config menu and the players of a deleted group. Has to be
 	 * called on the main thread.
 	 * 
 	 * @param g The deleted group
@@ -628,6 +633,46 @@ public class Main extends JavaPlugin {
 		removeTeam(g.getName());
 		configs.updateGroups();
 		reloadPlayers();
+		clearDeletedGroup(g.getName());
+	}
+
+	/**
+	 * Checks if players still belong to a deleted group. A new group with its name would give them its
+	 * rights, so it must not be created yet. If there are some, they are removed in the background.
+	 * 
+	 * @param name The name of the deleted group
+	 * @return How many players still belong to it
+	 */
+	public int clearDeletedGroup(String name) {
+		int players = ph.getPlayers(new Group(name, 0)).size();
+		if (players > 0) {
+			Bukkit.getScheduler().runTaskAsynchronously(this, () -> removeFormerPlayers(name));
+		}
+		return players;
+	}
+
+	/**
+	 * Removes all players from a deleted group. Their files are changed one after the other, which takes
+	 * a while for large groups, so it must not run on the main thread.
+	 * 
+	 * @param name The name of the deleted group
+	 * @return True if nobody belongs to it anymore
+	 */
+	public boolean removeFormerPlayers(String name) {
+		Group deleted = new Group(name, 0);
+		synchronized (formerPlayersLock) {
+			for (String player : ph.getPlayers(deleted)) {
+				if (!isEnabled() || gh.getGroup(name) != null) {
+					return false; // Whoever is in a new group with this name has to stay there
+				}
+				ph.removeGroup(deleted, player);
+			}
+			int left = ph.getPlayers(deleted).size();
+			if (left > 0) {
+				getLogger().warning(left + " players could not be removed from the deleted group " + name + ".");
+			}
+			return left == 0;
+		}
 	}
 
 	private static void removeTeam(String group) {

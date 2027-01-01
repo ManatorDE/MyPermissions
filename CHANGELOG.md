@@ -60,7 +60,7 @@ The section of a version is published as its changelog, also for its alpha and b
 - `/group setdefault` immediately adds all players that are online
 - `/group setop` and `/excludefromdefault` only accept `true` or `false`. Until now, a typo took OP away.
 - Commands tell you if a permission has no effect, because it is also negated
-- `/group create` tells you if players still belong to a deleted group with the same name, because they get the rights of the new one
+- Deleting a group removes its players from it. Until now, a new group with the same name gave them its rights. Players who are left from groups that were deleted before are removed when you create a group with that name.
 
 **Performance**
 
@@ -98,7 +98,7 @@ The section of a version is published as its changelog, also for its alpha and b
 - Long lists of players have pages, a search and a filter by group, so the web interface stays fast on large servers
 - Every change is confirmed, and errors say what went wrong
 - You can log out. You stay logged in as long as you use the web interface, and are logged out after 30 minutes without a click.
-- After 5 wrong passwords, an address has to wait a minute
+- After 5 wrong passwords, an address has to wait a minute. Behind a reverse proxy, enter its address as `Web-Trusted-Proxies` in the `config.yml`, otherwise all users share this limit.
 - Requests have a maximum size, and the number of connections is limited. Until now, anybody who could reach the page could fill the disk of the server without logging in.
 - Unknown groups and players show a page that says so
 - The browser only loads scripts of the plugin itself, which protects against injected code

@@ -316,20 +316,67 @@ class CommandsTest extends PluginTest {
 	}
 
 	@Test
-	void aNewGroupTellsWhoWasInTheDeletedOneWithItsName() {
+	void deletingAGroupRemovesItsPlayers() throws IOException {
 		PlayerMock steve = server.addPlayer("Steve");
+		server.addPlayer("Alex");
+		for (String command : List.of("group create Admin", "group create Vip", "group addplayer Steve Admin 30d", "group addplayer Steve Vip",
+				"group addplayer Alex Admin", "permissions add Steve c.d")) {
+			console(command);
+		}
+
+		assertTrue(answer("group delete Admin").contains("Players who lost the group: 2"));
+		server.getScheduler().waitAsyncTasksFinished();
+
+		assertEquals(List.of("Vip"), plugin.getPlayerHandler().getGroups("Steve"));
+		assertEquals(List.of(), plugin.getPlayerHandler().getGroups("Alex"));
+		assertEquals(List.of("Vip"), Files.readAllLines(plugin.getDataFolder().toPath().resolve("players/Steve/groups.yml")));
+		assertTrue(answer("group create admin").contains("The group admin was created!"));
+		console("group add admin a.b");
+		assertFalse(steve.hasPermission("a.b"));
+		assertTrue(steve.hasPermission("c.d"));
+		assertFalse(answer("group delete admin").contains("lost the group"));
+	}
+
+	/** Until version 2.0.0, players stayed in deleted groups */
+	@Test
+	void aNewGroupWaitsUntilNobodyBelongsToTheDeletedOne() {
+		server.addPlayer("Steve");
 		console("group create Admin");
 		console("group addplayer Steve Admin");
-		console("group delete Admin");
+		Group admin = plugin.getGroupHandler().getGroup("Admin");
+		plugin.getGroupHandler().deleteGroup(admin);
 
-		assertTrue(answer("group create admin").contains("in a deleted group with this name are in the new one now: 1."));
-		console("group add admin a.b");
-		assertTrue(steve.hasPermission("a.b"));
-		assertTrue(answer("group getplayers admin").contains("-Steve"));
+		assertTrue(answer("group create admin").contains("1 players still belong to a deleted group with this name."));
+		assertNull(plugin.getGroupHandler().getGroup("Admin"));
+		server.getScheduler().waitAsyncTasksFinished();
 
-		assertTrue(answer("group removeplayer Steve admin").contains("Removed Steve"));
-		assertFalse(steve.hasPermission("a.b"));
-		assertFalse(answer("group create Vip").contains("deleted group"));
+		assertTrue(answer("group create admin").contains("The group admin was created!"));
+		assertFalse(plugin.getPlayerHandler().isInGroup("Steve", admin));
+	}
+
+	@Test
+	void playersOfAnExistingGroupAreNotRemoved() {
+		server.addPlayer("Steve");
+		console("group create Admin");
+		console("group addplayer Steve Admin");
+
+		assertFalse(plugin.removeFormerPlayers("Admin"));
+
+		assertEquals(List.of("Admin"), plugin.getPlayerHandler().getGroups("Steve"));
+	}
+
+	@Test
+	void playersThatCannotBeSavedKeepTheNameOfTheGroupBlocked() throws IOException {
+		server.addPlayer("Steve");
+		console("group create Admin");
+		console("group addplayer Steve Admin");
+		Files.createDirectory(plugin.getDataFolder().toPath().resolve("players/Steve/groups.yml.tmp")); // Blocks every change
+		plugin.getGroupHandler().deleteGroup(plugin.getGroupHandler().getGroup("Admin"));
+
+		assertFalse(plugin.removeFormerPlayers("Admin"));
+
+		assertTrue(answer("group create Admin").contains("still belong"));
+		server.getScheduler().waitAsyncTasksFinished();
 	}
 
 	@Test
