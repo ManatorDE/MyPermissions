@@ -149,7 +149,7 @@ public class LuckPermsImport {
 	private int apply(List<GroupData> groups, List<LuckPermsExport.Player> players, List<String> notes) {
 		GroupHandler gh = main.getGroupHandler();
 		for (GroupData group : groups) {
-			if (!gh.addGroup(group)) {
+			if (!main.removeFormerPlayers(group.name()) || !gh.addGroup(group)) {
 				notes.add("The group " + group.name() + " could not be saved! The console shows the reason.");
 			}
 		}

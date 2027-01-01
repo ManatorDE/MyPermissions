@@ -113,22 +113,26 @@ public class GroupCMD extends SubCommands {
 		if (gh.getGroup(name) != null) {
 			throw new CommandFailedException("The group already exists!");
 		}
+		int former = main.clearDeletedGroup(name);
+		if (former > 0) {
+			throw new CommandFailedException("%s players still belong to a deleted group with this name. They are being removed from it, "
+					+ "try again in a moment.", former);
+		}
 		check(in.get(source) == null ? gh.addGroup(name) : gh.addGroup(name, in.get(source)));
 		CMD.success(in.sender(), "The group %s was created!", name);
-		int players = ph.getPlayers(gh.getGroup(name)).size();
-		if (players > 0) {
-			CMD.error(in.sender(), "Players who were in a deleted group with this name are in the new one now: %s. Use %s to see them.",
-					players, "/group getplayers " + name);
-		}
 		main.getConfigs().updateGroups();
 	}
 
 	private void delete(Input in) throws CommandFailedException {
 		Group g = in.get(group);
 		List<Group> children = gh.getChildren(g);
+		int players = ph.getPlayers(g).size();
 		check(gh.deleteGroup(g));
 		main.groupDeleted(g);
 		CMD.success(in.sender(), "The group %s was deleted!", g.getName());
+		if (players > 0) {
+			CMD.success(in.sender(), "Players who lost the group: %s", players);
+		}
 		if (!children.isEmpty()) {
 			CMD.error(in.sender(), "These groups no longer inherit from it: %s", String.join(", ", children.stream().map(Group::getName).toList()));
 		}

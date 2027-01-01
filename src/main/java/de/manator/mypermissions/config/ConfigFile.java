@@ -76,6 +76,7 @@ public class ConfigFile {
         if(getStringField("Webserver-Port") == null) {
             setField("Webserver-Port", "8080");
         }
+        addIfMissing("Web-Trusted-Proxies", "");
         if(getStringField("Webserver-Enabled") == null) {
             setField("Webserver-Enabled", "false");
         }
@@ -245,6 +246,14 @@ public class ConfigFile {
         }
         LOGGER.log(Level.WARNING, "The Webserver-Port \"{0}\" in the config.yml is not possible, so it is 8080.", port);
         return 8080;
+    }
+    
+    /**
+     * Gets the reverse proxies that may tell for whom they send a request to the web interface
+     * @return IP addresses separated by commas, empty if there are none
+     */
+    public String getTrustedProxies() {
+        return Objects.requireNonNullElse(getStringField("Web-Trusted-Proxies"), "");
     }
     
     public boolean isWebServerEnabled() {

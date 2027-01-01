@@ -151,6 +151,17 @@ class LuckPermsImportTest extends PluginTest {
 	}
 
 	@Test
+	void importedGroupsDoNotGetThePlayersOfDeletedOnes() throws Exception {
+		plugin.getPlayerHandler().connect(ALEX, "Alex");
+		plugin.getPlayerHandler().give("Alex", Kind.GROUP, "admin", null);
+		export("backup", GROUPS, user(STEVE, "steve", node("group.admin", true, null)));
+
+		importFile("backup confirm");
+
+		assertEquals(List.of("steve"), plugin.getPlayerHandler().getPlayers(group("admin")));
+	}
+
+	@Test
 	void playersWithTheSameNameDoNotShareTheirRights() throws Exception {
 		export("backup", GROUPS, user(STEVE, "steve", node("a", true, null)) + ", " + user(ALEX, "steve", node("b", true, null)));
 

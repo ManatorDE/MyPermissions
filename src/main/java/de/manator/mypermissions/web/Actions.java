@@ -116,6 +116,8 @@ class Actions {
             error = "Names of groups can only contain letters, digits, _ and -.";
         } else if (gh.getGroup(name) != null) {
             error = "There is already a group with the name " + name + ".";
+        } else if (main.clearDeletedGroup(name) > 0) {
+            error = "Players still belong to a deleted group with the name " + name + ". They are being removed from it, try again in a moment.";
         } else if (!(superName.isEmpty() ? gh.addGroup(name) : gh.addGroup(name, gh.getGroup(superName)))) {
             error = "The group " + name + " could not be created.";
         }
@@ -124,9 +126,7 @@ class Actions {
         }
         Bukkit.getScheduler().runTask(main, () -> main.getConfigs().updateGroups());
         main.reloadPlayers();
-        int players = main.getPlayerHandler().getPlayers(gh.getGroup(name)).size();
-        return new Result(path("groups", name), Notice.success("Group " + name + " created." + (players == 0 ? ""
-                : " Players who were in a deleted group with this name are in the new one now: " + players + ".")));
+        return new Result(path("groups", name), Notice.success("Group " + name + " created."));
     }
 
     private Result handleGroup(Group g, String action, Form form) {
